@@ -37,10 +37,12 @@ jobs:
           java-version: 25
           distribution: zulu
           cache: maven
+      # -DskipITs: failsafe is bound to the test phase and ignores -Dtest, so without it the
+      # dispatcher integration tests would run here too and could block the spec update.
       - name: Export OpenAPI spec
         run: >
           mvn -B -q -pl dynamic-mapper-service -am test
-          -Dtest=OpenApiExportTest -Dsurefire.failIfNoSpecifiedTests=false
+          -Dtest=OpenApiExportTest -Dsurefire.failIfNoSpecifiedTests=false -DskipITs
           -Dopenapi.export.file=../resources/openAPI/openapi.json
       # The plugin resolves its ../resources paths against the working directory, so run it in the module.
       - name: Generate markdown docs
