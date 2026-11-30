@@ -541,6 +541,22 @@
           "schema" : {
             "type" : "string"
           }
+        }, {
+          "name" : "sortBy",
+          "in" : "query",
+          "description" : "Order by id, name, type, or groups",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "sortDir",
+          "in" : "query",
+          "description" : "asc (default) or desc",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -2026,6 +2042,141 @@
         }
       }
     },
+    "/mapping/validate" : {
+      "post" : {
+        "tags" : [ "Mapping Controller" ],
+        "summary" : "Validate a mapping without saving it",
+        "description" : "Runs the validation that create and update apply and returns the result, without persisting anything.\nA mapping that fails validation is still answered with 200: the body says whether it is valid and\nlists the error codes and, where the rule can tell, which element failed and why.\n\n**Security:** Requires ROLE_DYNAMIC_MAPPER_ADMIN or ROLE_DYNAMIC_MAPPER_CREATE role.\n",
+        "operationId" : "validateMapping",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Mapping"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "Validation result",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MappingValidationResult"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Insufficient permissions"
+          },
+          "500" : {
+            "description" : "Internal server error"
+          }
+        }
+      }
+    },
+    "/extension" : {
+      "get" : {
+        "tags" : [ "Extension Controller" ],
+        "summary" : "Get all processor extensions",
+        "description" : "Retrieves all available processor extensions for the current tenant. Extensions provide custom data transformation and processing capabilities that can be used in mappings.",
+        "operationId" : "getProcessorExtensions",
+        "responses" : {
+          "200" : {
+            "description" : "Extensions retrieved successfully",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "description" : "Map of extension names to their configurations"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Internal server error"
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "Extension Controller" ],
+        "summary" : "Upload a processor extension",
+        "description" : "Uploads the JAR of a processor extension, registers it under a name and loads it for the current tenant. The JAR must contain an extension-external.yaml that lists its extensions. If no extension can be loaded from the file, a new upload is rolled back. Mappings refer to the extension by its name.\n\n**Security:** Requires ROLE_DYNAMIC_MAPPER_ADMIN role.\n",
+        "operationId" : "uploadProcessorExtension",
+        "parameters" : [ {
+          "name" : "name",
+          "in" : "query",
+          "description" : "The name mappings refer to. Defaults to the file name without \".jar\".",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          },
+          "example" : "dynamic-mapper-extension"
+        }, {
+          "name" : "overwrite",
+          "in" : "query",
+          "description" : "Replace the file of an existing external extension with the same name",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "type" : "object",
+                "properties" : {
+                  "file" : {
+                    "type" : "string",
+                    "format" : "binary",
+                    "description" : "The extension JAR"
+                  }
+                },
+                "required" : [ "file" ]
+              }
+            }
+          }
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Extension uploaded and loaded",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Extension"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid name, or the file is not a valid extension JAR"
+          },
+          "403" : {
+            "description" : "Forbidden - insufficient permissions to upload extensions"
+          },
+          "409" : {
+            "description" : "An extension with that name exists and overwrite was not set, or it is built in"
+          },
+          "413" : {
+            "description" : "The file is larger than 50 MB"
+          },
+          "422" : {
+            "description" : "The file was stored but no extension could be loaded from it; a new upload is rolled back"
+          },
+          "502" : {
+            "description" : "Cumulocity refused to store the file; the message carries its reason"
+          },
+          "500" : {
+            "description" : "Internal server error"
+          }
+        }
+      }
+    },
     "/explorer/session" : {
       "post" : {
         "tags" : [ "Message Explorer Controller" ],
@@ -2922,101 +3073,6 @@
         }
       }
     },
-    "/extension" : {
-      "get" : {
-        "tags" : [ "Extension Controller" ],
-        "summary" : "Get all processor extensions",
-        "description" : "Retrieves all available processor extensions for the current tenant. Extensions provide custom data transformation and processing capabilities that can be used in mappings.",
-        "operationId" : "getProcessorExtensions",
-        "responses" : {
-          "200" : {
-            "description" : "Extensions retrieved successfully",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "type" : "object",
-                  "description" : "Map of extension names to their configurations"
-                }
-              }
-            }
-          },
-          "500" : {
-            "description" : "Internal server error"
-          }
-        }
-      },
-      "post" : {
-        "tags" : [
-          "Extension Controller"
-        ],
-        "summary" : "Upload a processor extension",
-        "description" : "Uploads the JAR of a processor extension, registers it under a name and loads it for the current tenant. The JAR must contain an extension-external.yaml that lists its extensions. If no extension can be loaded from the file, a new upload is rolled back. Mappings refer to the extension by its name.\n\n**Security:** Requires ROLE_DYNAMIC_MAPPER_ADMIN role.\n",
-        "operationId" : "uploadProcessorExtension",
-        "requestBody" : {
-          "content" : {
-            "multipart/form-data" : {
-              "schema" : {
-                "required" : [
-                  "file"
-                ],
-                "type" : "object",
-                "properties" : {
-                  "file" : {
-                    "type" : "string",
-                    "description" : "The extension JAR",
-                    "format" : "binary"
-                  },
-                  "name" : {
-                    "type" : "string",
-                    "description" : "The name mappings refer to. Defaults to the file name without \".jar\".",
-                    "example" : "dynamic-mapper-extension"
-                  },
-                  "overwrite" : {
-                    "type" : "boolean",
-                    "description" : "Replace the file of an existing external extension with the same name",
-                    "default" : false
-                  }
-                }
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "201" : {
-            "description" : "Extension uploaded and loaded",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/Extension"
-                }
-              }
-            }
-          },
-          "400" : {
-            "description" : "Invalid name, or the file is not a valid extension JAR"
-          },
-          "403" : {
-            "description" : "Forbidden - insufficient permissions to upload extensions"
-          },
-          "409" : {
-            "description" : "An extension with that name exists and overwrite was not set, or it is built in"
-          },
-          "413" : {
-            "description" : "The file is larger than 50 MB"
-          },
-          "422" : {
-            "description" : "The file was stored but no extension could be loaded from it; a new upload is rolled back"
-          },
-          "502" : {
-            "description" : "Cumulocity refused to store the file; the message carries its reason"
-          },
-          "500" : {
-            "description" : "Internal server error"
-          }
-        }
-      }
-    },
     "/extension/{extensionName}" : {
       "get" : {
         "tags" : [ "Extension Controller" ],
@@ -3074,6 +3130,15 @@
             "type" : "string"
           },
           "example" : "custom-json-processor"
+        }, {
+          "name" : "force",
+          "in" : "query",
+          "description" : "Delete even if mappings still use the extension; those mappings then fail until they use another extension",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
         } ],
         "responses" : {
           "200" : {
@@ -3104,7 +3169,7 @@
             }
           },
           "409" : {
-            "description" : "Extension is still used by mappings; the response message lists them"
+            "description" : "Extension is still used by mappings; the body has a message and the list of mappings. Repeat with force=true to delete anyway"
           },
           "500" : {
             "description" : "Internal server error"
@@ -3588,6 +3653,12 @@
             "items" : {
               "type" : "string"
             }
+          },
+          "groupIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
           }
         },
         "required" : [ "id" ]
@@ -3619,7 +3690,7 @@
             "items" : {
               "$ref" : "#/components/schemas/Device"
             },
-            "maxItems" : 1000,
+            "maxItems" : 10000,
             "minItems" : 0
           },
           "types" : {
@@ -3768,7 +3839,7 @@
           },
           "identifier" : {
             "type" : "string",
-            "description" : "Generated identifier for the mapping",
+            "description" : "Generated identifier for the mapping; assigned on creation when omitted",
             "example" : "l19zjk"
           },
           "name" : {
@@ -3853,6 +3924,20 @@
             "type" : "boolean",
             "description" : "Whether debug mode is enabled for this mapping",
             "example" : false
+          },
+          "tested" : {
+            "type" : "boolean",
+            "deprecated" : true,
+            "description" : "Whether the mapping has been tested - DEPRECATED: This property is no longer used and will be removed in a future version",
+            "example" : true,
+            "writeOnly" : true
+          },
+          "supportsMessageContext" : {
+            "type" : "boolean",
+            "deprecated" : true,
+            "description" : "Whether the mapping supports message context - DEPRECATED: This property is no longer used and will be removed in a future version",
+            "example" : false,
+            "writeOnly" : true
           },
           "eventWithAttachment" : {
             "type" : "boolean",
@@ -3940,23 +4025,9 @@
             "type" : "string",
             "description" : "Free-text change note for the active version",
             "example" : "Initial version"
-          },
-          "tested" : {
-            "type" : "boolean",
-            "deprecated" : true,
-            "description" : "Whether the mapping has been tested - DEPRECATED: This property is no longer used and will be removed in a future version",
-            "example" : true,
-            "writeOnly" : true
-          },
-          "supportsMessageContext" : {
-            "type" : "boolean",
-            "deprecated" : true,
-            "description" : "Whether the mapping supports message context - DEPRECATED: This property is no longer used and will be removed in a future version",
-            "example" : false,
-            "writeOnly" : true
           }
         },
-        "required" : [ "active", "debug", "direction", "id", "identifier", "lastUpdate", "mappingType", "maxFailureCount", "name", "qos", "sourceTemplate", "substitutions", "targetAPI", "targetTemplate", "transformationType", "useExternalId" ]
+        "required" : [ "active", "debug", "direction", "id", "lastUpdate", "mappingType", "maxFailureCount", "name", "qos", "sourceTemplate", "substitutions", "targetAPI", "targetTemplate", "transformationType", "useExternalId" ]
       },
       "Substitution" : {
         "type" : "object",
@@ -4000,7 +4071,7 @@
             "description" : "The individual validation error codes that caused the failure",
             "items" : {
               "type" : "string",
-              "enum" : [ "Only_One_Multi_Level_Wildcard", "Multi_Level_Wildcard_Only_At_End", "Only_One_Substitution_Defining_Device_Identifier_Can_Be_Used", "One_Substitution_Defining_Device_Identifier_Must_Be_Used", "Target_Template_Must_Be_Valid_JSON", "Source_Template_Must_Be_Valid_JSON", "MappingTopic_And_MappingTopicSample_Do_Not_Have_Same_Number_Of_Levels_In_Topic_Name", "MappingTopic_And_MappingTopicSample_Do_Not_Have_Same_Structure_In_Topic_Name", "PublishTopic_And_PublishTopicSample_Do_Not_Have_Same_Number_Of_Levels_In_Topic_Name", "PublishTopic_And_PublishTopicSample_Do_Not_Have_Same_Structure_In_Topic_Name", "Wrong_Transformation_Type_Array_In_Source_Template_Or_Target_Template_Requires_Transformation_Type_Smart_Function", "Extension_Must_Be_Defined_For_Extension_Java_Mapping", "Unparsed_MappingType_Requires_Smart_Function_Transformation_Type", "Substitution_Source_Expression_Must_Be_Valid_JSONata", "Substitution_Paths_Must_Not_Be_Empty", "Substitution_Expand_Array_Not_Supported_For_Outbound" ]
+              "enum" : [ "Only_One_Multi_Level_Wildcard", "Multi_Level_Wildcard_Only_At_End", "Only_One_Substitution_Defining_Device_Identifier_Can_Be_Used", "One_Substitution_Defining_Device_Identifier_Must_Be_Used", "Target_Template_Must_Be_Valid_JSON", "Source_Template_Must_Be_Valid_JSON", "MappingTopic_And_MappingTopicSample_Do_Not_Have_Same_Number_Of_Levels_In_Topic_Name", "MappingTopic_And_MappingTopicSample_Do_Not_Have_Same_Structure_In_Topic_Name", "PublishTopic_And_PublishTopicSample_Do_Not_Have_Same_Number_Of_Levels_In_Topic_Name", "PublishTopic_And_PublishTopicSample_Do_Not_Have_Same_Structure_In_Topic_Name", "Wrong_Transformation_Type_Array_In_Source_Template_Or_Target_Template_Requires_Transformation_Type_Smart_Function", "Extension_Must_Be_Defined_For_Extension_Java_Mapping", "Unparsed_MappingType_Requires_Smart_Function_Transformation_Type", "Substitution_Source_Expression_Must_Be_Valid_JSONata", "Substitution_Paths_Must_Not_Be_Empty", "Substitution_Expand_Array_Not_Supported_For_Outbound", "Retired_Mapping_Type_Or_Transformation_Type", "Filter_Expression_Must_Be_Valid_JSONata" ]
             }
           },
           "details" : {
@@ -4019,7 +4090,7 @@
           "code" : {
             "type" : "string",
             "description" : "Machine-readable error code",
-            "enum" : [ "Only_One_Multi_Level_Wildcard", "Multi_Level_Wildcard_Only_At_End", "Only_One_Substitution_Defining_Device_Identifier_Can_Be_Used", "One_Substitution_Defining_Device_Identifier_Must_Be_Used", "Target_Template_Must_Be_Valid_JSON", "Source_Template_Must_Be_Valid_JSON", "MappingTopic_And_MappingTopicSample_Do_Not_Have_Same_Number_Of_Levels_In_Topic_Name", "MappingTopic_And_MappingTopicSample_Do_Not_Have_Same_Structure_In_Topic_Name", "PublishTopic_And_PublishTopicSample_Do_Not_Have_Same_Number_Of_Levels_In_Topic_Name", "PublishTopic_And_PublishTopicSample_Do_Not_Have_Same_Structure_In_Topic_Name", "Wrong_Transformation_Type_Array_In_Source_Template_Or_Target_Template_Requires_Transformation_Type_Smart_Function", "Extension_Must_Be_Defined_For_Extension_Java_Mapping", "Unparsed_MappingType_Requires_Smart_Function_Transformation_Type", "Substitution_Source_Expression_Must_Be_Valid_JSONata", "Substitution_Paths_Must_Not_Be_Empty", "Substitution_Expand_Array_Not_Supported_For_Outbound" ],
+            "enum" : [ "Only_One_Multi_Level_Wildcard", "Multi_Level_Wildcard_Only_At_End", "Only_One_Substitution_Defining_Device_Identifier_Can_Be_Used", "One_Substitution_Defining_Device_Identifier_Must_Be_Used", "Target_Template_Must_Be_Valid_JSON", "Source_Template_Must_Be_Valid_JSON", "MappingTopic_And_MappingTopicSample_Do_Not_Have_Same_Number_Of_Levels_In_Topic_Name", "MappingTopic_And_MappingTopicSample_Do_Not_Have_Same_Structure_In_Topic_Name", "PublishTopic_And_PublishTopicSample_Do_Not_Have_Same_Number_Of_Levels_In_Topic_Name", "PublishTopic_And_PublishTopicSample_Do_Not_Have_Same_Structure_In_Topic_Name", "Wrong_Transformation_Type_Array_In_Source_Template_Or_Target_Template_Requires_Transformation_Type_Smart_Function", "Extension_Must_Be_Defined_For_Extension_Java_Mapping", "Unparsed_MappingType_Requires_Smart_Function_Transformation_Type", "Substitution_Source_Expression_Must_Be_Valid_JSONata", "Substitution_Paths_Must_Not_Be_Empty", "Substitution_Expand_Array_Not_Supported_For_Outbound", "Retired_Mapping_Type_Or_Transformation_Type", "Filter_Expression_Must_Be_Valid_JSONata" ],
             "example" : "Substitution_Source_Expression_Must_Be_Valid_JSONata"
           },
           "field" : {
@@ -4235,6 +4306,10 @@
             "description" : "Content type of the payload (e.g. text/plain, application/octet-stream). Connectors that can carry it use it; null keeps the connector default.",
             "example" : "text/plain"
           },
+          "rawPayload" : {
+            "type" : "boolean",
+            "description" : "True for a raw (text or binary) payload that is sent unchanged. Such a request is for a message broker or an external webhook only and is never routed to a Cumulocity API."
+          },
           "errorMessage" : {
             "type" : "string",
             "description" : "Message of the error that occurred during request execution; absent when the request succeeded",
@@ -4351,6 +4426,10 @@
             "$ref" : "#/components/schemas/Mapping",
             "description" : "Immutable copy of the full mapping configuration for this version"
           },
+          "isDraft" : {
+            "type" : "boolean",
+            "writeOnly" : true
+          },
           "createdAt" : {
             "type" : "integer",
             "format" : "int64",
@@ -4372,6 +4451,71 @@
           }
         },
         "required" : [ "identifier", "snapshot" ]
+      },
+      "MappingValidationResult" : {
+        "type" : "object",
+        "description" : "Result of validating a mapping without saving it",
+        "properties" : {
+          "valid" : {
+            "type" : "boolean",
+            "description" : "True when saving the mapping would not be rejected by validation"
+          },
+          "errors" : {
+            "type" : "array",
+            "description" : "The individual validation error codes; empty when valid",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "Only_One_Multi_Level_Wildcard", "Multi_Level_Wildcard_Only_At_End", "Only_One_Substitution_Defining_Device_Identifier_Can_Be_Used", "One_Substitution_Defining_Device_Identifier_Must_Be_Used", "Target_Template_Must_Be_Valid_JSON", "Source_Template_Must_Be_Valid_JSON", "MappingTopic_And_MappingTopicSample_Do_Not_Have_Same_Number_Of_Levels_In_Topic_Name", "MappingTopic_And_MappingTopicSample_Do_Not_Have_Same_Structure_In_Topic_Name", "PublishTopic_And_PublishTopicSample_Do_Not_Have_Same_Number_Of_Levels_In_Topic_Name", "PublishTopic_And_PublishTopicSample_Do_Not_Have_Same_Structure_In_Topic_Name", "Wrong_Transformation_Type_Array_In_Source_Template_Or_Target_Template_Requires_Transformation_Type_Smart_Function", "Extension_Must_Be_Defined_For_Extension_Java_Mapping", "Unparsed_MappingType_Requires_Smart_Function_Transformation_Type", "Substitution_Source_Expression_Must_Be_Valid_JSONata", "Substitution_Paths_Must_Not_Be_Empty", "Substitution_Expand_Array_Not_Supported_For_Outbound", "Retired_Mapping_Type_Or_Transformation_Type", "Filter_Expression_Must_Be_Valid_JSONata" ]
+            }
+          },
+          "details" : {
+            "type" : "array",
+            "description" : "Per-failure detail: which element failed and why, when the rule could determine it",
+            "items" : {
+              "$ref" : "#/components/schemas/ValidationIssue"
+            }
+          }
+        }
+      },
+      "Extension" : {
+        "type" : "object",
+        "description" : "Processor extension configuration providing custom data transformation capabilities",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "description" : "Unique identifier for the extension",
+            "example" : "custom-json-processor"
+          },
+          "loaded" : {
+            "type" : "string",
+            "description" : "Loading status of the extension",
+            "enum" : [ "COMPLETE", "PARTIALLY", "NOT_LOADED", "UNKNOWN" ],
+            "example" : "LOADED"
+          },
+          "name" : {
+            "type" : "string",
+            "description" : "Display name of the extension",
+            "example" : "Custom JSON Processor"
+          },
+          "external" : {
+            "type" : "boolean",
+            "description" : "Whether this is an external extension (true) or built-in extension (false)",
+            "example" : true
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "Reason why the extension could not be loaded at all, e.g. a missing or invalid registration file. Empty if the jar could be read; see the entries for per-entry failures.",
+            "example" : "Registration file: extension-external.yaml missing"
+          },
+          "extensionEntries" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "$ref" : "#/components/schemas/ExtensionEntry"
+            },
+            "description" : "Map of available extension entry points and their configurations"
+          }
+        },
+        "required" : [ "extensionEntries", "external", "id", "loaded", "name" ]
       },
       "StartSessionRequest" : {
         "type" : "object",
@@ -4607,6 +4751,12 @@
             "format" : "int64",
             "description" : "Slowest single message in milliseconds",
             "example" : 420
+          },
+          "messagesDuplicate" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Messages dropped as repeats by the $isDuplicate filter function; a subset of messagesFiltered",
+            "example" : 3
           }
         },
         "required" : [ "currentFailureCount", "direction", "errors", "id", "identifier", "mappingTopic", "messagesReceived", "name", "publishTopic" ]
@@ -4615,6 +4765,12 @@
         "type" : "object",
         "description" : "Status event representing the current connection state of a connector",
         "properties" : {
+          "status" : {
+            "type" : "string",
+            "description" : "Current connection status",
+            "enum" : [ "UNKNOWN", "CONFIGURED", "ENABLED", "CONNECTING", "CONNECTED", "DISCONNECTED", "DISCONNECTING", "FAILED", "RETRYING" ],
+            "example" : "CONNECTED"
+          },
           "connectorName" : {
             "type" : "string",
             "description" : "Display name of the connector",
@@ -4624,12 +4780,6 @@
             "type" : "string",
             "description" : "Unique identifier of the connector",
             "example" : "mqtt-broker-01"
-          },
-          "status" : {
-            "type" : "string",
-            "description" : "Current connection status",
-            "enum" : [ "UNKNOWN", "CONFIGURED", "ENABLED", "CONNECTING", "CONNECTED", "DISCONNECTED", "DISCONNECTING", "FAILED", "RETRYING" ],
-            "example" : "CONNECTED"
           },
           "message" : {
             "type" : "string",
@@ -4709,46 +4859,6 @@
           }
         }
       },
-      "Extension" : {
-        "type" : "object",
-        "description" : "Processor extension configuration providing custom data transformation capabilities",
-        "properties" : {
-          "id" : {
-            "type" : "string",
-            "description" : "Unique identifier for the extension",
-            "example" : "custom-json-processor"
-          },
-          "loaded" : {
-            "type" : "string",
-            "description" : "Loading status of the extension",
-            "enum" : [ "COMPLETE", "PARTIALLY", "NOT_LOADED", "UNKNOWN" ],
-            "example" : "LOADED"
-          },
-          "name" : {
-            "type" : "string",
-            "description" : "Display name of the extension",
-            "example" : "Custom JSON Processor"
-          },
-          "external" : {
-            "type" : "boolean",
-            "description" : "Whether this is an external extension (true) or built-in extension (false)",
-            "example" : true
-          },
-          "message" : {
-            "type" : "string",
-            "description" : "Reason why the extension could not be loaded at all, e.g. a missing or invalid registration file. Empty if the jar could be read; see the entries for per-entry failures.",
-            "example" : "Registration file: extension-external.yaml missing"
-          },
-          "extensionEntries" : {
-            "type" : "object",
-            "additionalProperties" : {
-              "$ref" : "#/components/schemas/ExtensionEntry"
-            },
-            "description" : "Map of available extension entry points and their configurations"
-          }
-        },
-        "required" : [ "extensionEntries", "external", "id", "loaded", "name" ]
-      },
       "ExplorerMessage" : {
         "type" : "object",
         "description" : "A message captured by an explorer session from an inbound or outbound connector",
@@ -4778,6 +4888,18 @@
             "description" : "Message key, if the broker protocol has one (e.g. Kafka record key); null otherwise",
             "example" : "863859042393327"
           },
+          "connectorType" : {
+            "type" : "string",
+            "description" : "Type of the connector that received the message (e.g. MQTT, KAFKA, PULSAR, AMQP_091); null for OUTBOUND messages",
+            "example" : "KAFKA"
+          },
+          "metadata" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "description" : "Broker metadata of the message, e.g. Kafka headers as header.<name>, Pulsar properties as property.<name>, AMQP routingKey/exchange; null if none"
+          },
           "connectorName" : {
             "type" : "string",
             "description" : "Display name of the connector",
@@ -4797,6 +4919,22 @@
             "type" : "boolean",
             "description" : "true if the original payload was binary and has been Base64-encoded",
             "example" : false
+          },
+          "payloadType" : {
+            "type" : "string",
+            "description" : "Detected payload type: EMPTY, JSON, XML, TEXT or BINARY",
+            "example" : "JSON"
+          },
+          "payloadSize" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Size of the original payload in bytes (before any Base64 encoding)",
+            "example" : 552
+          },
+          "binaryFormat" : {
+            "type" : "string",
+            "description" : "Well-known format of a binary payload recognized by its magic bytes (e.g. GZIP, ZIP, AVRO); null if unknown or not binary",
+            "example" : "GZIP"
           },
           "sourceId" : {
             "type" : "string",
@@ -4909,6 +5047,13 @@
               "type" : "string"
             }
           },
+          "codeTemplates" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "$ref" : "#/components/schemas/CodeTemplate"
+            },
+            "description" : "Map of code templates used for custom processing logic in mappings"
+          },
           "maxCPUTimeMS" : {
             "type" : "integer",
             "format" : "int32",
@@ -5005,13 +5150,6 @@
           "serviceLogs" : {
             "$ref" : "#/components/schemas/ServiceLogsConfiguration",
             "description" : "Settings of the service log (Monitoring > Service logs): what is stored for this tenant, how much, and for how long. Every value has a default; unset values keep it."
-          },
-          "codeTemplates" : {
-            "type" : "object",
-            "additionalProperties" : {
-              "$ref" : "#/components/schemas/CodeTemplate"
-            },
-            "description" : "Map of code templates used for custom processing logic in mappings"
           }
         },
         "required" : [ "cacheAliasMaps", "contextPoolSize", "deviceIsolationMQTTServiceEnabled", "engineRotationThreshold", "externalExtensionEnabled", "externalIdBinding", "flowStateRetention", "inboundExternalIdCacheRetention", "inboundExternalIdCacheSize", "inventoryCacheRetention", "inventoryCacheSize", "inventoryFragmentsToCache", "logConnectorErrorInBackend", "logPayload", "logSubstitution", "mappingVersionRetention", "maxCPUTimeMS", "outboundExternalIdCacheRetention", "outboundExternalIdCacheSize", "outboundMappingEnabled", "pipelineTimeoutMS", "sendConnectorLifecycle", "sendMappingStatus", "sendNotificationLifecycle", "sendSubscriptionEvents", "supportESM", "suppressDeprecationWarning" ]

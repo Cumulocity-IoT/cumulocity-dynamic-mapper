@@ -12,7 +12,7 @@ All URIs are relative to */service/dynamic-mapper-service*
 
 <a name="deleteProcessorExtension"></a>
 # **deleteProcessorExtension**
-> Extension deleteProcessorExtension(extensionName)
+> Extension deleteProcessorExtension(extensionName, force)
 
 Delete a processor extension
 
@@ -23,6 +23,7 @@ Delete a processor extension
 |Name | Type | Description  | Notes |
 |------------- | ------------- | ------------- | -------------|
 | **extensionName** | **String**| The unique name of the extension to delete | [default to null] |
+| **force** | **Boolean**| Delete even if mappings still use the extension; those mappings then fail until they use another extension | [optional] [default to false] |
 
 ### Return type
 
@@ -101,7 +102,7 @@ Upload a processor extension
 |Name | Type | Description  | Notes |
 |------------- | ------------- | ------------- | -------------|
 | **file** | **File**| The extension JAR | [default to null] |
-| **name** | **String**| The name mappings refer to. Defaults to the file name without \".jar\". | [optional] [default to null] |
+| **name** | **String**| The name mappings refer to. Defaults to the file name without \&quot;.jar\&quot;. | [optional] [default to null] |
 | **overwrite** | **Boolean**| Replace the file of an existing external extension with the same name | [optional] [default to false] |
 
 ### Return type
@@ -116,3 +117,4 @@ Upload a processor extension
 
 - **Content-Type**: multipart/form-data
 - **Accept**: application/json
+

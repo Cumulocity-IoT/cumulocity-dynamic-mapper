@@ -25,6 +25,7 @@
 | **timedMessages** | **Long** | Number of messages the processing-time figures are based on | [optional] [default to null] |
 | **processingTimeTotalMs** | **Long** | Total processing time in milliseconds over timedMessages | [optional] [default to null] |
 | **processingTimeMaxMs** | **Long** | Slowest single message in milliseconds | [optional] [default to null] |
+| **messagesDuplicate** | **Long** | Messages dropped as repeats by the $isDuplicate filter function; a subset of messagesFiltered | [optional] [default to null] |
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
 

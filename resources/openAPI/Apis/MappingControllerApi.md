@@ -19,6 +19,7 @@ All URIs are relative to */service/dynamic-mapper-service*
 | [**suggestNextVersions**](MappingControllerApi.md#suggestNextVersions) | **GET** /mapping/{id}/version/suggest | Suggest the next semver labels for a mapping |
 | [**updateMapping**](MappingControllerApi.md#updateMapping) | **PUT** /mapping/{id} | Update an existing mapping |
 | [**updateVersionNote**](MappingControllerApi.md#updateVersionNote) | **PATCH** /mapping/{id}/version/{version} | Update a version&#39;s note |
+| [**validateMapping**](MappingControllerApi.md#validateMapping) | **POST** /mapping/validate | Validate a mapping without saving it |
 
 
 <a name="createMapping"></a>
@@ -432,5 +433,32 @@ Update a version&#39;s note
 ### HTTP request headers
 
 - **Content-Type**: Not defined
+- **Accept**: application/json
+
+<a name="validateMapping"></a>
+# **validateMapping**
+> MappingValidationResult validateMapping(Mapping)
+
+Validate a mapping without saving it
+
+    Runs the validation that create and update apply and returns the result, without persisting anything. A mapping that fails validation is still answered with 200: the body says whether it is valid and lists the error codes and, where the rule can tell, which element failed and why.  **Security:** Requires ROLE_DYNAMIC_MAPPER_ADMIN or ROLE_DYNAMIC_MAPPER_CREATE role. 
+
+### Parameters
+
+|Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **Mapping** | [**Mapping**](../Models/Mapping.md)|  | |
+
+### Return type
+
+[**MappingValidationResult**](../Models/MappingValidationResult.md)
+
+### Authorization
+
+[basicAuth](../README.md#basicAuth)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
 - **Accept**: application/json
 

@@ -20,6 +20,7 @@
 | **inventoryCacheSize** | **Integer** | Size of the inventory cache for device lookups. Set to 0 to disable caching. | [default to null] |
 | **inventoryCacheRetention** | **Integer** | Retention time in hours for inventory cache entries. | [default to null] |
 | **inventoryFragmentsToCache** | **List** | List of inventory fragments to include in cache for better performance. Entries are exact fragment names or glob patterns using &#39;*&#39; (any sequence) and &#39;?&#39; (single character). Examples: c8y_IsDevice, c8y_Hardware, sparkPlugB_DBIRTH_* | [default to null] |
+| **codeTemplates** | [**Map**](CodeTemplate.md) | Map of code templates used for custom processing logic in mappings | [optional] [default to null] |
 | **maxCPUTimeMS** | **Integer** | Maximum CPU time in milliseconds allowed for code execution in mappings. Prevents infinite loops and excessive processing. | [default to null] |
 | **pipelineTimeoutMS** | **Integer** | Maximum end-to-end wall-clock time in milliseconds the system waits for a Smart Function to finish processing a message — including JavaScript execution and any Cumulocity API calls. Must be greater than maxCPUTimeMS. | [default to null] |
 | **jsonataAgent** | **String** | Name of jsonata agent to be used when generating substitutions. The needs to be defined in the AI Agent Manager. | [optional] [default to null] |
@@ -36,7 +37,6 @@
 | **engineRotationThreshold** | **Integer** | Number of distinct JavaScript sources compiled into a tenant&#39;s GraalVM Engine after which the Engine is rotated (replaced) to release the memory it holds for them: about 6 KB (small sources) to roughly 50 KB (typical templates) of heap per distinct source. Re-running unchanged code does not count. Lower values release memory sooner but re-warm all mappings more often. Default 1000. | [default to null] |
 | **contextPoolSize** | **Integer** | Maximum number of GraalVM contexts kept idle in the per-mapping context pool. Higher values reduce per-message context-creation overhead at high throughput; lower values reduce memory usage. Each pooled context holds a pre-loaded onMessage function and shared/system code. | [default to null] |
 | **serviceLogs** | [**ServiceLogsConfiguration**](ServiceLogsConfiguration.md) | Settings of the service log (Monitoring &gt; Service logs): what is stored for this tenant, how much, and for how long. Every value has a default; unset values keep it. | [optional] [default to null] |
-| **codeTemplates** | [**Map**](CodeTemplate.md) | Map of code templates used for custom processing logic in mappings | [optional] [default to null] |
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
 

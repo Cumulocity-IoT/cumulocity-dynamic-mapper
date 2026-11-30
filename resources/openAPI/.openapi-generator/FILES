@@ -28,6 +28,7 @@ Models/Feature.md
 Models/Mapping.md
 Models/MappingStatus.md
 Models/MappingTreeNode.md
+Models/MappingValidationResult.md
 Models/MappingVersion.md
 Models/MappingVersionCount.md
 Models/NotificationSubscriptionRequest.md
