@@ -141,11 +141,25 @@ TEXT_FILE=$(mktemp)
 ERR_FILE=$(mktemp)
 
 dm_step 7 "Subscribing to the output topic"
+READY_TEXT="subscriber-ready"
 if [ "$_SKIP_MQTT_CHECK" = "false" ]; then
-    # Hex output: the exact bytes of the payload, whatever it contains.
-    ( dm_mqtt_subscribe_one_hex "$TEXT_TOPIC" 20 > "$TEXT_FILE" 2>>"$ERR_FILE" ) &
+    # One subscriber for several messages, hex output: the exact bytes of every payload (mosquitto_sub ends
+    # each message with a newline; blank lines are ignored below).
+    _host="${MQTT_HOST:-broker.hivemq.com}"; _port="${MQTT_PORT:-1883}"
+    _sub_args=(-h "$_host" -p "$_port" -t "$TEXT_TOPIC" -q 1 -W 60 -F "%x")
+    _dm_mqtt_append_auth_args _sub_args "dmtest-sub-$$-${RANDOM}"
+    _dm_mqtt_append_tls_args _sub_args
+    mosquitto_sub "${_sub_args[@]}" >"$TEXT_FILE" 2>>"$ERR_FILE" &
     TEXT_PID=$!
-    sleep 2
+    # A public broker can take several seconds to accept the subscriber, and a message published before
+    # that is not delivered to it: publish a marker until the subscriber receives it.
+    SUB_READY=false
+    for _i in $(seq 1 20); do
+        _DM_MQTT_SKIP_CONNECTOR_CHECK=true dm_mqtt_publish "$TEXT_TOPIC" "$READY_TEXT" 1 >/dev/null 2>&1 || true
+        sleep 1
+        if grep -q "^$(dm_hex_of "$READY_TEXT")\$" "$TEXT_FILE"; then SUB_READY=true; break; fi
+    done
+    [ "$SUB_READY" = "true" ] || dm_error "Test subscriber did not connect to ${MQTT_HOST:-broker.hivemq.com}"
 fi
 
 dm_step 8 "Creating the operation that carries the command"
@@ -162,18 +176,19 @@ if [ "$_SKIP_MQTT_CHECK" = "true" ]; then
     dm_assert_mapping_received_gt "Outbound mapping processed the operation" "$MAPPING_ID" "$BASELINE"
     dm_info "MQTT Service mode: payload content check skipped (cert-CN conflict with connector)"
 else
-    set +e
-    wait "$TEXT_PID"; TEXT_RC=$?
-    set -e
+    # Wait for the command (the marker lines are not it), then stop the subscriber
+    for _i in $(seq 1 30); do
+        grep -v -e "^$(dm_hex_of "$READY_TEXT")\$" -e '^[[:space:]]*$' "$TEXT_FILE" | grep -q . && break
+        sleep 1
+    done
+    kill "$TEXT_PID" 2>/dev/null || true
+    wait "$TEXT_PID" 2>/dev/null || true
     TEXT_PID=""
-    if [ "$TEXT_RC" -ne 0 ]; then
-        dm_warn "mosquitto_sub exit code $TEXT_RC; stderr: $(tr '\n' ' ' < "$ERR_FILE" 2>/dev/null | head -c 400)"
-    fi
-    dm_assert_eq "Text subscriber exit code" "0" "$TEXT_RC"
 
     dm_assert_mapping_received_gt "Outbound mapping processed the operation" "$MAPPING_ID" "$BASELINE"
 
-    ACTUAL_TEXT_HEX=$(tr -d '[:space:]' < "$TEXT_FILE")
+    # The first message that is not a readiness marker
+    ACTUAL_TEXT_HEX=$(grep -v -e "^$(dm_hex_of "$READY_TEXT")\$" -e '^[[:space:]]*$' "$TEXT_FILE" | head -1 | tr -d '[:space:]')
     dm_info "Text payload (hex): $ACTUAL_TEXT_HEX"
 
     # The command must arrive byte for byte: a JSON-wrapped string would start with a quote (0x22),

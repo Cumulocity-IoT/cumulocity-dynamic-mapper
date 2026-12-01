@@ -204,6 +204,7 @@ public class EnrichmentOutboundProcessor extends AbstractEnrichmentProcessor {
                 log.warn("{} - External id for device '{}' with type '{}' not found — using surrogate '{}' in JS context",
                         tenant, sourceId, mapping.getExternalIdType(), fallbackExternalId);
                 identityFragment.put("externalId", fallbackExternalId);
+                context.setExternalId(fallbackExternalId);
                 if (config != null) {
                     config.put("externalId", fallbackExternalId);
                 }
@@ -212,6 +213,9 @@ public class EnrichmentOutboundProcessor extends AbstractEnrichmentProcessor {
                 }
             } else {
                 identityFragment.put("externalId", externalId.getExternalId());
+                // For EXTENSION_JAVA the extension context is built later (ExtensibleOutboundProcessor), so
+                // carry the id on the processing context as well
+                context.setExternalId(externalId.getExternalId());
                 if (config != null) {
                     config.put("externalId", externalId.getExternalId());
                 }

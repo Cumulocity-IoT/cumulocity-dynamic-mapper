@@ -115,8 +115,9 @@ dm_assert_eq "Exactly one measurement, not one per message" "1" "$(measurements)
 
 dm_step 5 "Checking the fragments"
 LATEST=$(dm_get_latest_measurement "$EXT_ID" "c8y_Serial" "c8y_TemperatureMeasurement")
-dm_assert_eq "Temperature value" "22.5" "$(printf '%s' "$LATEST" | jq -r '.c8y_Temperature.T.value // empty')"
-dm_assert_eq "Humidity value" "55" "$(printf '%s' "$LATEST" | jq -r '.c8y_Humidity.H.value // empty')"
+# Numeric comparison: the extension stores doubles, so the measurement holds 55.0 for a published 55
+dm_assert_num_eq "Temperature value" "22.5" "$(printf '%s' "$LATEST" | jq -r '.c8y_Temperature.T.value // empty')"
+dm_assert_num_eq "Humidity value" "55" "$(printf '%s' "$LATEST" | jq -r '.c8y_Humidity.H.value // empty')"
 dm_assert_eq "Humidity unit" "%" "$(printf '%s' "$LATEST" | jq -r '.c8y_Humidity.H.unit // empty')"
 
 dm_step 6 "Publishing only the temperature of ${T2}"

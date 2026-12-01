@@ -147,6 +147,9 @@ public class ExtensibleOutboundProcessor extends AbstractExtensibleProcessor<Obj
                 duplicateCheck(deduplication, context, tenant, isolateState)
             );
 
+            // The enrichment step resolved the external id of the device; the extension reads it from its context
+            prepContext.setExternalId(context.getExternalId());
+
             // 3. Call new pattern method
             DeviceMessage[] results;
             try {
