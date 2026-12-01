@@ -117,10 +117,12 @@ declare -a TESTS=(
 
     # ── Extensions (Java processor extensions, inbound + outbound) ───
     "extension|mqtt|test-inbound-extension-custom-measurement|Extension: JSON → Measurement"
+    "extension|mqtt|test-inbound-extension-collect-measurement|Extension: N:1 collect (context.collectNative) → one Measurement"
     "extension|mqtt|test-inbound-extension-custom-alarm|Extension: JSON → Alarm"
     "extension|mqtt|test-inbound-extension-custom-event|Extension: Protobuf → Event"
     "extension|mqtt|test-inbound-extension-sparkplugb-measurement|Extension: Sparkplug B → Measurement"
     "extension|mqtt|test-outbound-extension-alarm-to-sparkplugb|Extension: Alarm → Sparkplug B DCMD"
+    "extension|mqtt|test-outbound-extension-batch-measurements|Extension: outbound batch (context.collectNative) → one message with 3 measurements"
     "extension|mqtt|test-outbound-extension-anypayload|Any Payload outbound Java extension: Operation → raw text command on the broker (exact bytes)"
 
     # ── Outbound (Cumulocity → broker) ──────────────────────────────

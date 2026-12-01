@@ -70,6 +70,16 @@ final class ConnectorLifecycleExecutor {
         this.client = client;
     }
 
+    /** Whether an initialize, connect, disconnect or reconnect is still running. */
+    boolean isBusy() {
+        return isRunning(initializeTask) || isRunning(connectTask) || isRunning(disconnectTask)
+                || isRunning(reconnectTask);
+    }
+
+    private static boolean isRunning(CompletableFuture<Void> task) {
+        return task != null && !task.isDone();
+    }
+
     /** Runs {@code action} while holding the lock that excludes connect and disconnect bodies. */
     void runExclusive(Runnable action) {
         connectDisconnectExecutionLock.lock();

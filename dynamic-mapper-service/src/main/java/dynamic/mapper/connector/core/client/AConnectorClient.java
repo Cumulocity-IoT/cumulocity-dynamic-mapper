@@ -311,6 +311,14 @@ public abstract class AConnectorClient {
     }
 
     /**
+     * Whether a connect, disconnect or reconnect is still running. A connector is connected before its mappings
+     * are deployed to it again, so outbound messages must not be consumed until this is false.
+     */
+    public boolean isLifecycleInProgress() {
+        return lifecycle.isBusy();
+    }
+
+    /**
      * Whether {@link #publishMEAO} may try to publish now. Defaults to {@link #isConnected()}. A connector for
      * which that call is expensive (for example a probe of the broker) overrides it with a cheap check.
      */

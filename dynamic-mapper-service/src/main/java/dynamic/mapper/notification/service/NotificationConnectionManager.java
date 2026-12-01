@@ -1126,7 +1126,8 @@ public class NotificationConnectionManager {
     /** A connector that holds outbound messages while its broker connection is down, and is down now. */
     private boolean isHeldWhileDisconnected(OutboundMessageDispatcher dispatcher) {
         return dispatcher.getConnectorClient().holdsOutboundWhileDisconnected()
-                && !dispatcher.getConnectorClient().isConnected();
+                && (!dispatcher.getConnectorClient().isConnected()
+                        || dispatcher.getConnectorClient().isLifecycleInProgress());
     }
 
     private void syncConnectorAvailabilityAllTenants() {
@@ -1167,6 +1168,10 @@ public class NotificationConnectionManager {
                     log.warn("{} - Broker connection of connector {} is down: paused its device WebSockets, "
                             + "unacknowledged outbound messages stay queued in Cumulocity", tenant, connectorId);
                 }
+            } else if (dispatcher.getConnectorClient().isLifecycleInProgress()) {
+                // Connected, but the reconnect is still deploying the mappings to the connector: messages
+                // consumed now would be dropped as "not deployed". Resume on a later check.
+                continue;
             } else if (pausedConnectors.remove(key)) {
                 log.info("{} - Broker connection of connector {} is up again: resuming its device WebSockets",
                         tenant, connectorId);

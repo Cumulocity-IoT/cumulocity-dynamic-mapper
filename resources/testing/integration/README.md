@@ -521,6 +521,7 @@ array) and drives the interactive menu. The categories below mirror it:
 | Test | Purpose |
 |------|---------|
 | `test-inbound-extension-custom-measurement` | Extension: JSON → Measurement |
+| `test-inbound-extension-collect-measurement` | Extension: N:1 collect (`context.collectNative`) → one Measurement |
 | `test-inbound-extension-custom-alarm` | Extension: JSON → Alarm |
 | `test-inbound-extension-custom-event` | Extension: Protobuf → Event |
 | `test-inbound-extension-sparkplugb-measurement` | Extension: Sparkplug B → Measurement |
@@ -553,6 +554,7 @@ array) and drives the interactive menu. The categories below mirror it:
 | `test-outbound-subscription-persistence` | Subscription persistence after restart |
 | `test-outbound-extension-alarm-to-sparkplugb` | Extension: Alarm → Sparkplug B DCMD |
 | `test-outbound-extension-anypayload` | Any Payload outbound with the `OperationToTextCommand` Java extension: an Operation becomes a raw text command (`AT+GTUPD=…$`); the broker receives the exact bytes (`mosquitto_sub -F %x`). Skipped when the extension is not deployed |
+| `test-outbound-extension-batch-measurements` | Extension: outbound batch (`context.collectNative`): 3 measurements of a device become one message with a JSON array ordered by time; 2 publish nothing. Skipped when the extension is not deployed |
 
 ### Log save prompt before a restart
 
