@@ -15,7 +15,7 @@ is about, not in a general "scripts" folder — that grouping is what this layou
 | [`tools/mgmt/`](tools/mgmt/) | `dm.sh`, the CLI for managing a deployed mapper. |
 | [`tools/protobuf/`](tools/protobuf/) | Regenerates the Protobuf descriptors used by the SparkPlug B and Protobuf sample extensions. |
 | [`samples/`](samples/) | Importable sample mappings (JSON) plus their documented overview (xlsx/PDF), and a LoRa decoding example. |
-| [`openAPI/`](openAPI/) | **Generated.** REST API reference produced by openapi-generator; regenerated from the service by the `update-openapi` workflow on every change to the service sources on `develop`; not edited by hand. |
+| [`openAPI/`](openAPI/) | **Generated.** REST API reference produced by openapi-generator; regenerated from the service by the `update-openapi` workflow when a pull request to `develop` changes the service sources; not edited by hand. |
 | `image/` | Screenshots used by the documentation. |
 | `image-optimized/` | **Generated and gitignored.** Compressed copies of the images listed in `dynamic-mapper-ui/cumulocity.config.ts`, produced by that module's `prebuild` step. |
 
