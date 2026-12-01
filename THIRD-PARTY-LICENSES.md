@@ -49,10 +49,10 @@ Dynamic Mapper itself is licensed under the Apache License 2.0 (see [LICENSE](LI
 | com.google.http-client:google-http-client | 2.2.0 | The Apache Software License, Version 2.0 |
 | com.google.http-client:google-http-client-gson | 2.2.0 | The Apache Software License, Version 2.0 |
 | com.google.j2objc:j2objc-annotations | 3.1 | Apache License, Version 2.0 |
-| com.google.protobuf:protobuf-java | 4.34.1 | BSD-3-Clause |
+| com.google.protobuf:protobuf-java | 4.36.2 | BSD-3-Clause |
 | com.google.protobuf:protobuf-java-util | 4.36.2 | BSD-3-Clause |
 | com.google.re2j:re2j | 1.8 | Go License |
-| com.hivemq:hivemq-mqtt-client | 1.4.0 | Apache-2.0 |
+| com.hivemq:hivemq-mqtt-client | 1.4.2 | Apache-2.0 |
 | com.jayway.jsonpath:json-path | 3.0.0 | The Apache Software License, Version 2.0 |
 | com.knuddels:jtokkit | 1.1.0 | MIT License |
 | com.networknt:json-schema-validator | 3.0.0 | Apache License Version 2.0 |
@@ -70,9 +70,9 @@ Dynamic Mapper itself is licensed under the Apache License 2.0 (see [LICENSE](LI
 | com.nsn.cumulocity.clients-java:microservice-subscription | 2026.62.0 | MIT License (Cumulocity Microservice SDK, declared in the parent POM; confirmed manually) |
 | com.nsn.cumulocity.dependencies:svenson | 1.5.8-2026.62.0 | BSD-3-Clause |
 | com.nsn.cumulocity.model:device-capability-model | 2026.62.0 | MIT License |
-| com.rabbitmq:amqp-client | 5.37.0 | AL 2.0 / GPL v2 / MPL 2.0 |
+| com.rabbitmq:amqp-client | 5.38.0 | AL 2.0 / GPL v2 / MPL 2.0 |
 | com.spotify:completable-futures | 0.3.6 | The Apache Software License, Version 2.0 |
-| com.squareup.okhttp3:okhttp-jvm | 5.5.0 | The Apache Software License, Version 2.0 |
+| com.squareup.okhttp3:okhttp-jvm | 5.5.1 | The Apache Software License, Version 2.0 |
 | com.squareup.okio:okio-jvm | 3.18.1 | The Apache Software License, Version 2.0 |
 | commons-beanutils:commons-beanutils | 1.11.0 | Apache-2.0 |
 | commons-codec:commons-codec | 1.21.0 | Apache-2.0 |
@@ -151,57 +151,57 @@ Dynamic Mapper itself is licensed under the Apache License 2.0 (see [LICENSE](LI
 | io.netty.incubator:netty-incubator-transport-native-io_uring | 0.0.26.Final | Apache License, Version 2.0 |
 | io.opencensus:opencensus-api | 0.31.1 | The Apache License, Version 2.0 |
 | io.opencensus:opencensus-contrib-http-util | 0.31.1 | The Apache License, Version 2.0 |
-| io.opentelemetry:opentelemetry-api | 1.67.0 | The Apache License, Version 2.0 |
+| io.opentelemetry:opentelemetry-api | 1.68.0 | The Apache License, Version 2.0 |
 | io.opentelemetry:opentelemetry-api-incubator | 1.67.0-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry:opentelemetry-common | 1.67.0 | The Apache License, Version 2.0 |
-| io.opentelemetry:opentelemetry-context | 1.67.0 | The Apache License, Version 2.0 |
-| io.opentelemetry:opentelemetry-exporter-common | 1.67.0 | The Apache License, Version 2.0 |
-| io.opentelemetry:opentelemetry-exporter-logging | 1.67.0 | The Apache License, Version 2.0 |
-| io.opentelemetry:opentelemetry-exporter-otlp | 1.67.0 | The Apache License, Version 2.0 |
-| io.opentelemetry:opentelemetry-exporter-otlp-common | 1.67.0 | The Apache License, Version 2.0 |
-| io.opentelemetry:opentelemetry-exporter-sender-okhttp | 1.67.0 | The Apache License, Version 2.0 |
-| io.opentelemetry:opentelemetry-sdk | 1.67.0 | The Apache License, Version 2.0 |
-| io.opentelemetry:opentelemetry-sdk-common | 1.67.0 | The Apache License, Version 2.0 |
-| io.opentelemetry:opentelemetry-sdk-extension-autoconfigure | 1.67.0 | The Apache License, Version 2.0 |
-| io.opentelemetry:opentelemetry-sdk-extension-autoconfigure-spi | 1.67.0 | The Apache License, Version 2.0 |
-| io.opentelemetry:opentelemetry-sdk-extension-declarative-config | 1.67.0-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry:opentelemetry-sdk-extension-incubator | 1.67.0-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry:opentelemetry-sdk-logs | 1.67.0 | The Apache License, Version 2.0 |
-| io.opentelemetry:opentelemetry-sdk-metrics | 1.67.0 | The Apache License, Version 2.0 |
-| io.opentelemetry:opentelemetry-sdk-trace | 1.67.0 | The Apache License, Version 2.0 |
-| io.opentelemetry.contrib:opentelemetry-aws-resources | 1.61.0-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry.contrib:opentelemetry-azure-resources | 1.61.0-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry.contrib:opentelemetry-baggage-processor | 1.61.0-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry.contrib:opentelemetry-cloudfoundry-resources | 1.61.0-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry.contrib:opentelemetry-gcp-resources | 1.61.0-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry.contrib:opentelemetry-samplers | 1.61.0-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry.instrumentation:opentelemetry-declarative-config-bridge | 2.33.1-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry.instrumentation:opentelemetry-instrumentation-annotations | 2.33.1 | The Apache License, Version 2.0 |
-| io.opentelemetry.instrumentation:opentelemetry-instrumentation-annotations-support | 2.33.1-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry.instrumentation:opentelemetry-instrumentation-api | 2.33.1 | The Apache License, Version 2.0 |
-| io.opentelemetry.instrumentation:opentelemetry-instrumentation-api-incubator | 2.33.1-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry.instrumentation:opentelemetry-jdbc | 2.33.1-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry.instrumentation:opentelemetry-kafka-clients-2.6 | 2.33.1-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry.instrumentation:opentelemetry-kafka-clients-common-0.11 | 2.33.1-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry.instrumentation:opentelemetry-log4j-appender-2.17 | 2.33.1-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry.instrumentation:opentelemetry-log4j-context-data-2.17-autoconfigure | 2.33.1-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry.instrumentation:opentelemetry-logback-appender-1.0 | 2.33.1-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry.instrumentation:opentelemetry-logback-mdc-1.0 | 2.33.1-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry.instrumentation:opentelemetry-micrometer-1.5 | 2.33.1-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry.instrumentation:opentelemetry-mongo-3.1 | 2.33.1-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry.instrumentation:opentelemetry-reactor-3.1 | 2.33.1-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry.instrumentation:opentelemetry-resources | 2.33.1-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry.instrumentation:opentelemetry-runtime-telemetry | 2.33.1-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry.instrumentation:opentelemetry-sdk-autoconfigure-support | 2.33.1-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry.instrumentation:opentelemetry-spring-boot-autoconfigure | 2.33.1 | The Apache License, Version 2.0 |
-| io.opentelemetry.instrumentation:opentelemetry-spring-boot-starter | 2.33.1 | The Apache License, Version 2.0 |
-| io.opentelemetry.instrumentation:opentelemetry-spring-kafka-2.7 | 2.33.1-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry.instrumentation:opentelemetry-spring-web-3.1 | 2.33.1-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry.instrumentation:opentelemetry-spring-webflux-5.3 | 2.33.1-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry.instrumentation:opentelemetry-spring-webmvc-5.3 | 2.33.1-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry.instrumentation:opentelemetry-spring-webmvc-6.0 | 2.33.1-alpha | The Apache License, Version 2.0 |
-| io.opentelemetry.semconv:opentelemetry-semconv | 1.44.0 | The Apache License, Version 2.0 |
-| io.opentelemetry.semconv:opentelemetry-semconv-incubating | 1.44.0-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry:opentelemetry-common | 1.68.0 | The Apache License, Version 2.0 |
+| io.opentelemetry:opentelemetry-context | 1.68.0 | The Apache License, Version 2.0 |
+| io.opentelemetry:opentelemetry-exporter-common | 1.68.0 | The Apache License, Version 2.0 |
+| io.opentelemetry:opentelemetry-exporter-logging | 1.68.0 | The Apache License, Version 2.0 |
+| io.opentelemetry:opentelemetry-exporter-otlp | 1.68.0 | The Apache License, Version 2.0 |
+| io.opentelemetry:opentelemetry-exporter-otlp-common | 1.68.0 | The Apache License, Version 2.0 |
+| io.opentelemetry:opentelemetry-exporter-sender-okhttp | 1.68.0 | The Apache License, Version 2.0 |
+| io.opentelemetry:opentelemetry-sdk | 1.68.0 | The Apache License, Version 2.0 |
+| io.opentelemetry:opentelemetry-sdk-common | 1.68.0 | The Apache License, Version 2.0 |
+| io.opentelemetry:opentelemetry-sdk-extension-autoconfigure | 1.68.0 | The Apache License, Version 2.0 |
+| io.opentelemetry:opentelemetry-sdk-extension-autoconfigure-spi | 1.68.0 | The Apache License, Version 2.0 |
+| io.opentelemetry:opentelemetry-sdk-extension-declarative-config | 1.68.0-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry:opentelemetry-sdk-extension-incubator | 1.68.0-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry:opentelemetry-sdk-logs | 1.68.0 | The Apache License, Version 2.0 |
+| io.opentelemetry:opentelemetry-sdk-metrics | 1.68.0 | The Apache License, Version 2.0 |
+| io.opentelemetry:opentelemetry-sdk-trace | 1.68.0 | The Apache License, Version 2.0 |
+| io.opentelemetry.contrib:opentelemetry-aws-resources | 1.62.1-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry.contrib:opentelemetry-azure-resources | 1.62.1-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry.contrib:opentelemetry-baggage-processor | 1.62.1-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry.contrib:opentelemetry-cloudfoundry-resources | 1.62.1-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry.contrib:opentelemetry-gcp-resources | 1.62.1-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry.contrib:opentelemetry-samplers | 1.62.1-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry.instrumentation:opentelemetry-declarative-config-bridge | 2.34.0-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry.instrumentation:opentelemetry-instrumentation-annotations | 2.34.0 | The Apache License, Version 2.0 |
+| io.opentelemetry.instrumentation:opentelemetry-instrumentation-annotations-support | 2.34.0-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry.instrumentation:opentelemetry-instrumentation-api | 2.34.0 | The Apache License, Version 2.0 |
+| io.opentelemetry.instrumentation:opentelemetry-instrumentation-api-incubator | 2.34.0-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry.instrumentation:opentelemetry-jdbc | 2.34.0-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry.instrumentation:opentelemetry-kafka-clients-2.6 | 2.34.0-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry.instrumentation:opentelemetry-kafka-clients-common-0.11 | 2.34.0-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry.instrumentation:opentelemetry-log4j-appender-2.17 | 2.34.0-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry.instrumentation:opentelemetry-log4j-context-data-2.17-autoconfigure | 2.34.0-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry.instrumentation:opentelemetry-logback-appender-1.0 | 2.34.0-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry.instrumentation:opentelemetry-logback-mdc-1.0 | 2.34.0-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry.instrumentation:opentelemetry-micrometer-1.5 | 2.34.0-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry.instrumentation:opentelemetry-mongo-3.1 | 2.34.0-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry.instrumentation:opentelemetry-reactor-3.1 | 2.34.0-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry.instrumentation:opentelemetry-resources | 2.34.0-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry.instrumentation:opentelemetry-runtime-telemetry | 2.34.0-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry.instrumentation:opentelemetry-sdk-autoconfigure-support | 2.34.0-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry.instrumentation:opentelemetry-spring-boot-autoconfigure | 2.34.0 | The Apache License, Version 2.0 |
+| io.opentelemetry.instrumentation:opentelemetry-spring-boot-starter | 2.34.0 | The Apache License, Version 2.0 |
+| io.opentelemetry.instrumentation:opentelemetry-spring-kafka-2.7 | 2.34.0-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry.instrumentation:opentelemetry-spring-web-3.1 | 2.34.0-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry.instrumentation:opentelemetry-spring-webflux-5.3 | 2.34.0-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry.instrumentation:opentelemetry-spring-webmvc-5.3 | 2.34.0-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry.instrumentation:opentelemetry-spring-webmvc-6.0 | 2.34.0-alpha | The Apache License, Version 2.0 |
+| io.opentelemetry.semconv:opentelemetry-semconv | 1.45.0 | The Apache License, Version 2.0 |
+| io.opentelemetry.semconv:opentelemetry-semconv-incubating | 1.45.0-alpha | The Apache License, Version 2.0 |
 | io.perfmark:perfmark-api | 0.27.0 | Apache 2.0 |
 | io.projectreactor:reactor-core | 3.8.8 | Apache License, Version 2.0 |
 | io.projectreactor.netty:reactor-netty-core | 1.3.8 | The Apache Software License, Version 2.0 |
@@ -220,9 +220,8 @@ Dynamic Mapper itself is licensed under the Apache License 2.0 (see [LICENSE](LI
 | io.reactivex.rxjava2:rxjava | 2.2.21 | The Apache Software License, Version 2.0 |
 | io.swagger.core.v3:swagger-annotations | 2.2.55 | Apache License 2.0 |
 | io.swagger.core.v3:swagger-annotations-jakarta | 2.2.38 | Apache License 2.0 |
-| io.swagger.core.v3:swagger-core-jakarta | 2.2.55 | Apache License 2.0 |
+| io.swagger.core.v3:swagger-core | 3.0.0 | Apache License 2.0 |
 | io.swagger.core.v3:swagger-models | 2.2.55 | Apache License 2.0 |
-| io.swagger.core.v3:swagger-models-jakarta | 2.2.55 | Apache License 2.0 |
 | jakarta.activation:jakarta.activation-api | 2.1.4 | EDL 1.0 |
 | jakarta.annotation:jakarta.annotation-api | 3.0.0 | EPL 2.0 / GPL2 w/ CPE |
 | jakarta.inject:jakarta.inject-api | 2.0.1 | The Apache Software License, Version 2.0 |
@@ -244,7 +243,7 @@ Dynamic Mapper itself is licensed under the Apache License 2.0 (see [LICENSE](LI
 | org.apache.bookkeeper:bookkeeper-common-allocator | 4.17.4 | Apache License, Version 2.0 |
 | org.apache.bookkeeper:cpu-affinity | 4.17.4 | Apache License, Version 2.0 |
 | org.apache.commons:commons-compress | 1.28.0 | Apache-2.0 |
-| org.apache.commons:commons-lang3 | 3.21.0 | Apache-2.0 |
+| org.apache.commons:commons-lang3 | 3.22.0 | Apache-2.0 |
 | org.apache.httpcomponents:httpclient | 4.5.14 | Apache License, Version 2.0 |
 | org.apache.httpcomponents:httpcore | 4.4.16 | Apache License, Version 2.0 |
 | org.apache.httpcomponents.client5:httpclient5 | 5.6.5 | Apache License, Version 2.0 |
@@ -293,20 +292,20 @@ Dynamic Mapper itself is licensed under the Apache License 2.0 (see [LICENSE](LI
 | org.glassfish.jersey.core:jersey-common | 3.1.12 | EPL 2.0 / The GNU General Public License (GPL), Version 2, With Classpath Exception / Apache License, 2.0 / Public Domain |
 | org.glassfish.jersey.inject:jersey-hk2 | 3.1.12 | EPL 2.0 / GPL2 w/ CPE / EDL 1.0 / BSD 2-Clause / Apache License, 2.0 / Public Domain / Modified BSD / jQuery license / MIT license / W3C license |
 | org.glassfish.jersey.media:jersey-media-multipart | 3.1.12 | EPL 2.0 / GPL2 w/ CPE / EDL 1.0 / BSD 2-Clause / Apache License, 2.0 / Public Domain / Modified BSD / jQuery license / MIT license / W3C license |
-| org.graalvm.js:js | 25.4.4.1.1 | Universal Permissive License, Version 1.0 / MIT License |
-| org.graalvm.js:js-language | 25.4.4.1.1 | Universal Permissive License, Version 1.0 / MIT License |
-| org.graalvm.polyglot:js | 25.4.4.1.1 | MIT License / Universal Permissive License, Version 1.0 |
-| org.graalvm.polyglot:polyglot | 25.4.4.1.1 | Universal Permissive License, Version 1.0 |
-| org.graalvm.regex:regex | 25.4.4.1.1 | Universal Permissive License, Version 1.0 |
-| org.graalvm.sdk:collections | 25.4.4.1.1 | Universal Permissive License, Version 1.0 |
-| org.graalvm.sdk:jniutils | 25.4.4.1.1 | Universal Permissive License, Version 1.0 |
-| org.graalvm.sdk:nativeimage | 25.4.4.1.1 | Universal Permissive License, Version 1.0 |
-| org.graalvm.sdk:word | 25.4.4.1.1 | Universal Permissive License, Version 1.0 |
-| org.graalvm.shadowed:icu4j | 25.4.4.1.1 | Unicode/ICU License |
-| org.graalvm.shadowed:xz | 25.4.4.1.1 | Universal Permissive License, Version 1.0 |
-| org.graalvm.truffle:truffle-api | 25.4.4.1.1 | Universal Permissive License, Version 1.0 |
-| org.graalvm.truffle:truffle-compiler | 25.4.4.1.1 | Universal Permissive License, Version 1.0 |
-| org.graalvm.truffle:truffle-runtime | 25.4.4.1.1 | Universal Permissive License, Version 1.0 |
+| org.graalvm.js:js | 25.6.5.1 | Universal Permissive License, Version 1.0 / MIT License |
+| org.graalvm.js:js-language | 25.6.5.1 | Universal Permissive License, Version 1.0 / MIT License |
+| org.graalvm.polyglot:js | 25.6.5.1 | MIT License / Universal Permissive License, Version 1.0 |
+| org.graalvm.polyglot:polyglot | 25.6.5.1 | Universal Permissive License, Version 1.0 |
+| org.graalvm.regex:regex | 25.6.5.1 | Universal Permissive License, Version 1.0 |
+| org.graalvm.sdk:collections | 25.6.5.1 | Universal Permissive License, Version 1.0 |
+| org.graalvm.sdk:jniutils | 25.6.5.1 | Universal Permissive License, Version 1.0 |
+| org.graalvm.sdk:nativeimage | 25.6.5.1 | Universal Permissive License, Version 1.0 |
+| org.graalvm.sdk:word | 25.6.5.1 | Universal Permissive License, Version 1.0 |
+| org.graalvm.shadowed:icu4j | 25.6.5.1 | Unicode/ICU License |
+| org.graalvm.shadowed:xz | 25.6.5.1 | Universal Permissive License, Version 1.0 |
+| org.graalvm.truffle:truffle-api | 25.6.5.1 | Universal Permissive License, Version 1.0 |
+| org.graalvm.truffle:truffle-compiler | 25.6.5.1 | Universal Permissive License, Version 1.0 |
+| org.graalvm.truffle:truffle-runtime | 25.6.5.1 | Universal Permissive License, Version 1.0 |
 | org.hamcrest:hamcrest | 3.0 | BSD-3-Clause |
 | org.hdrhistogram:HdrHistogram | 2.2.2 | Public Domain, per Creative Commons CC0 / BSD-2-Clause |
 | org.hibernate.validator:hibernate-validator | 9.1.5.Final | Apache License 2.0 |
@@ -338,11 +337,11 @@ Dynamic Mapper itself is licensed under the Apache License 2.0 (see [LICENSE](LI
 | org.slf4j:jul-to-slf4j | 2.0.20 | MIT |
 | org.slf4j:slf4j-api | 2.0.20 | MIT |
 | org.snakeyaml:snakeyaml-engine | 2.10 | Apache License, Version 2.0 |
-| org.springdoc:springdoc-openapi-starter-common | 3.1.1 | The Apache License, Version 2.0 |
-| org.springdoc:springdoc-openapi-starter-webmvc-api | 3.1.1 | The Apache License, Version 2.0 |
-| org.springdoc:springdoc-openapi-starter-webmvc-ui | 3.1.1 | The Apache License, Version 2.0 |
+| org.springdoc:springdoc-openapi-starter-common | 3.2.1 | The Apache License, Version 2.0 |
+| org.springdoc:springdoc-openapi-starter-webmvc-api | 3.2.1 | The Apache License, Version 2.0 |
+| org.springdoc:springdoc-openapi-starter-webmvc-ui | 3.2.1 | The Apache License, Version 2.0 |
 | org.springframework:spring-aop | 7.0.10 | Apache License, Version 2.0 |
-| org.springframework:spring-aspects | 6.1.12 | Apache License, Version 2.0 |
+| org.springframework:spring-aspects | 7.1.0 | Apache License, Version 2.0 |
 | org.springframework:spring-beans | 7.0.10 | Apache License, Version 2.0 |
 | org.springframework:spring-context | 7.0.10 | Apache License, Version 2.0 |
 | org.springframework:spring-core | 7.0.10 | Apache License, Version 2.0 |
@@ -402,7 +401,7 @@ Dynamic Mapper itself is licensed under the Apache License 2.0 (see [LICENSE](LI
 | org.springframework.security:spring-security-web | 7.1.2 | Apache License, Version 2.0 |
 | org.threeten:threeten-extra | 1.8.0 | BSD 3-clause |
 | org.threeten:threetenbp | 1.7.0 | BSD-3-Clause |
-| org.webjars:swagger-ui | 5.32.14 | Apache-2.0 |
+| org.webjars:swagger-ui | 5.35.1 | Apache-2.0 |
 | org.webjars:webjars-locator-lite | 1.1.5 | MIT |
 | org.xerial.snappy:snappy-java | 1.1.10.7 | Apache-2.0 |
 | org.xmlunit:xmlunit-core | 2.11.0 | The Apache Software License, Version 2.0 |
