@@ -97,13 +97,12 @@ endpoint in the Java backend won't find one — that's expected.
   `dynamic-mapper-jsonata-agent` and `dynamic-mapper-smart-function-agent`, `availability: SHARED`), each carrying
   its system prompt and the MCP tools it may call. The platform retrieves them over HTTP from
   `AgentDefinitionController` (`/agents/...`).
-- `initializeAIAgents()` runs from `BootstrapService` on tenant subscription. It checks
-  `checkAIAgentAvailable()` (`GET {baseURL}/service/ai/health`), lists the agents, and in every branch calls
+- `configureDefaultAIAgents()` runs from `BootstrapService` on tenant subscription. It creates nothing: it only
+  checks `checkAIAgentAvailable()` (`GET {baseURL}/service/ai/health`) and, if an AI Agent Manager is present, calls
   `addingAIAgentsToServiceConfiguration()`, which fills `ServiceConfiguration.jsonataAgent` /
-  `smartFunctionAgent` with the default names when they are still `null`. The call to `createDefaultAIAgents()`
-  is commented out: the method (which would `POST` an `AIAgent` built from `classpath:prompts/*.txt` to
-  `{baseURL}/service/ai/agent/text`) is dead code, and the bundled agent JSON files are the source of truth. An
-  admin can later repoint either setting at a different platform-side agent from Service Configuration → AI.
+  `smartFunctionAgent` with the default names when they are still `null`. The `agents` section of `cumulocity.json`
+  is the single source of truth for the definitions. An admin can later repoint either setting at a different
+  platform-side agent from Service Configuration → AI.
 - **MCP tools.** `App.tools()` registers `AIAgentService` and
   [`MappingResultTools`](../../dynamic-mapper-service/src/main/java/dynamic/mapper/ai/MappingResultTools.java) as the
   tool callback provider of the MCP server `dynamic-mapper-mcp-server`:
