@@ -77,8 +77,10 @@ public class MappingValidator {
             // Checks that can say which element failed contribute issues directly; the rest
             // contribute a bare code, wrapped here so every failure has the same shape.
             issues.addAll(validateSubstitutionExpressions(mapping));
+            issues.addAll(validateFilterExpressions(mapping));
 
             List<ValidationError> errors = new ArrayList<>();
+            errors.addAll(validateNotRetired(mapping));
             errors.addAll(validateSubstitutions(mapping));
             errors.addAll(validateTransformationType(mapping));
             errors.addAll(validateTopics(mapping));
@@ -95,6 +97,16 @@ public class MappingValidator {
 
             return issues;
         });
+    }
+
+    /**
+     * Rejects the retired types, so a mapping that the loader would refuse to load cannot be
+     * created, updated or activated through the API either.
+     */
+    public List<ValidationError> validateNotRetired(Mapping mapping) {
+        return Mapping.isRetired(mapping)
+                ? List.of(ValidationError.Retired_Mapping_Type_Or_Transformation_Type)
+                : List.of();
     }
 
     private Collection<? extends ValidationError> validateTransformationType(Mapping mapping) {
@@ -117,13 +129,14 @@ public class MappingValidator {
     public List<ValidationError> validateSubstitutions(Mapping mapping) {
         List<ValidationError> errors = new ArrayList<>();
 
-        long deviceIdentifierCount = Arrays.stream(mapping.getSubstitutions())
+        // A mapping from the editor can arrive without a substitution list; that is not a crash.
+        Substitution[] substitutions = mapping.getSubstitutions() == null ? new Substitution[0] : mapping.getSubstitutions();
+        long deviceIdentifierCount = Arrays.stream(substitutions)
                 .filter(mapping::definesDeviceIdentifier)
                 .count();
 
         // Skip device identifier validation for certain mapping types and conditions
-        boolean skipDeviceIdentifierValidation = mapping.getMappingType() == MappingType.PROTOBUF_INTERNAL ||
-                mapping.getMappingType() == MappingType.ANY_PAYLOAD ||
+        boolean skipDeviceIdentifierValidation = mapping.getMappingType() == MappingType.ANY_PAYLOAD ||
                 mapping.getMappingType() == MappingType.SPARKPLUGB ||
                 mapping.getTransformationType() == TransformationType.EXTENSION_JAVA ||
                 mapping.getTransformationType() == TransformationType.SMART_FUNCTION;
@@ -237,6 +250,35 @@ public class MappingValidator {
         return issues;
     }
 
+    /**
+     * Rejects a mapping filter that is not valid JSONata: the execution filter ({@code filterMapping}) and the
+     * inventory filter ({@code filterInventory}).
+     *
+     * <p>A filter that does not parse never works, and it fails closed: the evaluators treat an expression
+     * they cannot evaluate as "does not match", so the mapping silently drops every message. It is the same
+     * {@link com.dashjoin.jsonata.Jsonata#jsonata(String)} call the evaluators make, so a filter rejected here
+     * could never have matched. Only the syntax is checked; whether the result is a boolean depends on the
+     * message and is shown in the editor. An empty filter is fine (no filtering).
+     */
+    public List<ValidationIssue> validateFilterExpressions(Mapping mapping) {
+        List<ValidationIssue> issues = new ArrayList<>();
+        addFilterIssue(issues, "filterMapping", mapping.getFilterMapping());
+        addFilterIssue(issues, "filterInventory", mapping.getFilterInventory());
+        return issues;
+    }
+
+    private static void addFilterIssue(List<ValidationIssue> issues, String field, String expression) {
+        if (expression == null || expression.isBlank()) {
+            return;
+        }
+        try {
+            jsonata(expression);
+        } catch (Exception e) {
+            issues.add(new ValidationIssue(
+                    ValidationError.Filter_Expression_Must_Be_Valid_JSONata, field, null, expression, e.getMessage()));
+        }
+    }
+
     private static String substitutionField(int index, String property) {
         return "substitutions[" + index + "]." + property;
     }
@@ -251,14 +293,18 @@ public class MappingValidator {
             // Validate inbound mapping topic
             errors.addAll(validateMappingTopic(mapping.getMappingTopic()));
 
-            // Validate mapping topic and sample consistency
-            if (mapping.getMappingTopicSample() != null && !mapping.getMappingTopicSample().isEmpty()) {
+            // Validate mapping topic and sample consistency. Without a topic there is nothing to compare
+            // the sample with (and splitting a null topic would throw).
+            if (mapping.getMappingTopic() != null
+                    && mapping.getMappingTopicSample() != null && !mapping.getMappingTopicSample().isEmpty()) {
                 errors.addAll(validateMappingTopicAndSampleConsistency(
                         mapping.getMappingTopic(),
                         mapping.getMappingTopicSample()));
             }
         } else {
-            // Validate outbound publish topics
+            // Validate outbound publish topics: the same wildcard rules as for a mapping topic
+            // (the UI applies them to both), then the comparison with the sample.
+            errors.addAll(validateMappingTopic(mapping.getPublishTopic()));
             if (mapping.getPublishTopic() != null && mapping.getPublishTopicSample() != null) {
                 errors.addAll(validatePublishTopicAndSampleConsistency(
                         mapping.getPublishTopic(),
@@ -347,15 +393,20 @@ public class MappingValidator {
     }
 
     /**
-     * Validates that publish topic and sample have the same structure
+     * Validates that publish topic and sample have the same structure.
+     *
+     * <p>Unlike a mapping topic, a trailing {@code #} is not "any number of levels" here: at runtime the topic
+     * levels are substituted one by one, so {@code #} (like {@code +}) stands for exactly one level and the
+     * level count must match. Levels are counted as in the UI (leading slash is a level, trailing slashes
+     * are ignored), so both agree on what is valid.
      */
     public List<ValidationError> validatePublishTopicAndSampleConsistency(
             @NotNull String publishTopic, @NotNull String publishTopicSample) {
 
         List<ValidationError> errors = new ArrayList<>();
 
-        String[] topicParts = Mapping.splitTopicIncludingSeparatorAsArray(publishTopic);
-        String[] sampleParts = Mapping.splitTopicIncludingSeparatorAsArray(publishTopicSample);
+        String[] topicParts = Mapping.splitTopicExcludingSeparatorAsArray(publishTopic, false);
+        String[] sampleParts = Mapping.splitTopicExcludingSeparatorAsArray(publishTopicSample, false);
 
         // Check same number of levels
         if (topicParts.length != sampleParts.length) {
@@ -401,7 +452,6 @@ public class MappingValidator {
 
         // Validate target template (skip for certain mapping types)
         boolean skipTargetValidation = mapping.getTransformationType() == TransformationType.EXTENSION_JAVA ||
-                mapping.getMappingType() == MappingType.PROTOBUF_INTERNAL ||
                 mapping.getMappingType() == MappingType.ANY_PAYLOAD ||
                 mapping.getMappingType() == MappingType.SPARKPLUGB;
 

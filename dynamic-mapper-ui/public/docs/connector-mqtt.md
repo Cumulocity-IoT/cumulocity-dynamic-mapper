@@ -12,7 +12,7 @@ version in **MQTT version**.
 
 | Property | Description |
 |---|---|
-| **MQTT version** (required) | `3.1.1` (default) or `5.0`. |
+| **MQTT version** (required) | `3.1.1` or `5.0`. The default is `3.1.1` for the **MQTT** connector type and `5.0` for the **MQTT 5.0** type. |
 | **protocol** (required) | `mqtt://` (default, plain TCP), `mqtts://` (TCP with TLS), `ws://` (WebSocket), or `wss://` (WebSocket with TLS). |
 | **Host**, **Port** (required) | Address of the broker, for example port 1883 for `mqtt://` or 8883 for `mqtts://`. |
 | **Server path** | Path of the WebSocket endpoint, for example `/mqtt`. Shown only for `ws://` and `wss://`. |
@@ -53,3 +53,9 @@ by default. `+` matches one level and `#` matches the remaining levels. Topic le
 | **Sparkplug host ID** | The host ID used in those certificates. Shown only when **Sparkplug host** is on. If you leave it empty, the tenant name is used. |
 
 See [SparkPlug B](/c8y-pkg-dynamic-mapper/introduction/sparkplugb) for the protocol details.
+
+#### Text and binary payloads (outbound)
+
+A Smart Function or Java Extension can send text or binary instead of JSON (see [Any Payload](/c8y-pkg-dynamic-mapper/introduction/payload-types)). The payload is
+published unchanged. With MQTT 5, a content type set on the message is sent as the MQTT 5 content type property.
+MQTT 3.1.1 has no content type.

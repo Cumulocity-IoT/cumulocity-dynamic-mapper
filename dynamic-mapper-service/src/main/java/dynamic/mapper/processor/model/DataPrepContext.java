@@ -137,15 +137,12 @@ public interface DataPrepContext {
     /**
      * Lookup Inventory Device properties by external id.
      *
-     * @param externalId The externalId to lookup.
-     * @return A Value containing the device properties as a JS object.
-     */
-    Value getManagedObjectByExternalId(ExternalId externalId);
-
-    /**
-     * Lookup Inventory Device properties by external id.
+     * <p>This is the only overload of the name on purpose: with two, GraalVM cannot choose one for
+     * {@code null} or {@code undefined} and the script fails with "Multiple applicable overloads". Java code that
+     * holds an {@link ExternalId} uses {@link JavaExtensionContext#getManagedObjectByExternalId(ExternalId)}.</p>
      *
-     * @param externalIdValue A Value object containing externalId and type properties
+     * @param externalIdValue A Value object containing externalId and type properties (or a host
+     *                        {@link ExternalId}); null and undefined give a warning and a null result
      * @return A Value containing the device properties as a JS object.
      */
     Value getManagedObjectByExternalId(Value externalIdValue);
@@ -198,6 +195,24 @@ public interface DataPrepContext {
     void clearState();
 
     /**
+     * Adds one to a state key atomically and returns the new value; see {@link #incrementState(String, Value)}.
+     */
+    default Value incrementState(String key) {
+        return incrementState(key, null);
+    }
+
+    /**
+     * Adds {@code by} (default 1) to the number held under {@code key}, or stores it if there is none, in one atomic
+     * step, and returns the new value. Unlike {@code getState}/{@code setState} concurrent messages never lose an
+     * increment. Declared here for the same reason as {@link #isDuplicate}.
+     *
+     * @return the new value, or null with a warning where the call is invalid, or where no store is available
+     */
+    default Value incrementState(String key, Value by) {
+        return null;
+    }
+
+    /**
      * Reports whether the same key was already seen for this mapping within the window, and records it
      * otherwise (issue #692). Smart Functions call it as {@code context.isDuplicate(key, windowSeconds)}.
      *
@@ -211,5 +226,39 @@ public interface DataPrepContext {
      */
     default boolean isDuplicate(Value key, Value windowSeconds) {
         return false;
+    }
+
+    /**
+     * Adds one item to a named group and returns the whole group, as an object of item key to value, once it is
+     * complete; returns null until then. Smart Functions call it as
+     * {@code context.collect(groupKey, itemKey, value, expectedCount)} or
+     * {@code context.collect(groupKey, itemKey, value, {count, keys, last, maxAgeSeconds})} to turn several
+     * messages into one. The group is complete when its item count reaches {@code count}, or all {@code keys} are
+     * present, or {@code last} is true.
+     *
+     * <p>Unlike {@code getState}/{@code setState} the step is atomic, so exactly one of several concurrent
+     * messages receives a given group. Declared here for the same reason as {@link #isDuplicate}.</p>
+     *
+     * @return the group (item key to value), or null while it is incomplete or where no store is available
+     */
+    default Value collect(String groupKey, String itemKey, Value value, Value expectedCountOrOptions) {
+        return null;
+    }
+
+    /**
+     * Removes a collected group and returns it as it is, complete or not; null if there is none. Smart Functions
+     * call it as {@code context.take(groupKey)}, for example to flush the group of the previous timestamp when a
+     * newer one arrives.
+     */
+    default Value take(String groupKey) {
+        return null;
+    }
+
+    /**
+     * Lists the keys of the incomplete collected groups that start with the prefix, oldest first. Smart Functions
+     * call it as {@code context.openGroups(prefix)}; pair it with {@link #take}.
+     */
+    default Value openGroups(String prefix) {
+        return null;
     }
 }

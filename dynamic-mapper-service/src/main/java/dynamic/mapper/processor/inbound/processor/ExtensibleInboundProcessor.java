@@ -59,14 +59,28 @@ public class ExtensibleInboundProcessor extends AbstractExtensibleProcessor<byte
 
     private final FlowStateStore flowStateStore;
 
+    private final dynamic.mapper.processor.inbound.MessageDeduplicationService deduplication;
+
     public ExtensibleInboundProcessor(
             MappingService mappingService,
             ExtensionInboundRegistry extensionInboundRegistry,
             C8YAgent c8yAgent,
             FlowStateStore flowStateStore) {
+        this(mappingService, extensionInboundRegistry, c8yAgent, flowStateStore, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ExtensibleInboundProcessor(
+            MappingService mappingService,
+            ExtensionInboundRegistry extensionInboundRegistry,
+            C8YAgent c8yAgent,
+            FlowStateStore flowStateStore,
+            @org.springframework.context.annotation.Lazy
+            dynamic.mapper.processor.inbound.MessageDeduplicationService deduplication) {
         super(mappingService, extensionInboundRegistry);
         this.c8yAgent = c8yAgent;
         this.flowStateStore = flowStateStore;
+        this.deduplication = deduplication;
     }
 
     @Override
@@ -127,13 +141,20 @@ public class ExtensibleInboundProcessor extends AbstractExtensibleProcessor<byte
             mapping,
             context,
             isolateState ? null : flowStateStore,
-            initialState
+            initialState,
+            duplicateCheck(deduplication, context, tenant, isolateState)
         );
 
         // 3. Call new pattern method
         CumulocityObject[] results;
         try {
-            results = extension.onMessage(message, prepContext);
+            try {
+                results = extension.onMessage(message, prepContext);
+            } catch (Throwable t) {
+                // A group the extension took before it failed would otherwise be lost with the failed message
+                prepContext.restoreCollectedGroups();
+                throw t;
+            }
         } catch (AbstractMethodError e) {
             String errorMsg = String.format(
                 "%s - Extension '%s' (class: %s) is incompatible with the current interface. " +
@@ -160,6 +181,7 @@ public class ExtensibleInboundProcessor extends AbstractExtensibleProcessor<byte
             // Returning normally does not mean delivery succeeded: commit the state after the
             // requests were sent, so a redelivery after a failure is not treated as a duplicate.
             context.setDeferredStateCommit(prepContext::persistNativeState);
+            context.setDeferredStateRollback(prepContext::restoreCollectedGroups);
         } else {
             String errorMsg = String.format(
                 "%s - Extension '%s' (class: %s) onMessage() returned null or empty array - nothing to process, ignoring",

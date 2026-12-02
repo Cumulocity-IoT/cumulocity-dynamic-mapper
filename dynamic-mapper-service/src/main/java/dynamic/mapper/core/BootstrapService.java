@@ -351,7 +351,7 @@ public class BootstrapService {
         // only initialize mapping after all connectors are initialized
         // and connected
         mappingService.loadTenantMappings(tenant);
-        aiAgentService.initializeAIAgents();
+        aiAgentService.configureDefaultAIAgents();
 
         connectorLifecycleService.initializeOutboundResources(tenant, serviceConfiguration);
     }

@@ -30,15 +30,17 @@ import {
 import { CoreModule, TabComponent, TabsOutletComponent } from '@c8y/ngx-components';
 import { GlobalContextService } from '@c8y/ngx-components/global-context';
 import { BsModalService } from 'ngx-bootstrap/modal';
-import { ActivatedRoute, Router } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { firstValueFrom, Subscription } from 'rxjs';
+import { MonitoringService } from '../../monitoring/shared/monitoring.service';
 import {
   DeploymentMapEntry,
   Mapping,
   StepperConfiguration,
   TransformationType,
   MappingTypeLabels,
-  MappingType
+  MappingStatus,
+  NODE2
 } from '../../shared';
 import { MappingService } from '../core/mapping.service';
 import { MappingEditData } from '../core/mapping-edit.resolver';
@@ -55,6 +57,7 @@ import {
 import { gettext } from '@c8y/ngx-components/gettext';
 import { ALERT_ACTION_REQUIRED_TIMEOUT, ConfirmationModalComponent, ROUTE_MAPPINGS_INBOUND, ROUTE_MAPPINGS_OUTBOUND } from '../../shared';
 import { MappingValidationError } from '../../shared/mapping/mapping-validation-error';
+import { buildBackendErrorMessage } from '../../shared/mapping/validation.util';
 import { ConfirmsUnsavedChanges } from '../core/unsaved-changes.guard';
 import { MappingValidationDrawerComponent } from '../validation/mapping-validation-drawer.component';
 import { MappingStepTestingComponent } from '../step-testing/mapping-step-testing.component';
@@ -103,6 +106,7 @@ const STEP_FOR_BLOCKER: Partial<Record<CommitBlocker, StepId>> = {
   imports: [
     CoreModule,
     CommonModule,
+    RouterLink,
     TabComponent,
     TabsOutletComponent,
     BsDropdownModule,
@@ -148,6 +152,36 @@ export class MappingUnifiedEditorComponent extends MappingEditorBase implements 
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly globalContextService = inject(GlobalContextService);
+  private readonly monitoringService = inject(MonitoringService);
+  private statusSubscription?: Subscription;
+  private monitoringStarted = false;
+
+  /** Runtime statistic of this mapping; undefined until the service reports one (a new mapping has none). */
+  readonly mappingStatus = signal<MappingStatus | undefined>(undefined);
+
+  /** Link to the Statistic page of this mapping's direction. */
+  get statisticRoute(): string {
+    const dir = this.stepperConfiguration.direction === this.Direction.INBOUND ? 'inbound' : 'outbound';
+    return `/c8y-pkg-dynamic-mapper/${NODE2}/monitoring/statistic/${dir}`;
+  }
+
+  /** Read-only: the editor never starts the shared stream for a mapping that cannot have statistics yet. */
+  private async startStatusWatch(): Promise<void> {
+    const identifier = this.mapping?.identifier;
+    if (!identifier) {
+      return;
+    }
+    this.statusSubscription = this.monitoringService.getMappingStatus().subscribe((statuses) => {
+      this.mappingStatus.set((statuses ?? []).find((st) => st.identifier === identifier));
+    });
+    try {
+      this.monitoringStarted = true;
+      await this.monitoringService.startMonitoring();
+    } catch (e) {
+      // The summary is a convenience: the editor works without it.
+      console.warn('Mapping statistic unavailable', e);
+    }
+  }
 
   readonly MappingTypeLabels = MappingTypeLabels;
 
@@ -189,8 +223,7 @@ export class MappingUnifiedEditorComponent extends MappingEditorBase implements 
     this.initialDeploymentConnectors = snapshotConnectors(this.deploymentMapEntry);
 
     // For EXTENSION_JAVA the transformation is configured in the templates tab
-    // eslint-disable-next-line @typescript-eslint/no-deprecated -- legacy type still rendered for not-yet-migrated mappings
-    this.currentStepIndex = this.mapping.mappingType === MappingType.PROTOBUF_INTERNAL || this.mapping.transformationType === TransformationType.EXTENSION_JAVA
+    this.currentStepIndex = this.mapping.transformationType === TransformationType.EXTENSION_JAVA
       ? this.TAB_GENERAL_SETTINGS
       : this.TAB_DEFINE_TRANSFORMATION;
 
@@ -245,10 +278,16 @@ export class MappingUnifiedEditorComponent extends MappingEditorBase implements 
 
     // Validate substitutions with initial tab index
     this.refreshSubstitutionValidity();
+
+    void this.startStatusWatch();
   }
 
   override ngOnDestroy(): void {
     this.globalContextService.unregister('mapping-unified-editor');
+    this.statusSubscription?.unsubscribe();
+    if (this.monitoringStarted) {
+      this.monitoringService.stopMonitoring();
+    }
     super.ngOnDestroy();
   }
 
@@ -258,11 +297,6 @@ export class MappingUnifiedEditorComponent extends MappingEditorBase implements 
    * The last tab (Testing) is always visible.
    */
   isTabVisible(tabIndex: number): boolean {
-    // Deprecated SUBSTITUTION_AS_CODE mappings: hide Testing tab (can't be processed)
-    // eslint-disable-next-line @typescript-eslint/no-deprecated
-    if (this.mapping.transformationType === TransformationType.SUBSTITUTION_AS_CODE && tabIndex === this.TAB_TEST_MAPPING) {
-      return false;
-    }
     // The configuration numbers the sections without the outbound-only Subscription tab.
     const skip = this.layout.fromBase(this.stepperConfiguration?.advanceFromStepToEndStep);
     if (skip == null) return true;
@@ -332,8 +366,18 @@ export class MappingUnifiedEditorComponent extends MappingEditorBase implements 
   get saveDisabled(): boolean {
     return (!this.feature?.userHasMappingAdminRole && !this.feature?.userHasMappingCreateRole)
       || !!this.stepperConfiguration.readOnly
-      // eslint-disable-next-line @typescript-eslint/no-deprecated -- deprecated mappings are read-only
-      || this.mapping.transformationType === TransformationType.SUBSTITUTION_AS_CODE;
+      || this.filterInventoryInvalid;
+  }
+
+  /**
+   * The inventory filter is evaluated while the user types, and the General settings step flags the
+   * field when the expression is invalid or does not return a boolean. That flag lives in the form,
+   * which outlives the step when the user switches tabs, so Save stays disabled until it is fixed.
+   */
+  readonly filterInventorySaveHint = gettext('Saving is disabled: the inventory filter must return a boolean result.');
+
+  get filterInventoryInvalid(): boolean {
+    return this.filterInventoryBlocked;
   }
 
   /**
@@ -358,8 +402,6 @@ export class MappingUnifiedEditorComponent extends MappingEditorBase implements 
       forms: {
         propertyFormly: this.propertyFormly,
         templateForm: this.templateForm,
-        // showExtensionSelectors also covers showInternalExtensionNote (PROTOBUF_INTERNAL), where
-        // no selectors are rendered and the form controls are always null.
         validateExtensionSelection:
           this.stepperViewModel.showExtensionSelectorsSource || this.stepperViewModel.showExtensionSelectorsTarget
       }
@@ -445,6 +487,34 @@ export class MappingUnifiedEditorComponent extends MappingEditorBase implements 
       }
     } catch (error) {
       this.alertService.danger(gettext('Saved, but activating the mapping failed'), (error as Error).message);
+    }
+  }
+
+  /**
+   * Asks the server whether it would accept the mapping as it is now, without saving anything.
+   * The mapping is assembled exactly as a save does (templates and code encoded), on a copy, so the
+   * editor's own state is untouched. Problems open the same drawer a rejected save does.
+   */
+  async onCheckOnServer(): Promise<void> {
+    this.updateTemplatesInEditors();
+    const copy = { ...this.mapping } as Mapping;
+    const encoded = this.commitService.encodeMappingForCommit(
+      copy, this.sourceTemplate, this.targetTemplate, this.mappingCode, this.initialContentSnapshot,
+      this.stepperConfiguration.allowTemplateExpansion, this.stepperConfiguration.persistence);
+    if ('error' in encoded) {
+      this.raiseAlert({ type: 'warning', text: encoded.error });
+      return;
+    }
+    try {
+      const result = await this.mappingService.validateMapping(encoded.mapping);
+      if (result.valid) {
+        this.alertService.success(this.translateService.instant(gettext('The server check found no problems.')));
+        return;
+      }
+      const message = buildBackendErrorMessage(result, '', text => this.translateService.instant(text));
+      await this.showValidationIssues(new MappingValidationError(message, result.errors, result.details ?? []));
+    } catch (error) {
+      this.alertService.danger(this.translateService.instant(gettext('Could not run the server check')), (error as Error).message);
     }
   }
 

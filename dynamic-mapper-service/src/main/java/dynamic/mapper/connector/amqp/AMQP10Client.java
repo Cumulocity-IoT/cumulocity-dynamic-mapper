@@ -28,6 +28,7 @@ import dynamic.mapper.connector.core.ConnectorPropertyGroup;
 import dynamic.mapper.connector.core.ConnectorSpecification;
 import dynamic.mapper.connector.core.ConnectorSpecificationBuilder;
 import dynamic.mapper.connector.core.client.AConnectorClient;
+import dynamic.mapper.connector.core.client.ReconnectBackoff;
 import dynamic.mapper.connector.core.client.ConnectorException;
 import dynamic.mapper.connector.core.client.ConnectorType;
 import dynamic.mapper.connector.core.registry.ConnectorRegistry;
@@ -39,10 +40,12 @@ import dynamic.mapper.model.Qos;
 import dynamic.mapper.processor.inbound.InboundMessageDispatcher;
 import dynamic.mapper.model.DynamicMapperRequest;
 import dynamic.mapper.processor.runtime.ProcessingContext;
+import jakarta.jms.BytesMessage;
 import jakarta.jms.Connection;
 import jakarta.jms.DeliveryMode;
 import jakarta.jms.Destination;
 import jakarta.jms.JMSException;
+import jakarta.jms.Message;
 import jakarta.jms.MessageConsumer;
 import jakarta.jms.MessageProducer;
 import jakarta.jms.Session;
@@ -54,7 +57,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * AMQP 1.0 Connector Client using Apache Qpid JMS.
@@ -81,13 +83,9 @@ public class AMQP10Client extends AConnectorClient {
     private final Map<String, MessageConsumer> consumers = new ConcurrentHashMap<>();
     private final Map<String, MessageProducer> producers = new ConcurrentHashMap<>();
 
-    // Reconnect backoff for monitorSubscriptions(), mirroring AMQTTClient's
-    // reconnectAttempt/nextReconnectTimeMs pattern: without this, a connector that's down for a
-    // long time would get a new reconnect attempt on every 30s housekeeping tick, forever.
-    private final AtomicInteger reconnectAttempt = new AtomicInteger(0);
-    private volatile long nextReconnectTimeMs = 0;
-    private static final int RECONNECT_DELAY_STEP_MS = 10000;
-    private static final int RECONNECT_DELAY_MAX_MS = 300000; // 5 minutes
+    // Reconnect backoff for monitorSubscriptions(): without it a connector that's down for a long time would get a
+    // new reconnect attempt on every 30s housekeeping tick, forever.
+    final ReconnectBackoff reconnectBackoff = new ReconnectBackoff();
 
     {
         // AMQP 1.0 offers unsettled (at-least-once) and settled (at-most-once) delivery only;
@@ -199,10 +197,7 @@ public class AMQP10Client extends AConnectorClient {
 
             connection = factory.createConnection();
             connection.setExceptionListener(ex -> {
-                boolean intentional;
-                synchronized (disconnectionLock) {
-                    intentional = intentionalDisconnect || isDisconnecting;
-                }
+                boolean intentional = isDisconnectIntentional();
                 if (intentional) {
                     // disconnect() already reports DISCONNECTED itself. Guards against the same
                     // double-report race fixed for MQTT (see MQTT3Client/MQTT5Client's
@@ -222,8 +217,7 @@ public class AMQP10Client extends AConnectorClient {
             session = connection.createSession(false, Session.CLIENT_ACKNOWLEDGE);
 
             physicallyConnected = true;
-            reconnectAttempt.set(0);
-            nextReconnectTimeMs = Long.MAX_VALUE;
+            markConnected();
             connectionStateManager.setConnected(true);
             connectionStateManager.updateStatus(ConnectorStatus.CONNECTED, true, true);
 
@@ -432,12 +426,15 @@ public class AMQP10Client extends AConnectorClient {
         for (int i = 0; i < requests.size(); i++) {
             DynamicMapperRequest request = requests.get(i);
 
-            if (request == null || request.getRequest() == null) {
+            if (request == null || (request.getRequest() == null && request.getBinaryPayload() == null)) {
                 log.warn("{} - Skipping null request ({}/{})", tenant, i + 1, requests.size());
                 continue;
             }
 
-            String payload = request.getRequest();
+            byte[] binaryPayload = request.getBinaryPayload();
+            String payload = binaryPayload != null
+                    ? new String(binaryPayload, java.nio.charset.StandardCharsets.UTF_8)
+                    : request.getRequest();
             String address = request.getPublishTopic() != null
                     ? request.getPublishTopic()
                     : context.getResolvedPublishTopic();
@@ -453,8 +450,17 @@ public class AMQP10Client extends AConnectorClient {
                     Destination destination = resolveDestination(address);
                     MessageProducer producer = getOrCreateProducer(address, destination);
 
-                    TextMessage message = session.createTextMessage(payload);
-                    String contentType = (String) connectorConfiguration.getProperties().get("contentType");
+                    Message message;
+                    if (binaryPayload != null) {
+                        BytesMessage bytesMessage = session.createBytesMessage();
+                        bytesMessage.writeBytes(binaryPayload);
+                        message = bytesMessage;
+                    } else {
+                        message = session.createTextMessage(payload);
+                    }
+                    String contentType = request.getContentType() != null
+                            ? request.getContentType()
+                            : (String) connectorConfiguration.getProperties().get("contentType");
                     if (StringUtils.isNotEmpty(contentType)) {
                         message.setStringProperty("JMS_AMQP_ContentType", contentType);
                     }
@@ -492,30 +498,42 @@ public class AMQP10Client extends AConnectorClient {
         return physicallyConnected && connection != null && session != null;
     }
 
+    /** A successful connect: the next loss is retried at once, then backed off. */
+    void markConnected() {
+        reconnectBackoff.reset();
+    }
+
+    /**
+     * Whether the housekeeping must reconnect now: the connection is lost and the backoff has elapsed.
+     *
+     * <p>The gate used to be set to {@code Long.MAX_VALUE} on connect and never reset. The JMS exception listener
+     * reports the loss, nothing else reconnects an AMQP 1.0 connection, so it stayed down for good and the
+     * outbound notifications were held forever.</p>
+     */
+    boolean isReconnectDue(long now) {
+        return !isPhysicallyConnected() && shouldConnect() && !isConnectInProgress() && reconnectBackoff.isDue(now);
+    }
+
     @Override
     public void monitorSubscriptions() {
-        // Backed off like AMQTTClient's connectorSpecificHousekeeping(): without
-        // nextReconnectTimeMs gating this, a connector that's down for a long time would spawn a
-        // new reconnect attempt on every 30s housekeeping tick, forever, with no backoff.
-        if (!isPhysicallyConnected() && shouldConnect() && !isConnecting) {
-            long now = System.currentTimeMillis();
-            if (now >= nextReconnectTimeMs) {
-                int attempt = reconnectAttempt.incrementAndGet();
-                long delay = Math.min((long) attempt * RECONNECT_DELAY_STEP_MS, RECONNECT_DELAY_MAX_MS);
-                nextReconnectTimeMs = now + delay;
-                log.warn("{} - AMQP 1.0 connection lost, reconnect attempt {} (next in {} ms)", tenant, attempt, delay);
-                // submitConnect() (not connect() directly): goes through AConnectorClient's
-                // lifecycleLock/connectDisconnectExecutionLock, so this background reconnect
-                // can't race a concurrent submitConnect()/submitDisconnect() triggered by a
-                // user operation or another health check.
-                virtualThreadPool.submit(TenantLogContext.runnable(tenant, () -> {
-                    try {
-                        submitConnect();
-                    } catch (Exception e) {
-                        log.error("{} - Error during AMQP 1.0 reconnection", tenant, e);
-                    }
-                }));
-            }
+        // Backed off (see ReconnectBackoff): a connector that's down for a long time would otherwise spawn a new
+        // reconnect attempt on every 30s housekeeping tick, forever.
+        long now = System.currentTimeMillis();
+        if (isReconnectDue(now)) {
+            ReconnectBackoff.Attempt attempt = reconnectBackoff.next(now);
+            log.warn("{} - AMQP 1.0 connection lost, reconnect attempt {} (next in {} ms)", tenant, attempt.number(),
+                    attempt.delayMs());
+            // submitConnect() (not connect() directly): goes through AConnectorClient's
+            // lifecycleLock/connectDisconnectExecutionLock, so this background reconnect
+            // can't race a concurrent submitConnect()/submitDisconnect() triggered by a
+            // user operation or another health check.
+            virtualThreadPool.submit(TenantLogContext.runnable(tenant, () -> {
+                try {
+                    submitConnect();
+                } catch (Exception e) {
+                    log.error("{} - Error during AMQP 1.0 reconnection", tenant, e);
+                }
+            }));
         }
     }
 
@@ -715,7 +733,7 @@ public class AMQP10Client extends AConnectorClient {
                 .property("contentType", ConnectorPropertyBuilder.optionalString()
                         .group(ConnectorPropertyGroup.SUBSCRIPTION)
                         .label("Content type")
-                        .description("AMQP content type set on outbound messages, for example application/json. Leave empty to not set it.")
+                        .description("AMQP content type set on outbound messages, for example application/json. Leave empty to not set it. A content type set on a message by a Smart Function or Java extension takes precedence.")
                         .order(7))
 
                 // TLS/SSL certificate configuration (only for amqps://)

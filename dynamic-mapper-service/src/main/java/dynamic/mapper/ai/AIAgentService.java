@@ -33,9 +33,6 @@ import dynamic.mapper.configuration.ServiceConfigurationService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
-import org.springframework.core.io.Resource;
-import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
-import org.springframework.core.io.support.ResourcePatternResolver;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -44,10 +41,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
-import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
-import java.util.HashMap;
-import java.util.List;
 
 import static com.dashjoin.jsonata.Jsonata.jsonata;
 import static dynamic.mapper.model.Substitution.toPrettyJsonString;
@@ -74,41 +68,19 @@ public class AIAgentService {
 
     private static final String DEFAULT_JSONATA_AGENT_NAME = "dynamic-mapper-jsonata-agent";
     private static final String DEFAULT_SMART_FUNCTION_AGENT_NAME = "dynamic-mapper-smart-function-agent";
-    private static final String JSONATA_TOOL_NAME = "evaluate-jsonata-expression";
-    private static final String MCP_SERVER_NAME = "dynamic-mapper-mcp-server";
-    private static final String AI_AGENT_PATH = "/service/ai/agent";
     private static final String AI_AGENT_HEALTH_ENDPOINT = "/service/ai/health";
 
-    public void initializeAIAgents() {
+    /**
+     * The agent definitions are provisioned by the platform from the {@code agents} section of
+     * {@code cumulocity.json}; nothing is created here. On tenant subscription this only points the
+     * service configuration at the default agents, when an AI Agent Manager is present and the names are not
+     * yet configured.
+     */
+    public void configureDefaultAIAgents() {
         if (checkAIAgentAvailable()) {
-            ResponseEntity<AIAgent[]> response = getAIAgents();
-            if (response != null && response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
-                List<AIAgent> agents = Arrays.asList(response.getBody());
-                if (agents.isEmpty()) {
-                    log.info("{} - No AIAgents found, creating default agents",
-                            contextService.getContext().getTenant());
-                    //createDefaultAIAgents();
-                    addingAIAgentsToServiceConfiguration();
-                } else {
-                    if (agents.stream().anyMatch(agent -> agent.getName().equals(DEFAULT_JSONATA_AGENT_NAME)
-                            || agent.getName().equals(DEFAULT_SMART_FUNCTION_AGENT_NAME))) {
-                        log.info("{} - AIAgents already exists, not re-creating them",
-                                contextService.getContext().getTenant());
-                        addingAIAgentsToServiceConfiguration();
-                    } else {
-                        log.info("{} - AIAgents not found, creating AI agents...",
-                                contextService.getContext().getTenant());
-                        //createDefaultAIAgents();
-                        addingAIAgentsToServiceConfiguration();
-                    }
-                }
-            } else {
-                log.info("{} - Failed to retrieve AIAgents", contextService.getContext().getTenant());
-            }
+            addingAIAgentsToServiceConfiguration();
         }
-
     }
-
 
     public void addingAIAgentsToServiceConfiguration() {
         ServiceConfiguration serviceConfiguration = serviceConfigurationService.getServiceConfiguration(contextService.getContext().getTenant());
@@ -149,93 +121,6 @@ public class AIAgentService {
             log.info("{} - AI Agent Manager is not available. AI capabilities won't be available", tenant);
             return false;
         }
-    }
-
-    public void createDefaultAIAgents() {
-        HashMap<String, String> prompts = getAgentPrompts();
-
-        prompts.keySet().forEach(file -> {
-            AIAgent aiAgent = new AIAgent();
-            if (file.equals("jsonata"))
-                aiAgent.setName(DEFAULT_JSONATA_AGENT_NAME);
-            if (file.equals("smartfunction"))
-                aiAgent.setName(DEFAULT_SMART_FUNCTION_AGENT_NAME);
-
-            AIAgentRef agent = new AIAgentRef();
-            //agent.setAvailability("PRIVATE");
-            agent.setSystem(prompts.get(file));
-            aiAgent.setAgent(agent);
-            aiAgent.setType("text");
-            MCPUsage tools = new MCPUsage();
-            tools.setServerName(MCP_SERVER_NAME);
-            if (aiAgent.getName().equals(DEFAULT_JSONATA_AGENT_NAME)) {
-                tools.setTools(new String[] { JSONATA_TOOL_NAME, MappingResultTools.SUBMIT_SUBSTITUTIONS_TOOL_NAME });
-            } else {
-                tools.setTools(new String[] { MappingResultTools.SUBMIT_SMART_FUNCTION_TOOL_NAME });
-            }
-            aiAgent.setMcp(List.of(tools));
-            ResponseEntity<String> response = createAIAgent(aiAgent);
-            if (!response.getStatusCode().is2xxSuccessful())
-                log.error("{} - Failed to create AIAgent: {}", contextService.getContext().getTenant(),
-                        response.getBody());
-        });
-    }
-
-    private HashMap<String, String> getAgentPrompts() {
-        Resource[] resources;
-        HashMap<String, String> prompts = new HashMap<>();
-        try {
-            ResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
-            resources = resolver.getResources("classpath:prompts/*.txt");
-            for (Resource resource : resources) {
-                String fileName = resource.getFilename();
-                if (fileName.startsWith("jsonata"))
-                    prompts.put("jsonata",
-                            new String(resource.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
-                if (fileName.startsWith("smartfunction"))
-                    prompts.put("smartfunction",
-                            new String(resource.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
-
-            }
-        } catch (Exception e) {
-            log.error("{} - Failed to load template resources", contextService.getContext().getTenant(), e);
-        }
-        return prompts;
-    }
-
-    public ResponseEntity<String> createAIAgent(AIAgent aiAgent) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.set("Authorization",
-                contextService.getContext().toCumulocityCredentials().getAuthenticationString());
-        headers.setAccept(Arrays.asList(MediaType.APPLICATION_JSON));
-        String tenant = contextService.getContext().toCumulocityCredentials().getTenantId();
-        ResponseEntity<String> response = null;
-        try {
-            String serverUrl = clientProperties.getBaseURL() + AI_AGENT_PATH + "/text";
-            RestTemplate restTemplate = new RestTemplate();
-            HttpEntity<AIAgent> requestEntity = new HttpEntity<>(aiAgent, headers);
-            response = restTemplate.exchange(serverUrl, HttpMethod.POST, requestEntity, String.class);
-        } catch (Exception e) {
-            log.error("{} - AIAgent creation failed", tenant, e);
-        }
-        return response;
-    }
-
-    public ResponseEntity<AIAgent[]> getAIAgents() {
-        HttpHeaders headers = new HttpHeaders();
-        headers.set("Authorization",
-                contextService.getContext().toCumulocityCredentials().getAuthenticationString());
-        headers.setAccept(Arrays.asList(MediaType.APPLICATION_JSON));
-        String tenant = contextService.getContext().toCumulocityCredentials().getTenantId();
-        try {
-            String serverUrl = clientProperties.getBaseURL() + AI_AGENT_PATH;
-            RestTemplate restTemplate = new RestTemplate();
-            HttpEntity<Void> requestEntity = new HttpEntity<>(headers);
-            return restTemplate.exchange(serverUrl, HttpMethod.GET, requestEntity, AIAgent[].class);
-        } catch (Exception e) {
-            log.error("{} - AIAgent retrieval failed", tenant, e);
-        }
-        return null;
     }
 
     /**

@@ -129,8 +129,10 @@ public class OutboundMessageRouter extends MessageRoutingSupport {
                 .toList();
 
         if (validMappings.isEmpty()) {
-            log.info("{} - All {} candidate mapping(s) filtered out for connector {} — no processing will occur",
-                    tenant, mappings.size(), connectorIdentifier);
+            log.info("{} - All {} candidate mapping(s) filtered out for connector {} (inactive or not deployed to it): {} - no processing will occur",
+                    tenant, mappings.size(), connectorIdentifier,
+                    mappings.stream().filter(java.util.Objects::nonNull)
+                            .map(m -> m.getName() + " [" + m.getId() + ", active=" + m.getActive() + "]").toList());
             return new ArrayList<>();
         }
         log.debug("{} - Filtered {} candidate mapping(s) to {} valid mapping(s) for connector {}",
@@ -141,8 +143,9 @@ public class OutboundMessageRouter extends MessageRoutingSupport {
         // immediately block this one waiting on it — a pure thread-hop with no concurrency
         // benefit, since there is nothing to run in parallel against. Run it inline instead.
         if (validMappings.size() == 1) {
-            return List.of(processSingleOutboundMapping(validMappings.get(0), c8yMessage, connectorIdentifier,
-                    testing, serviceConfiguration, resultWrapper));
+            ProcessingContext<Object> single = processSingleOutboundMapping(validMappings.get(0), c8yMessage,
+                    connectorIdentifier, testing, serviceConfiguration, resultWrapper);
+            return single == null ? new ArrayList<>() : List.of(single);
         }
 
         // Submitted via ExecutorService.submit (a real FutureTask), not
@@ -163,7 +166,12 @@ public class OutboundMessageRouter extends MessageRoutingSupport {
         List<ProcessingContext<Object>> results = new ArrayList<>();
         for (Future<ProcessingContext<Object>> future : futures) {
             try {
-                results.add(future.get());
+                ProcessingContext<Object> leg = future.get();
+                // A mapping that failed before it had a context has nothing to report; callers scan the
+                // result and must never meet a null entry.
+                if (leg != null) {
+                    results.add(leg);
+                }
             } catch (CancellationException | InterruptedException e) {
                 log.warn("{} - Mapping worker cancelled before completing (timeout/shutdown)", tenant);
                 Thread.currentThread().interrupt();

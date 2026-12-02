@@ -51,6 +51,7 @@ All URIs are relative to */service/dynamic-mapper-service*
 | *ExtensionControllerApi* | [**deleteProcessorExtension**](Apis/ExtensionControllerApi.md#deleteProcessorExtension) | **DELETE** /extension/{extensionName} | Delete a processor extension |
 *ExtensionControllerApi* | [**getProcessorExtension**](Apis/ExtensionControllerApi.md#getProcessorExtension) | **GET** /extension/{extensionName} | Get a specific processor extension |
 *ExtensionControllerApi* | [**getProcessorExtensions**](Apis/ExtensionControllerApi.md#getProcessorExtensions) | **GET** /extension | Get all processor extensions |
+*ExtensionControllerApi* | [**uploadProcessorExtension**](Apis/ExtensionControllerApi.md#uploadProcessorExtension) | **POST** /extension | Upload a processor extension |
 | *HTTPConnectorControllerApi* | [**processGenericMessage**](Apis/HTTPConnectorControllerApi.md#processGenericMessage) | **POST** /httpConnector | Process HTTP connector message |
 *HTTPConnectorControllerApi* | [**processGenericMessage1**](Apis/HTTPConnectorControllerApi.md#processGenericMessage1) | **PUT** /httpConnector | Process HTTP connector message |
 *HTTPConnectorControllerApi* | [**processGenericMessage2**](Apis/HTTPConnectorControllerApi.md#processGenericMessage2) | **POST** /httpConnector/** | Process HTTP connector message |
@@ -70,6 +71,7 @@ All URIs are relative to */service/dynamic-mapper-service*
 *MappingControllerApi* | [**suggestNextVersions**](Apis/MappingControllerApi.md#suggestNextVersions) | **GET** /mapping/{id}/version/suggest | Suggest the next semver labels for a mapping |
 *MappingControllerApi* | [**updateMapping**](Apis/MappingControllerApi.md#updateMapping) | **PUT** /mapping/{id} | Update an existing mapping |
 *MappingControllerApi* | [**updateVersionNote**](Apis/MappingControllerApi.md#updateVersionNote) | **PATCH** /mapping/{id}/version/{version} | Update a version's note |
+*MappingControllerApi* | [**validateMapping**](Apis/MappingControllerApi.md#validateMapping) | **POST** /mapping/validate | Validate a mapping without saving it |
 | *MessageExplorerControllerApi* | [**clearMessages**](Apis/MessageExplorerControllerApi.md#clearMessages) | **DELETE** /explorer/session/{sessionId}/messages | Clear buffered messages |
 *MessageExplorerControllerApi* | [**getMessages**](Apis/MessageExplorerControllerApi.md#getMessages) | **GET** /explorer/session/{sessionId}/messages | Poll buffered messages |
 *MessageExplorerControllerApi* | [**startSession**](Apis/MessageExplorerControllerApi.md#startSession) | **POST** /explorer/session | Start an explorer session |
@@ -106,6 +108,7 @@ All URIs are relative to */service/dynamic-mapper-service*
  - [Mapping](./Models/Mapping.md)
  - [MappingStatus](./Models/MappingStatus.md)
  - [MappingTreeNode](./Models/MappingTreeNode.md)
+ - [MappingValidationResult](./Models/MappingValidationResult.md)
  - [MappingVersion](./Models/MappingVersion.md)
  - [MappingVersionCount](./Models/MappingVersionCount.md)
  - [NotificationSubscriptionRequest](./Models/NotificationSubscriptionRequest.md)

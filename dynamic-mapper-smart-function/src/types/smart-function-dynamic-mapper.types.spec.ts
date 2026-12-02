@@ -536,3 +536,88 @@ describe('mock context.isDuplicate', () => {
     expect(ctx.isDuplicate({ b: [2, 3], a: 1 }, 60)).toBe(true);
   });
 });
+
+describe('DeviceMessage payload', () => {
+  it('accepts a raw text command with an inferred encoding', () => {
+    const msg: DeviceMessage = {
+      topic: 'queclink/cmd/123',
+      payload: 'AT+GTUPD=gv300,0,,,http://example.com/fw.bin,,,$'
+    };
+
+    expect(typeof msg.payload).toBe('string');
+    expect(msg.payloadEncoding).toBeUndefined();
+  });
+
+  it('accepts an explicit payloadEncoding', () => {
+    const text: DeviceMessage = { payload: '{not json}', payloadEncoding: 'text' };
+    const json: DeviceMessage = { payload: { a: 1 }, payloadEncoding: 'json' };
+
+    expect(text.payloadEncoding).toBe('text');
+    expect(json.payloadEncoding).toBe('json');
+  });
+
+  it('accepts a binary payload with a content type', () => {
+    const msg: DeviceMessage = {
+      topic: 'device/fw',
+      payload: 'AAEC/w==',
+      payloadEncoding: 'base64',
+      contentType: 'application/x-protobuf'
+    };
+
+    expect(msg.payloadEncoding).toBe('base64');
+    expect(msg.contentType).toBe('application/x-protobuf');
+  });
+});
+
+describe('mock context.collect', () => {
+  it('returns null until the group is complete, then the whole group once', () => {
+    const ctx = createMockRuntimeContext({});
+    expect(ctx.collect('d1|t1', 'a', 1, 3)).toBeNull();
+    expect(ctx.collect('d1|t1', 'b', 2, 3)).toBeNull();
+    expect(ctx.collect('d1|t1', 'c', 3, 3)).toEqual({ a: 1, b: 2, c: 3 });
+    expect(ctx.collect('d1|t1', 'a', 1, 3)).toBeNull(); // group was handed out and removed
+  });
+
+  it('keeps groups apart and ignores bad arguments', () => {
+    const ctx = createMockRuntimeContext({});
+    expect(ctx.collect('g1', 'a', 1, 2)).toBeNull();
+    expect(ctx.collect('g2', 'a', 1, 2)).toBeNull();
+    expect(ctx.collect('g1', 'b', 2, 2)).toEqual({ a: 1, b: 2 });
+    expect(ctx.collect('g3', 'a', 1, 0)).toBeNull();
+    expect(ctx.collect('g3', 'a', 1, 10001)).toBeNull();
+  });
+});
+
+describe('mock context.collect options, take and openGroups', () => {
+  it('completes on keys, ignoring extra items', () => {
+    const ctx = createMockRuntimeContext({});
+    expect(ctx.collect('g', 'x', 0, { keys: ['a', 'b'] })).toBeNull();
+    expect(ctx.collect('g', 'a', 1, { keys: ['a', 'b'] })).toBeNull();
+    expect(ctx.collect('g', 'b', 2, { keys: ['a', 'b'] })).toEqual({ x: 0, a: 1, b: 2 });
+  });
+
+  it('completes at once on last, even when partial', () => {
+    const ctx = createMockRuntimeContext({});
+    expect(ctx.collect('g', 'a', 1, { count: 5 })).toBeNull();
+    expect(ctx.collect('g', 'b', 2, { count: 5, last: true })).toEqual({ a: 1, b: 2 });
+  });
+
+  it('takes a partial group once and lists open groups by prefix', () => {
+    const ctx = createMockRuntimeContext({});
+    ctx.collect('dev|t1', 'a', 1, 9);
+    ctx.collect('dev|t2', 'a', 1, 9);
+    ctx.collect('other|t1', 'a', 1, 9);
+    expect(ctx.openGroups('dev|')).toEqual(['dev|t1', 'dev|t2']);
+    expect(ctx.take('dev|t1')).toEqual({ a: 1 });
+    expect(ctx.take('dev|t1')).toBeNull();
+    expect(ctx.openGroups('dev|')).toEqual(['dev|t2']);
+  });
+
+  it('rejects an options object with no condition or a bad value', () => {
+    const ctx = createMockRuntimeContext({});
+    expect(ctx.collect('g', 'a', 1, {})).toBeNull();
+    expect(ctx.collect('g', 'a', 1, { keys: [] })).toBeNull();
+    expect(ctx.collect('g', 'a', 1, { count: 2, maxAgeSeconds: 0 })).toBeNull();
+    expect(ctx.openGroups('')).toEqual([]);
+  });
+});

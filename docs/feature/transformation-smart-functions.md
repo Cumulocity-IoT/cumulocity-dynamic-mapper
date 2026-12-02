@@ -56,7 +56,8 @@ JSONata/DEFAULT transformations and require `SMART_FUNCTION`:
   (`Wrong_Transformation_Type_Array_In_Source_Template_Or_Target_Template_Requires_Transformation_Type_Smart_Function`).
 - **`MappingType.ANY_PAYLOAD`** — unparsed/raw payloads (not necessarily JSON) require
   `SMART_FUNCTION` or `EXTENSION_JAVA` — a JSONata expression has nothing well-defined to
-  evaluate against.
+  evaluate against. Outbound, a Smart Function can return text or binary instead of JSON
+  (`payloadEncoding`, `contentType`): see [outbound-payload-formats.md](outbound-payload-formats.md).
 - **`MappingType.SPARKPLUGB`** — Sparkplug B's protobuf-encoded, schema-driven payload
   structure requires `SMART_FUNCTION` unconditionally.
 
@@ -180,6 +181,18 @@ lost on restart, a mapping's state is cleared when the mapping is deleted, and t
 once that mapping has not written it for `flowStateRetention` minutes (default 1440; a read does not count; `0`
 disables expiry). When the run is a test (`!affectsMappingStatus()`), the context gets an empty state and no store, so
 nothing is read or written.
+
+`context.collect(groupKey, itemKey, value, expectedCount)` is the one state operation that does **not** use the load/commit
+cycle above. It calls `FlowStateStore.collect` immediately, which adds the item to a group held beside the mapping's
+state (under a reserved key prefix that `loadState` hides) inside one `ConcurrentHashMap.compute`, and removes and returns
+the group when it reaches `expectedCount`. That makes the N:1 case work under concurrency, where a count kept with
+`getState`/`setState` never completes because every message works from a stale snapshot (`UnsGroupingConcurrencyTest`).
+The group is complete when any of `count`, `keys` (all present) or `last` holds (`CollectOptions`);
+`maxAgeSeconds` is not a condition but a sweep of stale groups on each call that carries it (the clock is the store's
+`Clock`, so tests can move time). `context.take` removes a group in the same `compute` on the same key, so it is atomic
+with `collect`, and `context.openGroups` lists group keys ordered by an opening sequence number (clock milliseconds tie
+within a burst). A mapping keeps at most `FlowStateStore.MAX_OPEN_GROUPS` (1,000) incomplete groups. In a test run there is no store, so
+`collect` returns `null`.
 
 ### Engine rotation and warm-up
 

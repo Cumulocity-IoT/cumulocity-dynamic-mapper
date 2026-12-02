@@ -122,7 +122,7 @@ Get group notification subscriptions
 
 <a name="getSubscriptions"></a>
 # **getSubscriptions**
-> NotificationSubscriptionResponse getSubscriptions(subscription, currentPage, pageSize, withTotalPages, search)
+> NotificationSubscriptionResponse getSubscriptions(subscription, currentPage, pageSize, withTotalPages, search, sortBy, sortDir)
 
 Get device notification subscriptions
 
@@ -135,6 +135,8 @@ Get device notification subscriptions
 | **pageSize** | **Integer**|  | [optional] [default to null] |
 | **withTotalPages** | **Boolean**|  | [optional] [default to true] |
 | **search** | **String**| Restrict the result to devices whose id, name, type, or group matches this text (case-insensitive substring; * and ? act as wildcards) | [optional] [default to null] |
+| **sortBy** | **String**| Order by id, name, type, or groups | [optional] [default to null] |
+| **sortDir** | **String**| asc (default) or desc | [optional] [default to null] |
 
 ### Return type
 

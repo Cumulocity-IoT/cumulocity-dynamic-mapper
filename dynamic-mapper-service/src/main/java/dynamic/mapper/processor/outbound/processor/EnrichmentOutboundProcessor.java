@@ -99,8 +99,8 @@ public class EnrichmentOutboundProcessor extends AbstractEnrichmentProcessor {
             Map<String, Object> payloadMap = (Map<String, Object>) payloadObject;
             normalizeTestPayload(tenant, payloadMap, identifier);
         }
-        String payloadAsString = toPrettyJsonString(payloadObject);
-        Object sourceId = extractContent(context, payloadObject, payloadAsString, identifier);
+        // null: formatted only if the extraction fails, not for every message
+        Object sourceId = extractContent(context, payloadObject, null, identifier);
         if (sourceId == null) {
             if (context.isTesting()) {
                 // Test payload may not contain the source identifier (e.g. no source.id on a
@@ -197,11 +197,14 @@ public class EnrichmentOutboundProcessor extends AbstractEnrichmentProcessor {
                     context.setIgnoreFurtherProcessing(true);
                     return;
                 }
-                // Test mode: source is synthetic, so use sourceId as fallback to keep topic templates resolvable.
-                String fallbackExternalId = context.liveTestId(sourceId.toString());
-                log.warn("{} - External id for device '{}' with type '{}' not found — using fallback '{}' in JS context",
+                // Test mode: the device has no external ID of this type. Generate a surrogate (never the internal
+                // id, which would hide a missing external ID) to keep topic templates resolvable.
+                // Derived from the source id so repeated dry runs yield the same value.
+                String fallbackExternalId = context.liveTestId("test-" + mapping.getExternalIdType() + "-" + sourceId);
+                log.warn("{} - External id for device '{}' with type '{}' not found — using surrogate '{}' in JS context",
                         tenant, sourceId, mapping.getExternalIdType(), fallbackExternalId);
                 identityFragment.put("externalId", fallbackExternalId);
+                context.setExternalId(fallbackExternalId);
                 if (config != null) {
                     config.put("externalId", fallbackExternalId);
                 }
@@ -210,6 +213,9 @@ public class EnrichmentOutboundProcessor extends AbstractEnrichmentProcessor {
                 }
             } else {
                 identityFragment.put("externalId", externalId.getExternalId());
+                // For EXTENSION_JAVA the extension context is built later (ExtensibleOutboundProcessor), so
+                // carry the id on the processing context as well
+                context.setExternalId(externalId.getExternalId());
                 if (config != null) {
                     config.put("externalId", externalId.getExternalId());
                 }

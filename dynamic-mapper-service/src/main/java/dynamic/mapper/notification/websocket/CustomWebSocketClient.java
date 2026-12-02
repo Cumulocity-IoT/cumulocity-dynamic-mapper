@@ -43,9 +43,6 @@ import java.util.concurrent.TimeUnit;
 
 @Slf4j
 public class CustomWebSocketClient extends WebSocketClient {
-    /** Upper bound on the per-retransmission timeout escalation, as a multiple of the base budget. */
-    private static final int MAX_TIMEOUT_ESCALATION_FACTOR = 3;
-
     /** Wait before a retransmission requested because the broker connection is down. */
     private static final long CONNECTOR_UNAVAILABLE_RETRY_DELAY_MS = 5_000;
 
@@ -61,6 +58,10 @@ public class CustomWebSocketClient extends WebSocketClient {
 
     @Getter
     private volatile String lastCloseReason;
+
+    /** Message of the last WebSocket error; a rejected handshake (for example HTTP 409) reports its status here. */
+    @Getter
+    private volatile String lastErrorMessage;
 
     private ExecutorService virtualThreadPool;
     ServiceConfiguration serviceConfiguration;
@@ -114,9 +115,7 @@ public class CustomWebSocketClient extends WebSocketClient {
                 // ACK the message to prevent Cumulocity from endlessly re-delivering it.
                 log.error("{} - onNotification returned null for API: {}, Operation: {} — ACKing to prevent infinite redelivery, connector: InternalWebSocket",
                         tenant, notification.getApi(), notification.getOperation());
-                if (notification.getAckHeader() != null) {
-                    send(notification.getAckHeader());
-                }
+                ackIfPresent(notification);
                 return;
             }
             int mappingQos = processedResults.getConsolidatedQos().getLevel();
@@ -126,15 +125,12 @@ public class CustomWebSocketClient extends WebSocketClient {
                 // Use the provided virtualThreadPool instead of creating a new thread
                 virtualThreadPool.submit(() -> {
                     try {
-                        // Give a retransmission more time than the first attempt: a timeout can be caused by
-                        // a slow server. Capped at MAX_TIMEOUT_ESCALATION_FACTOR x the base budget.
+                        // A retransmission gets more time than the first attempt (see escalatedTimeoutMs)
                         Long timeoutOverride = null;
-                        if (timeout > 0 && processedResults.getProcessingResult() != null) {
+                        if (processedResults.getProcessingResult() != null) {
+                            timeoutOverride = failureTracker.escalatedTimeoutMs(messageId, timeout);
                             int attempt = failureTracker.failures(messageId);
-                            timeoutOverride = Math.min(
-                                    (long) timeout * (attempt + 1),
-                                    (long) timeout * MAX_TIMEOUT_ESCALATION_FACTOR);
-                            if (attempt > 0) {
+                            if (timeoutOverride != null && attempt > 0) {
                                 log.info("{} - Retransmission attempt {}: using increased timeout {}ms (base: {}ms), connector: {}",
                                         tenant, attempt + 1, timeoutOverride, timeout, connectorId.displayName());
                             }
@@ -147,14 +143,10 @@ public class CustomWebSocketClient extends WebSocketClient {
                                 true);
                         if (outcome == AckOutcome.ACK) {
                             failureTracker.clear(messageId);
-                            if (notification.getAckHeader() != null) {
-                                log.debug(
-                                        "{} - END: Sending manual ack for message on Internal WebSocket connector (notification 2.0), API: {}, QoS: {}, Outbound Connector: {}",
-                                        tenant, notification.getApi(), mappingQos, connectorId.displayName());
-                                send(notification.getAckHeader()); // ack message
-                            } else {
-                                throw new IllegalStateException("No message id found for ack");
-                            }
+                            log.debug(
+                                    "{} - END: Sending manual ack for message on Internal WebSocket connector (notification 2.0), API: {}, QoS: {}, Outbound Connector: {}",
+                                    tenant, notification.getApi(), mappingQos, connectorId.displayName());
+                            ack(notification);
                         } else if (outcome == AckOutcome.RETRY_CONNECTOR_UNAVAILABLE) {
                             // The broker connection is down, the message is fine: do not count the attempt
                             // toward the poison-pill limit, and wait before the retransmission
@@ -175,14 +167,10 @@ public class CustomWebSocketClient extends WebSocketClient {
 
                 // If the original publish was QoS > 0 but got downgraded, we should still
                 // acknowledge
-                if (notification.getAckHeader() != null) {
-                    log.debug(
-                            "{} - END: Sending manual ack for message on Internal WebSocket connector (notification 2.0), API: {}, QoS: {}, Outbound Connector: {}",
-                            tenant, notification.getApi(), mappingQos, connectorId.displayName());
-                    send(notification.getAckHeader()); // ack message
-                } else {
-                    throw new IllegalStateException("No message id found for ack");
-                }
+                log.debug(
+                        "{} - END: Sending manual ack for message on Internal WebSocket connector (notification 2.0), API: {}, QoS: {}, Outbound Connector: {}",
+                        tenant, notification.getApi(), mappingQos, connectorId.displayName());
+                ack(notification);
             }
         }
     }
@@ -200,7 +188,54 @@ public class CustomWebSocketClient extends WebSocketClient {
     }
 
     public boolean isConflict() {
-        return lastCloseReason != null && lastCloseReason.contains("409");
+        return (lastCloseReason != null && lastCloseReason.contains("409"))
+                || (lastErrorMessage != null && lastErrorMessage.contains("409"));
+    }
+
+    /** Acknowledges the notification on this WebSocket. A notification without an ack header cannot be settled. */
+    private void ack(Notification notification) {
+        if (notification.getAckHeader() == null) {
+            throw new IllegalStateException("No message id found for ack");
+        }
+        send(notification.getAckHeader());
+    }
+
+    /** Acknowledges the notification if it carries an ack header, and does nothing if it does not. */
+    private void ackIfPresent(Notification notification) {
+        if (notification.getAckHeader() != null) {
+            send(notification.getAckHeader());
+        }
+    }
+
+    private void retransmitLater(Notification notification, String messageId) {
+        reconnectAfter(CONNECTOR_UNAVAILABLE_RETRY_DELAY_MS,
+                String.format("Broker connection of connector %s is down: message not acknowledged, reconnecting in "
+                        + "%dms so Cumulocity retransmits it (attempt not counted), messageId: %s, API: %s",
+                        connectorId.displayName(), CONNECTOR_UNAVAILABLE_RETRY_DELAY_MS, messageId,
+                        notification.getApi()));
+    }
+
+    /**
+     * Reconnects once after the delay, so Cumulocity retransmits the unacknowledged messages. However many messages
+     * failed together, one reconnect redelivers them all: the others return at once.
+     */
+    private void reconnectAfter(long delayMs, String reason) {
+        if (!retransmitScheduled.compareAndSet(false, true)) {
+            return; // a reconnect is already pending and redelivers this message too
+        }
+        try {
+            log.warn("{} - {}", tenant, reason);
+            if (delayMs > 0) {
+                Thread.sleep(delayMs);
+            }
+            if (isOpen()) { // closed means the connector was paused: it opens a new WebSocket when it is up
+                this.reconnect();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } finally {
+            retransmitScheduled.set(false);
+        }
     }
 
     /**
@@ -216,47 +251,40 @@ public class CustomWebSocketClient extends WebSocketClient {
      * @param notification the unacknowledged notification
      * @param messageId    unique identifier for tracking failures per notification
      */
-    private void retransmitLater(Notification notification, String messageId) {
-        if (!retransmitScheduled.compareAndSet(false, true)) {
-            return; // a reconnect is already pending and redelivers this message too
-        }
-        try {
-            log.warn("{} - Broker connection of connector {} is down: message not acknowledged, reconnecting in {}ms "
-                    + "so Cumulocity retransmits it (attempt not counted), messageId: {}, API: {}",
-                    tenant, connectorId.displayName(), CONNECTOR_UNAVAILABLE_RETRY_DELAY_MS, messageId,
-                    notification.getApi());
-            Thread.sleep(CONNECTOR_UNAVAILABLE_RETRY_DELAY_MS);
-            if (isOpen()) { // closed means the connector was paused: it opens a new WebSocket when it is up
-                this.reconnect();
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        } finally {
-            retransmitScheduled.set(false);
-        }
-    }
-
     private void handleFailureOrRetransmit(Notification notification, String messageId) {
+        // A closed WebSocket was closed on purpose (the connector is paused while its broker is down) and has
+        // been dropped by its owner. Reconnecting it would open one nobody tracks or can pause again, and it
+        // would consume messages during the outage. Cumulocity keeps the unacknowledged message and delivers
+        // it when the owner opens a new WebSocket.
+        if (!isOpen()) {
+            log.info("{} - WebSocket is closed, not reconnecting: the message stays queued in Cumulocity, "
+                    + "messageId: {}, API: {}, connector: {}",
+                    tenant, messageId, notification.getApi(), connectorId.displayName());
+            return;
+        }
+
         if (failureTracker.recordFailureReachedLimit(messageId)) {
             log.error("{} - POISON PILL: {} failed attempts without success: ACKing message to prevent "
                     + "infinite redelivery loop. Message is discarded. messageId: {}, API: {}, connector: {}",
                     tenant, failureTracker.limit(), messageId, notification.getApi(), connectorId.displayName());
-            if (notification.getAckHeader() != null) {
-                send(notification.getAckHeader());
-            }
+            ackIfPresent(notification);
             return;
         }
 
-        // Disconnect WebSocket to trigger Cumulocity to retransmit unACKed messages
-        log.info("{} - Reconnecting WebSocket to trigger retransmission for messageId: {}, API: {}, connector: {}",
-                tenant, messageId, notification.getApi(), connectorId.displayName());
-        this.reconnect();
+        // Disconnect WebSocket to trigger Cumulocity to retransmit unACKed messages, after a delay that grows with
+        // the failures of the message: a reconnect redelivers at once, and an outage of the platform of a few
+        // seconds used up all attempts of every message
+        long delay = failureTracker.retryDelayMillis(messageId);
+        reconnectAfter(delay, String.format("Reconnecting WebSocket in %dms to trigger retransmission for "
+                + "messageId: %s, API: %s, connector: %s", delay, messageId, notification.getApi(),
+                connectorId.displayName()));
     }
 
     @Override
     public void onError(Exception e) {
         try (TenantLogContext ignored = TenantLogContext.open(tenant)) {
             log.error("{} - WebSocket error: ", tenant, e);
+            this.lastErrorMessage = e.getMessage();
             this.callback.onError(e);
         }
     }

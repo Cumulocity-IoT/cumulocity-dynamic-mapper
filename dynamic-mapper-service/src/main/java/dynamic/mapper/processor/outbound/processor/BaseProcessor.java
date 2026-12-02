@@ -46,16 +46,32 @@ public abstract class BaseProcessor extends CommonProcessor {
         } catch (Exception e) {
             log.error("{} - EvaluateRuntimeException for: {}, {}: ", context.getTenant(),
                     ps,
-                    payloadAsString, e);
+                    payloadAsString != null ? payloadAsString
+                            : dynamic.mapper.model.Substitution.toPrettyJsonString(payloadJsonNode),
+                    e);
         }
         return extractedSourceContent;
+    }
+
+    /**
+     * Only a Smart Function may share the nested containers of the source: it sees the payload through lazy views
+     * that copy on write. JSONata and the default substitution put extracted source objects into the target and then
+     * write below them (a copy of {@code reading} to {@code out}, then a value to {@code out.value}), a Java extension
+     * gets the real maps, and test mode normalizes the payload. All of those get a deep copy.
+     */
+    static boolean needsDeepCopy(Mapping mapping, Boolean testing) {
+        return Boolean.TRUE.equals(testing)
+                || !dynamic.mapper.model.TransformationType.SMART_FUNCTION.equals(mapping.getTransformationType());
     }
 
     protected ProcessingContext<Object> createProcessingContextAsObject(String tenant, Mapping mapping,
             C8YMessage message, ServiceConfiguration serviceConfiguration, Boolean testing) {
         return ProcessingContext.<Object>builder()
-                // Its own copy: the mappings of one notification run in parallel and enrichment writes into the payload.
-                .payload(PayloadCopy.deepCopy(message.getParsedPayload()))
+                // Its own top level: the mappings of one notification run in parallel and enrichment writes its
+                // tokens into the payload. Nested containers are shared only for a Smart Function (see needsDeepCopy).
+                .payload(needsDeepCopy(mapping, testing)
+                        ? PayloadCopy.deepCopy(message.getParsedPayload())
+                        : PayloadCopy.shallowCopy(message.getParsedPayload()))
                 .topic(mapping.getPublishTopic())
                 .rawPayload(message.getPayload())
                 .mappingType(mapping.getMappingType())

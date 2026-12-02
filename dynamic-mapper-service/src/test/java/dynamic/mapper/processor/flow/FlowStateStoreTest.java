@@ -21,6 +21,7 @@
 
 package dynamic.mapper.processor.flow;
 
+import dynamic.mapper.processor.model.CollectOptions;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -197,17 +198,62 @@ class FlowStateStoreTest {
     }
 
     @Test
-    void aReadDoesNotRefreshTheRetention() {
+    void aReadOfStateRefreshesTheRetention() {
         MutableClock clock = new MutableClock();
         FlowStateStore s = new FlowStateStore(clock);
         s.commitChanges(TENANT, MAPPING, false, Map.of("k", 1), Set.of());
         clock.advance(Duration.ofHours(25));
-        s.loadState(TENANT, MAPPING);
-        s.commitChanges(TENANT, MAPPING, false, Map.of(), Set.of()); // read-only message, writes nothing
+        s.loadState(TENANT, MAPPING); // a message that only reads: the state is in use
+
+        s.clearExpiredEntries(TENANT, 1440);
+
+        assertEquals(1, s.loadState(TENANT, MAPPING).get("k"));
+    }
+
+    @Test
+    void stateNobodyReadsOrWritesStillExpires() {
+        MutableClock clock = new MutableClock();
+        FlowStateStore s = new FlowStateStore(clock);
+        s.commitChanges(TENANT, MAPPING, false, Map.of("k", 1), Set.of());
+        clock.advance(Duration.ofHours(25));
 
         s.clearExpiredEntries(TENANT, 1440);
 
         assertTrue(s.loadState(TENANT, MAPPING).isEmpty());
+    }
+
+    @Test
+    void aMaxAgeCallDoesNotDropAGroupCollectedWithoutOne() {
+        MutableClock clock = new MutableClock();
+        FlowStateStore s = new FlowStateStore(clock);
+        s.collect(TENANT, MAPPING, "A", "x", 1, CollectOptions.count(3)); // no age limit
+        clock.advance(Duration.ofSeconds(60));
+        s.collect(TENANT, MAPPING, "B", "y", 1, new CollectOptions(3, null, false, 10));
+
+        assertEquals(java.util.List.of("A", "B"), s.openGroups(TENANT, MAPPING, ""));
+    }
+
+    @Test
+    void aGroupIsStillDroppedByItsOwnMaxAge() {
+        MutableClock clock = new MutableClock();
+        FlowStateStore s = new FlowStateStore(clock);
+        s.collect(TENANT, MAPPING, "A", "x", 1, new CollectOptions(3, null, false, 10));
+        clock.advance(Duration.ofSeconds(60));
+        s.collect(TENANT, MAPPING, "B", "y", 1, new CollectOptions(3, null, false, 10));
+
+        assertEquals(java.util.List.of("B"), s.openGroups(TENANT, MAPPING, ""));
+    }
+
+    @Test
+    void clearingStateLeavesCollectedGroupsAlone() {
+        FlowStateStore s = new FlowStateStore();
+        s.commitChanges(TENANT, MAPPING, false, Map.of("k", 1), Set.of());
+        s.collect(TENANT, MAPPING, "G", "x", 1, CollectOptions.count(3));
+
+        s.commitChanges(TENANT, MAPPING, true, Map.of(), Set.of());
+
+        assertTrue(s.loadState(TENANT, MAPPING).isEmpty());
+        assertEquals(java.util.List.of("G"), s.openGroups(TENANT, MAPPING, ""));
     }
 
     @Test
@@ -219,7 +265,8 @@ class FlowStateStoreTest {
         clock.advance(Duration.ofHours(48));
 
         s.clearExpiredEntries("t1", 0); // 0 disables expiry
-        assertEquals(1, s.loadState("t1", MAPPING).get("k"));
+        assertEquals(1, s.loadState("t1", MAPPING).get("k")); // the read itself refreshes the retention
+        clock.advance(Duration.ofHours(48));
 
         s.clearExpiredEntries("t1", 1440);
         assertTrue(s.loadState("t1", MAPPING).isEmpty());
@@ -239,5 +286,105 @@ class FlowStateStoreTest {
         s.clearExpiredEntries(TENANT, 1440);
 
         assertEquals(Map.of("new", 2), s.loadState(TENANT, MAPPING));
+    }
+
+    @Test
+    void collectReturnsTheGroupOnceCompleteAndOnlyOnce() {
+        assertNull(store.collect(TENANT, MAPPING, "g", "a", 1, 3));
+        assertNull(store.collect(TENANT, MAPPING, "g", "b", 2, 3));
+        assertNull(store.collect(TENANT, MAPPING, "g", "b", 22, 3)); // repeated item replaces, does not count twice
+        assertEquals(Map.of("a", 1, "b", 22, "c", 3), store.collect(TENANT, MAPPING, "g", "c", 3, 3));
+        assertNull(store.collect(TENANT, MAPPING, "g", "a", 1, 3)); // a new group starts after hand-out
+    }
+
+    @Test
+    void collectedGroupsAreInvisibleToStateAndGoWithTheMapping() {
+        store.collect(TENANT, MAPPING, "g", "a", 1, 2);
+        assertTrue(store.loadState(TENANT, MAPPING).isEmpty());
+
+        store.clearMappingState(TENANT, MAPPING);
+
+        assertNull(store.collect(TENANT, MAPPING, "g", "b", 2, 2)); // "a" is gone, so 1 of 2
+    }
+
+    @Test
+    void collectDropsTheOldestIncompleteGroupBeyondTheCap() {
+        for (int i = 0; i <= FlowStateStore.MAX_OPEN_GROUPS; i++) {
+            store.collect(TENANT, MAPPING, "g" + i, "a", 1, 2);
+        }
+        // g0 was evicted: completing it now finds only one item; the newest group is still open
+        assertNull(store.collect(TENANT, MAPPING, "g0", "b", 2, 2));
+        assertEquals(Map.of("a", 1, "b", 2),
+                store.collect(TENANT, MAPPING, "g" + FlowStateStore.MAX_OPEN_GROUPS, "b", 2, 2));
+    }
+
+    private static CollectOptions keys(String... keys) {
+        return new CollectOptions(null, Set.of(keys), false, null);
+    }
+
+    @Test
+    void collectCompletesWhenAllRequiredKeysArePresentAndIgnoresExtras() {
+        assertNull(store.collect(TENANT, MAPPING, "g", "other", 0, keys("a", "b")));
+        assertNull(store.collect(TENANT, MAPPING, "g", "a", 1, keys("a", "b")));
+        assertEquals(Map.of("other", 0, "a", 1, "b", 2), store.collect(TENANT, MAPPING, "g", "b", 2, keys("a", "b")));
+    }
+
+    @Test
+    void collectCompletesAtOnceOnTheLastItem() {
+        store.collect(TENANT, MAPPING, "g", "a", 1, CollectOptions.count(100));
+        var last = new CollectOptions(null, null, true, null);
+        assertEquals(Map.of("a", 1, "b", 2), store.collect(TENANT, MAPPING, "g", "b", 2, last));
+    }
+
+    @Test
+    void collectConditionsAreAlternatives() {
+        var either = new CollectOptions(3, Set.of("x"), false, null);
+        store.collect(TENANT, MAPPING, "g", "a", 1, either);
+        assertEquals(Map.of("a", 1, "x", 9), store.collect(TENANT, MAPPING, "g", "x", 9, either)); // keys met first
+    }
+
+    @Test
+    void takeReturnsAPartialGroupOnceAndLeavesNoGroup() {
+        store.collect(TENANT, MAPPING, "g", "a", 1, 3);
+        store.collect(TENANT, MAPPING, "g", "b", 2, 3);
+
+        assertEquals(Map.of("a", 1, "b", 2), store.take(TENANT, MAPPING, "g"));
+        assertNull(store.take(TENANT, MAPPING, "g"));
+        assertNull(store.collect(TENANT, MAPPING, "g", "c", 3, 3)); // starts a new group
+        assertNull(store.take(TENANT, "nobody", "g"));
+    }
+
+    @Test
+    void openGroupsListsIncompleteGroupsByPrefixOldestFirst() {
+        store.collect(TENANT, MAPPING, "dev1|t2", "a", 1, 2);
+        store.collect(TENANT, MAPPING, "dev1|t1", "a", 1, 2);
+        store.collect(TENANT, MAPPING, "dev2|t1", "a", 1, 2);
+        store.collect(TENANT, MAPPING, "dev1|t3", "a", 1, 1); // complete: not open
+
+        assertEquals(java.util.List.of("dev1|t2", "dev1|t1"), store.openGroups(TENANT, MAPPING, "dev1|"));
+        assertEquals(3, store.openGroups(TENANT, MAPPING, "").size());
+        assertTrue(store.openGroups(TENANT, "nobody", "").isEmpty());
+    }
+
+    @Test
+    void maxAgeDropsStaleGroupsWhenACallWithThatOptionArrives() {
+        Instant[] now = { Instant.parse("2026-01-01T00:00:00Z") };
+        Clock clock = new Clock() {
+            public ZoneOffset getZone() { return ZoneOffset.UTC; }
+            public Clock withZone(java.time.ZoneId z) { return this; }
+            public Instant instant() { return now[0]; }
+        };
+        FlowStateStore s = new FlowStateStore(clock);
+        var aged = new CollectOptions(2, null, false, 60);
+
+        s.collect(TENANT, MAPPING, "old", "a", 1, aged);
+        s.collect(TENANT, MAPPING, "same", "a", 1, aged);
+        now[0] = now[0].plusSeconds(61);
+
+        // another group's call sweeps "old"; a late value of "same" finds its group stale and starts over
+        assertNull(s.collect(TENANT, MAPPING, "other", "a", 1, aged));
+        assertEquals(java.util.List.of("other"), s.openGroups(TENANT, MAPPING, ""));
+        assertNull(s.collect(TENANT, MAPPING, "same", "b", 2, aged));
+        assertEquals(Map.of("b", 2), s.take(TENANT, MAPPING, "same"));
     }
 }

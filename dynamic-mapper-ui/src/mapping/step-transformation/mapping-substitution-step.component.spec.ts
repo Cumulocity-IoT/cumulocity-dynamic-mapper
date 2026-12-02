@@ -20,7 +20,7 @@
  */
 
 import '../../shared';
-import { MappingSubstitutionStepComponent } from './mapping-substitution-step.component';
+import { MappingSubstitutionStepComponent, firstLeafPath } from './mapping-substitution-step.component';
 import { SubstitutionManagementService } from '../service/substitution-management.service';
 import { RepairStrategy, Substitution } from '../../shared';
 import { interpolateMessage } from '../../shared/testing/translate-stub';
@@ -51,6 +51,139 @@ describe('MappingSubstitutionStepComponent showExpandArrayHint', () => {
     expect(hintFor({ sourceExpression: { resultType: 'String' } })).toBeFalse();
     expect(hintFor({})).toBeFalse();
     expect(hintFor(undefined)).toBeFalse();
+  });
+});
+
+describe('MappingSubstitutionStepComponent tree link of the expression fields', () => {
+  let step: any;
+  let sourceEditor: jasmine.SpyObj<any>;
+  let targetEditor: jasmine.SpyObj<any>;
+  let controls: Record<string, any>;
+
+  beforeEach(() => {
+    step = Object.create(MappingSubstitutionStepComponent.prototype);
+    sourceEditor = jasmine.createSpyObj('source', ['clearSelection']);
+    targetEditor = jasmine.createSpyObj('target', ['clearSelection']);
+    controls = {
+      pathSource: jasmine.createSpyObj('c', ['setValue', 'markAsPristine']),
+      pathTarget: jasmine.createSpyObj('c', ['setValue', 'markAsPristine'])
+    };
+    step.substitutionFormly = { get: (key: string) => controls[key] };
+    step.substitutionModel = {};
+    step.editorSourceStepSubstitution = () => sourceEditor;
+    step.editorTargetStepSubstitution = () => targetEditor;
+    step.cdr = jasmine.createSpyObj('cdr', ['markForCheck']);
+  });
+
+  it('a node picked in a tree links its field, which stays pristine', () => {
+    step.onSelectedPathSourceChanged('$.a');
+    step.onSelectedPathTargetChanged('$.b');
+
+    expect(step.sourceLinked).toBeTrue();
+    expect(step.targetLinked).toBeTrue();
+    expect(controls['pathSource'].markAsPristine).toHaveBeenCalled();
+    expect(controls['pathTarget'].markAsPristine).toHaveBeenCalled();
+  });
+
+  it('typing in a field removes its tint and its node highlight, and leaves the other field alone', () => {
+    step.sourceLinked = true;
+    step.targetLinked = true;
+
+    step.onManualEdit('source');
+
+    expect(step.sourceLinked).toBeFalse();
+    expect(sourceEditor.clearSelection).toHaveBeenCalled();
+    expect(step.targetLinked).toBeTrue();
+    expect(targetEditor.clearSelection).not.toHaveBeenCalled();
+  });
+
+  it('typing in a field that is not linked does not touch the tree', () => {
+    step.onManualEdit('target');
+
+    expect(targetEditor.clearSelection).not.toHaveBeenCalled();
+  });
+});
+
+describe('MappingSubstitutionStepComponent first source node', () => {
+  let step: any;
+  let editor: jasmine.SpyObj<any>;
+
+  const arrange = (template: unknown, substitutions: unknown[] = [], config: any = {}) => {
+    editor = jasmine.createSpyObj('editor', ['setSelectionToPath']);
+    editor.setSelectionToPath.and.resolveTo();
+    step = Object.create(MappingSubstitutionStepComponent.prototype);
+    step.firstNodeHandled = false;
+    step.selectedSubstitution = -1;
+    step.mapping = () => ({ substitutions });
+    step.sourceTemplate = () => template;
+    step.stepperConfiguration = () => ({ showEditorSource: true, showCodeEditor: false, ...config });
+    step.editorSourceStepSubstitution = () => editor;
+    step.cdr = jasmine.createSpyObj('cdr', ['markForCheck']);
+  };
+
+  it('firstLeafPath goes down to the first value and skips helper nodes', () => {
+    expect(firstLeafPath({ Temperature: { value: 110, unit: 'C' }, time: 't' })).toEqual(['Temperature', 'value']);
+    expect(firstLeafPath({ _TOPIC_LEVEL_: ['a'], mea: [{ tid: 'x' }] })).toEqual(['mea', '0', 'tid']);
+    expect(firstLeafPath({ empty: {}, list: [], txt: 'y' })).toEqual(['txt']);
+    expect(firstLeafPath({ _TOPIC_LEVEL_: ['a'] })).toEqual(['_TOPIC_LEVEL_']);
+    expect(firstLeafPath({})).toBeUndefined();
+    expect(firstLeafPath([1, 2])).toBeUndefined();
+    expect(firstLeafPath(undefined)).toBeUndefined();
+  });
+
+  it('picks the first value when no substitution exists', async () => {
+    arrange({ Temperature: { value: 110, unit: 'C' }, time: 't' });
+    await step.selectFirstSourceNode();
+    expect(editor.setSelectionToPath).toHaveBeenCalledWith('Temperature.value');
+  });
+
+  it('waits for a template that arrives later, then picks once', async () => {
+    arrange({});
+    await step.selectFirstSourceNode();
+    expect(editor.setSelectionToPath).not.toHaveBeenCalled();
+
+    step.sourceTemplate = () => ({ a: 1 });
+    await step.selectFirstSourceNode();
+    await step.selectFirstSourceNode();
+    expect(editor.setSelectionToPath).toHaveBeenCalledTimes(1);
+  });
+
+  it('does nothing once a substitution exists or in code mode', async () => {
+    arrange({ a: 1 }, [{}]);
+    await step.selectFirstSourceNode();
+    arrange({ a: 1 }, [], { showCodeEditor: true });
+    await step.selectFirstSourceNode();
+    expect(editor.setSelectionToPath).not.toHaveBeenCalled();
+  });
+});
+
+describe('MappingSubstitutionStepComponent new substitution resets the fields', () => {
+  it('clears both expression controls with a value event, so the editors show the empty text', () => {
+    const step: any = Object.create(MappingSubstitutionStepComponent.prototype);
+    const controls: Record<string, jasmine.SpyObj<any>> = {
+      pathSource: jasmine.createSpyObj('source', ['setValue', 'markAsPristine', 'markAsUntouched']),
+      pathTarget: jasmine.createSpyObj('target', ['setValue', 'markAsPristine', 'markAsUntouched'])
+    };
+    step.substitutionFormly = { get: (key: string) => controls[key] };
+    step.stepperConfiguration = () => ({});
+    step.selectedSubstitution = 2;
+    step.sourceLinked = true;
+    step.targetLinked = true;
+    step.splitView = () => undefined;
+    step.editorSourceStepSubstitution = () => undefined;
+    step.editorTargetStepSubstitution = () => undefined;
+
+    step.cancelEditSubstitution();
+
+    for (const control of Object.values(controls)) {
+      expect(control.setValue).toHaveBeenCalledWith('');
+      expect(control.markAsPristine).toHaveBeenCalled();
+      expect(control.markAsUntouched).toHaveBeenCalled();
+    }
+    expect(step.selectedSubstitution).toBe(-1);
+    expect(step.lastEvaluatedPath).toEqual({ source: '', target: '' });
+    expect(step.sourceLinked).toBeFalse();
+    expect(step.substitutionModel.pathSource).toBe('');
   });
 });
 
@@ -144,13 +277,26 @@ describe('MappingSubstitutionStepComponent substitution changes', () => {
     expect(step.onUpdateSubstitution).toHaveBeenCalledTimes(1);
   });
 
-  it('adding an invalid substitution warns and announces nothing', () => {
+  it('adding an invalid substitution announces nothing', () => {
     step.substitutionModel = { pathSource: '', pathTarget: '', sourceExpression: { valid: true }, targetExpression: { valid: true } };
 
     step.onAddSubstitution();
 
-    expect(alertService.warning).toHaveBeenCalled();
     expect(emitted).toEqual([]);
+  });
+
+  it('names the other row that already targets the form target, in add and edit mode', () => {
+    step.substitutionModel = { pathSource: '$.new', pathTarget: '$.tgtA' };
+    step.selectedSubstitution = -1;
+    expect(step.takenTargetNumber()).toBe(1);
+
+    step.selectedSubstitution = 0; // editing row 1 itself: not a collision
+    expect(step.takenTargetNumber()).toBeUndefined();
+    step.selectedSubstitution = 1; // editing row 2 onto row 1's target
+    expect(step.takenTargetNumber()).toBe(1);
+
+    step.substitutionModel = { pathSource: '$.new', pathTarget: '$.free' };
+    expect(step.takenTargetNumber()).toBeUndefined();
   });
 
   it('update announces the list, then leaves edit mode', () => {

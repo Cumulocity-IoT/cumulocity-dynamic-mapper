@@ -30,6 +30,13 @@ flowchart LR
     broker(["Message published<br/>to the broker"])
 
     c8y --> sub --> map --> broker
+
+    classDef edge fill:#f3f3f3,stroke:#8a8a8a,color:#212121;
+    classDef warn fill:#fff1de,stroke:#FF8800,color:#212121;
+    classDef outbound fill:#e8f0fa,stroke:#316ca8,color:#212121;
+    class c8y,broker edge;
+    class sub warn;
+    class map outbound;
 ```
 
 #### Step 1: Subscribe the device
@@ -52,11 +59,11 @@ In the wizard:
 
 1. **Connector**: select `quickstart`.
 2. **General settings**:
-   - **Mapping Name**: `Quickstart command`
+   - **Mapping name**: `Quickstart command`
    - **Source API**: `Operation`. The mapping now listens for operations, not measurements
-   - **Publish Topic**: `quickstart/cmd/+`
-   - **Publish Topic Sample**: `quickstart/cmd/device_01`
-   - Switch on **Use external id** and set **External Id type** to `c8y_Serial`
+   - **Publish topic**: `quickstart/cmd/+`
+   - **Publish topic sample**: `quickstart/cmd/device_01`
+   - Switch on **Use external id** and set **External id type** to `c8y_Serial`
 
 **Use external id** is what lets the function address the device by `device_01` rather than by its internal
 Cumulocity ID. Without it, `context.getExternalId()` returns nothing.
@@ -107,7 +114,7 @@ Identify the device with `context.getExternalId()` or `msg.sourceId`, never with
 operation carries the device under `deviceId`, not `source`, so reading `source.id` throws for this target API.
 :::
 
-Returning the `topic` from the function is optional: leave it out and the mapping's **Publish Topic** is used. It
+Returning the `topic` from the function is optional: leave it out and the mapping's **Publish topic** is used. It
 is worth doing here because it routes each device's commands to its own topic from a single mapping.
 
 #### Step 5: Test, save, activate

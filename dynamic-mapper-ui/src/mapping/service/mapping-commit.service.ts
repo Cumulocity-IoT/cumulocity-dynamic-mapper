@@ -22,13 +22,16 @@ import { Injectable, Injector, inject } from '@angular/core';
 import { FormGroup } from '@angular/forms';
 import { AlertService } from '@c8y/ngx-components';
 import { gettext } from '@c8y/ngx-components/gettext';
-import { ALERT_ACTION_REQUIRED_TIMEOUT, ALERT_SUCCESS_TIMEOUT, DeploymentMapEntry, Direction, isSubstitutionsAsCode, JsonValue, Mapping, StepperConfiguration } from '../../shared';
+import { ALERT_ACTION_REQUIRED_TIMEOUT, ALERT_SUCCESS_TIMEOUT, DeploymentMapEntry, Direction, isSmartFunction, JsonValue, Mapping, StepperConfiguration } from '../../shared';
 import { MappingService } from '../core/mapping.service';
 import { SubscriptionSelectionService } from '../core/subscription-selection.service';
 import { hasPendingSubscriptionChanges, OutboundSubscriptionSelection } from '../step-subscription/outbound-subscription-selection.model';
 import { MappingPersistence } from '../../shared/mapping/stepper.model';
 import { MappingValidationError } from '../../shared/mapping/mapping-validation-error';
 import { isConnectorSelectionEmpty, stringToBase64, hasMappingContentChanged, MappingContentSnapshot, reduceSourceTemplate, stripTemplateMetadataTags } from '../../shared/mapping/util';
+
+/** Raised by the caller of a blocked commit; removed again once a later save succeeds. */
+const NO_CONNECTOR_MESSAGE = gettext('Select at least one connector before saving.');
 
 /**
  * Saves a mapping from either editor: precondition checks, encoding the working templates and
@@ -68,7 +71,7 @@ export class MappingCommitService {
             return {
                 status: 'blocked',
                 blocker: CommitBlocker.NO_CONNECTOR,
-                message: gettext('Select at least one connector before saving.')
+                message: NO_CONNECTOR_MESSAGE
             };
         }
 
@@ -83,14 +86,13 @@ export class MappingCommitService {
                 forms.propertyFormly.get('mappingTopic')?.markAsTouched();
                 return { status: 'blocked', blocker: CommitBlocker.MAPPING_TOPIC };
             }
-            if (forms.propertyFormly.invalid) {
+            // Still evaluating the inventory filter: not invalid yet, but not known to be fine either.
+            if (forms.propertyFormly.invalid || forms.propertyFormly.get('filterInventory')?.pending) {
                 forms.propertyFormly.markAllAsTouched();
                 return { status: 'blocked', blocker: CommitBlocker.PROPERTY_FORM };
             }
 
             // Only validate extensionName/eventName when the user-visible selectors are shown.
-            // The caller's flag also covers showInternalExtensionNote (PROTOBUF_INTERNAL), where
-            // no selectors are rendered and the form controls are always null.
             if (forms.validateExtensionSelection) {
                 const extensionName = forms.templateForm.get('extensionName');
                 const eventName = forms.templateForm.get('eventName');
@@ -186,6 +188,12 @@ export class MappingCommitService {
             subscriptionFailed = outcome.failed;
         }
 
+        // The save went through, so the warning of an earlier, refused attempt no longer applies.
+        // Copied first: remove() changes the list being walked.
+        [...this.alertService.state]
+            .filter(alert => alert.text === NO_CONNECTOR_MESSAGE)
+            .forEach(alert => this.alertService.remove(alert));
+
         return { status: 'saved', contentChanged, deploymentChanged, deploymentFailed, ...(subscriptionFailed ? { subscriptionFailed } : {}), persisted };
     }
 
@@ -227,7 +235,7 @@ export class MappingCommitService {
             mapping.code = stringToBase64(stripTemplateMetadataTags(mappingCode));
         }
 
-        if (isSubstitutionsAsCode(mapping) && (!mapping.code || mapping.code === null || mapping.code === '')) {
+        if (isSmartFunction(mapping) && (!mapping.code || mapping.code === null || mapping.code === '')) {
             return { error: 'Internal error in editor. Try again!' };
         }
 

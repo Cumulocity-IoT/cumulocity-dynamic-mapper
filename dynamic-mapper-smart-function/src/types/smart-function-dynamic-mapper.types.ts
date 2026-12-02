@@ -143,6 +143,24 @@ export interface DynamicMapperDeviceMessage {
 }
 
 /**
+ * When a group of {@link SmartFunctionContext.collect} is complete. Give at least one of `count`, `keys` or `last`;
+ * the group is handed out as soon as any one of them holds.
+ */
+export interface CollectOptions {
+  /** Complete when the group holds this many distinct item keys, from 1 to 10,000. */
+  count?: number;
+  /** Complete when all of these item keys are present. Other item keys are allowed and are returned too. */
+  keys?: string[];
+  /** Complete now: this message carries the last value. Hands out the group as it is, even if it is partial. */
+  last?: boolean;
+  /**
+   * Drop incomplete groups of this mapping that are older than this many seconds (1 to 86,400, counted from the
+   * first value). It is checked when a call with this option arrives; nothing runs on a timer.
+   */
+  maxAgeSeconds?: number;
+}
+
+/**
  * Dynamic Mapper's enhanced runtime context.
  * Extends standard IDP DataPrepContext with additional capabilities for:
  * - Persistent state across message invocations (per mapping)
@@ -278,7 +296,8 @@ export interface SmartFunctionContext extends DataPrepContext {
    * The optional type parameter `TAsset` lets callers declare the expected asset
    * shape and get full type safety on custom properties without casting.
    * Defaults to {@link C8yManagedObject} so existing code is unaffected.
-   * Returns `null` when the asset is not found.
+   * Returns `null` when the asset is not found. DTM lookup is not implemented yet: it always returns `null`
+   * and adds a warning.
    *
    * @typeParam TAsset - Expected asset shape (defaults to {@link C8yManagedObject})
    * @param assetId - The ID of the asset to look up
@@ -377,9 +396,7 @@ export interface SmartFunctionContext extends DataPrepContext {
   getStateKeySet(): string[];
 
   /**
-   * Removes every state entry held for this mapping.
-   *
-   * Exists on the runtime context (`SmartFunctionContext.clearState`) but was missing here.
+   * Removes every state entry held for this mapping. Groups of `collect` are not state and are kept.
    *
    * @example Reset an accumulator once it has been flushed
    * if (context.getState("count") >= 100) {
@@ -388,6 +405,18 @@ export interface SmartFunctionContext extends DataPrepContext {
    * }
    */
   clearState(): void;
+
+  /**
+   * Adds `by` (default 1) to the number held under `key`, or stores it if there is none, and returns the new value.
+   *
+   * Unlike `getState` followed by `setState`, the step is atomic: concurrent messages never lose an increment. The
+   * new value is visible to the same message at once. Returns `null`, and adds a warning, if `by` is not a finite
+   * number or the key holds something other than a number. In a test run it counts on a throw-away state.
+   *
+   * @example Count the messages of a mapping
+   * const received = context.incrementState("received");
+   */
+  incrementState(key: string, by?: number): number | null;
 
   /**
    * Indicates whether this invocation is running inside a test cycle
@@ -431,6 +460,60 @@ export interface SmartFunctionContext extends DataPrepContext {
    * }
    */
   isDuplicate(key: string | number | boolean | object, windowSeconds: number): boolean;
+
+  /**
+   * Adds one value to a named group and returns the whole group once it is complete; returns `null` until then.
+   * Use it to turn several messages into one, for example 100 single-value messages of the same timestamp into
+   * one measurement.
+   *
+   * The group is complete when its number of distinct item keys reaches `count`, when all `keys` are present, or
+   * when this call has `last: true`. Pass a number as shorthand for `{ count }`.
+   *
+   * Unlike `getState`/`setState`, the step is atomic. State is read as a snapshot when a message starts and
+   * written back when it ends, so of 100 messages that run at the same time none sees the other 99 and a count
+   * made from state never reaches 100. `collect` adds the value and checks the condition in one step: exactly one
+   * message receives a given group, and the group is removed when it is handed out.
+   *
+   * A repeated `itemKey` replaces the earlier value. Groups live in memory only: they are lost on restart, are not
+   * shared between service instances, and are dropped when the mapping is deleted or its state expires; `clearState()` leaves them alone. A
+   * mapping keeps at most 1,000 incomplete groups; the oldest is dropped when one more opens. It returns `null`,
+   * and adds a warning, if an argument is missing or invalid; the value is then not collected. In a test run it
+   * returns `null`, adds a warning, and buffers nothing.
+   *
+   * @param groupKey - What belongs together, for example device ID and timestamp joined with `"|"`.
+   * @param itemKey - Which value of the group this is, for example the measurement name.
+   * @param value - The value to store.
+   * @param completeWhen - A number (same as `{ count }`) or {@link CollectOptions}.
+   * @returns The group as an object of item key to value, or `null` while it is incomplete.
+   *
+   * @example
+   * const values = context.collect(deviceId + "|" + payload.time, name, payload.value, 100);
+   * if (!values) return [];
+   *
+   * @example
+   * // a known set of fragments, or an end marker in the payload
+   * context.collect(key, name, value, { keys: ["temperature", "pressure"], last: payload.last === true });
+   */
+  collect(groupKey: string, itemKey: string, value: unknown, completeWhen: number | CollectOptions): Record<string, unknown> | null;
+
+  /**
+   * Removes a collected group and returns it as it is, complete or not; `null` if there is none. Atomic with
+   * `collect`: a value added at the same moment lands either in the returned group or in a new one, never in
+   * both. Use it to flush a partial group, for example when a message with a newer timestamp shows that the
+   * previous one will get no more values.
+   *
+   * @example
+   * context.openGroups(deviceId + "|").forEach((key) => {
+   *   if (key !== currentKey) { const partial = context.take(key); /* build a measurement from partial *\/ }
+   * });
+   */
+  take(groupKey: string): Record<string, unknown> | null;
+
+  /**
+   * Lists the keys of the incomplete collected groups that start with `prefix`, oldest first. Pair it with `take`.
+   * A group that completes while the list is built can still be in it; `take` then returns `null`.
+   */
+  openGroups(prefix: string): string[];
 }
 
 // ============================================================================
@@ -1013,22 +1096,74 @@ export interface CumulocityObject<
  */
 export interface DeviceMessage<T extends C8yObjectType = C8yObjectType> {
   /**
-   * Message payload — either a plain JSON object or a `Uint8Array` of raw bytes.
+   * Message payload — a plain JSON object, a string (sent as text, see `payloadEncoding`),
+   * or a `Uint8Array` of raw bytes.
    *
    * **JSON object (recommended):** Return a plain JavaScript object and the runtime
    * will serialize it to JSON before publishing. No manual serialization needed.
    *
-   * **Uint8Array (binary / legacy):** Use when the broker requires raw bytes or a
-   * non-JSON encoding (e.g. SparkPlug B protobuf, custom binary protocol).
+   * **String:** sent as text. For binary data (e.g. Protobuf, a custom binary protocol),
+   * return the bytes as a Base64 or hex string and set `payloadEncoding` to `"base64"` or `"hex"`.
+   *
+   * **Uint8Array (legacy, JSON only):** the runtime turns a typed array into a list of numbers
+   * and reads it as UTF-8 JSON, so it only works for a JSON object encoded with `TextEncoder`.
+   * Binary bytes in a `Uint8Array` fail with "Failed to clone payload". Do not use it for
+   * binary protocols; use `payloadEncoding` instead.
    * `TextEncoder` / `TextDecoder` are available (GraalJS is started with `js.text-encoding=true`).
    *
    * @example JSON object (preferred)
    * payload: { temperature: 25.5, timestamp: new Date().toISOString() }
    *
-   * @example Uint8Array via TextEncoder
-   * payload: new TextEncoder().encode(JSON.stringify(myObject))
+   * @example Binary as Base64
+   * payload: "AAEC/w==", payloadEncoding: "base64"
    */
-  payload: Record<string, any> | Uint8Array;
+  payload: Record<string, any> | Uint8Array | string;
+
+  /**
+   * How `payload` is put on the wire. Optional: leave it out and the runtime infers it.
+   *
+   * - `"json"` — an object is serialized to JSON (the default for objects). With a string
+   *   payload, the string is sent as a JSON string value, i.e. with quotes.
+   * - `"text"` — the string payload is sent exactly as given: no quotes, no JSON
+   *   serialization, no enrichment. Requires a string payload.
+   * - `"base64"` / `"hex"` — the string payload is decoded to bytes that are sent as is.
+   *   Use for binary protocols (e.g. Protobuf, a firmware chunk). Base64 uses the standard
+   *   alphabet (`+` and `/`), not the URL-safe one (`-` and `_`). Whitespace in the string is
+   *   ignored; invalid input fails the message. Prefer this over a `Uint8Array`, which the
+   *   runtime cannot tell from a serialized JSON document.
+   *
+   * **Inference when omitted:** an object is sent as JSON; a string is sent as text. A string
+   * that is valid JSON (e.g. `JSON.stringify(obj)` or `"[1,2]"`) is sent unchanged with the
+   * connector's default content type. Prefer returning the object itself: only an object gets
+   * its device identity and topic levels filled in by the mapper.
+   *
+   * A text or binary payload is broker-bound only: it is never routed to a Cumulocity API, so
+   * `cumulocityType` does not apply, and topic-level tokens in the payload are not processed.
+   *
+   * @example Raw ASCII command (e.g. a Queclink OTA command)
+   * { topic: "queclink/cmd/123", payload: "AT+GTUPD=gv300,0,,,http://example.com/fw.bin,,,$" }
+   *
+   * @example Text that starts with "{"
+   * { payload: "{not json}", payloadEncoding: "text" }
+   *
+   * @example Binary, Base64 encoded
+   * { topic: "device/fw", payload: "AAEC/w==", payloadEncoding: "base64" }
+   */
+  payloadEncoding?: "json" | "text" | "base64" | "hex";
+
+  /**
+   * Content type of the payload, e.g. `"text/plain"` or `"application/octet-stream"`.
+   *
+   * **Optional.** Defaults to `text/plain` for a text payload and `application/octet-stream`
+   * for `"base64"` / `"hex"`; a JSON payload, or a string that is valid JSON, keeps the
+   * connector's default. Used by connectors
+   * that can carry one: Webhook (`Content-Type` header), AMQP and AMQP 1.0 (content type),
+   * MQTT 5 (content type property) and Kafka (`content-type` record header). Other connectors
+   * ignore it.
+   *
+   * @example "application/x-protobuf"
+   */
+  contentType?: string;
 
   /**
    * The topic on the transport (e.g., MQTT topic).
@@ -1377,6 +1512,14 @@ export type OutboundMessageByType = {
     cumulocityType: T;
     /** Internal Cumulocity device ID of the originating device, if available. */
     sourceId?: string;
+    /** The mapping's publish topic, as resolved for this message. */
+    topic?: string;
+    /** ISO-8601 timestamp of when the runtime processed this event. */
+    time?: string;
+    /** Always absent outbound — the runtime passes `null`. See {@link OutboundMessage}. */
+    clientId?: never;
+    transportId?: never;
+    transportFields?: never;
   };
 };
 
@@ -1486,6 +1629,9 @@ export interface SmartFunctionContextV2<
   /** Removes every state entry held for this mapping. */
   clearState(): void;
 
+  /** Adds `by` (default 1) to a numeric state key atomically and returns the new value. See `SmartFunctionContext`. */
+  incrementState(key: string, by?: number): number | null;
+
   /**
    * Returns true when running inside a test cycle (mapping test UI).
    * Use to skip side effects during tests.
@@ -1497,6 +1643,18 @@ export interface SmartFunctionContextV2<
    * otherwise. Atomic, memory only, shared with the `$isDuplicate` filter function. See `SmartFunctionContext`.
    */
   isDuplicate(key: string | number | boolean | object, windowSeconds: number): boolean;
+
+  /**
+   * Adds one value to a named group and returns the whole group once it is complete (`count`, `keys` or `last`),
+   * `null` before. Atomic, memory only. See `SmartFunctionContext`.
+   */
+  collect(groupKey: string, itemKey: string, value: unknown, completeWhen: number | CollectOptions): Record<string, unknown> | null;
+
+  /** Removes a collected group and returns it as it is, `null` if none. See `SmartFunctionContext`. */
+  take(groupKey: string): Record<string, unknown> | null;
+
+  /** Lists the keys of the incomplete collected groups starting with `prefix`, oldest first. */
+  openGroups(prefix: string): string[];
 }
 
 /**
@@ -1855,6 +2013,64 @@ function mockIsDuplicate(
 }
 
 /**
+ * In-memory stand-in for `context.collect`, `take` and `openGroups` in the mock contexts: same rules as the runtime
+ * (complete at `count`, all `keys`, or `last`; the group is removed when handed out; `null` for bad arguments).
+ */
+interface MockGroup {
+  created: number;
+  items: Map<string, unknown>;
+}
+
+function mockCollect(
+  groups: Map<string, MockGroup>,
+  groupKey: string,
+  itemKey: string,
+  value: unknown,
+  completeWhen: number | CollectOptions
+): Record<string, unknown> | null {
+  if (groupKey == null || itemKey == null || value == null) return null;
+  const options: CollectOptions = typeof completeWhen === 'number' ? { count: completeWhen } : completeWhen;
+  if (options === null || typeof options !== 'object' || Array.isArray(options)) return null;
+  const validCount = (n: unknown) => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 10000;
+  if (options.count !== undefined && !validCount(options.count)) return null;
+  if (options.keys !== undefined && (!Array.isArray(options.keys) || options.keys.length < 1 || options.keys.some((k) => typeof k !== 'string'))) return null;
+  if (options.last !== undefined && typeof options.last !== 'boolean') return null;
+  if (options.maxAgeSeconds !== undefined && (!Number.isInteger(options.maxAgeSeconds) || options.maxAgeSeconds < 1 || options.maxAgeSeconds > 86400)) return null;
+  if (options.count === undefined && options.keys === undefined && options.last === undefined) return null;
+
+  const now = Date.now();
+  const maxAge = options.maxAgeSeconds === undefined ? undefined : options.maxAgeSeconds * 1000;
+  let group = groups.get(groupKey);
+  if (group && maxAge !== undefined && now - group.created > maxAge) group = undefined;
+  if (!group) group = { created: now, items: new Map<string, unknown>() };
+  group.items.set(itemKey, value);
+  const complete =
+    options.last === true ||
+    (options.count !== undefined && group.items.size >= options.count) ||
+    (options.keys !== undefined && options.keys.every((k) => group!.items.has(k)));
+  if (maxAge !== undefined) {
+    for (const [k, g] of groups) if (now - g.created > maxAge) groups.delete(k);
+  }
+  if (complete) {
+    groups.delete(groupKey);
+    return Object.fromEntries(group.items);
+  }
+  groups.set(groupKey, group);
+  return null;
+}
+
+function mockTake(groups: Map<string, MockGroup>, groupKey: string): Record<string, unknown> | null {
+  const group = groups.get(groupKey);
+  if (!group) return null;
+  groups.delete(groupKey);
+  return Object.fromEntries(group.items);
+}
+
+function mockOpenGroups(groups: Map<string, MockGroup>, prefix: string): string[] {
+  return [...groups.keys()].filter((k) => k.startsWith(prefix ?? ''));
+}
+
+/**
  * Mock V2 runtime context for testing V2 Smart Functions.
  * Returns a {@link SmartFunctionContextV2} with fully typed config and state.
  *
@@ -1882,6 +2098,7 @@ export function createMockRuntimeContextV2<
 }): SmartFunctionContextV2<TConfig, TState> {
   const state = {} as TState;
   const seen = new Map<string, number>();
+  const groups = new Map<string, MockGroup>();
 
   return {
     runtime: 'dynamic-mapper',
@@ -1928,11 +2145,27 @@ export function createMockRuntimeContextV2<
     clearState(): void {
       for (const key of Object.keys(state)) delete (state as Record<string, unknown>)[key];
     },
+    incrementState(key: string, by: number = 1): number | null {
+      const current = (state as Record<string, unknown>)[key];
+      if (!Number.isFinite(by) || (current !== undefined && typeof current !== 'number')) return null;
+      const next = ((current as number | undefined) ?? 0) + by;
+      (state as Record<string, unknown>)[key] = next;
+      return next;
+    },
     getTesting(): boolean {
       return false;
     },
     isDuplicate(key: string | number | boolean | object, windowSeconds: number): boolean {
       return mockIsDuplicate(seen, key, windowSeconds);
+    },
+    collect(groupKey: string, itemKey: string, value: unknown, completeWhen: number | CollectOptions): Record<string, unknown> | null {
+      return mockCollect(groups, groupKey, itemKey, value, completeWhen);
+    },
+    take(groupKey: string): Record<string, unknown> | null {
+      return mockTake(groups, groupKey);
+    },
+    openGroups(prefix: string): string[] {
+      return mockOpenGroups(groups, prefix);
     }
   };
 }
@@ -1961,6 +2194,7 @@ export function createMockRuntimeContext(options: {
 }): SmartFunctionContext {
   const state: Record<string, any> = {};
   const seen = new Map<string, number>();
+  const groups = new Map<string, MockGroup>();
 
   return {
     runtime: "dynamic-mapper",
@@ -2007,11 +2241,27 @@ export function createMockRuntimeContext(options: {
     clearState(): void {
       for (const key of Object.keys(state)) delete (state as Record<string, unknown>)[key];
     },
+    incrementState(key: string, by: number = 1): number | null {
+      const current = (state as Record<string, unknown>)[key];
+      if (!Number.isFinite(by) || (current !== undefined && typeof current !== 'number')) return null;
+      const next = ((current as number | undefined) ?? 0) + by;
+      (state as Record<string, unknown>)[key] = next;
+      return next;
+    },
     getTesting(): boolean {
       return false;
     },
     isDuplicate(key: string | number | boolean | object, windowSeconds: number): boolean {
       return mockIsDuplicate(seen, key, windowSeconds);
+    },
+    collect(groupKey: string, itemKey: string, value: unknown, completeWhen: number | CollectOptions): Record<string, unknown> | null {
+      return mockCollect(groups, groupKey, itemKey, value, completeWhen);
+    },
+    take(groupKey: string): Record<string, unknown> | null {
+      return mockTake(groups, groupKey);
+    },
+    openGroups(prefix: string): string[] {
+      return mockOpenGroups(groups, prefix);
     }
   };
 }

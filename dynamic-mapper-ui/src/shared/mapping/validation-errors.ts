@@ -77,7 +77,7 @@ export const ValidationFormlyError = {
     message: gettext('An extension must be selected for an Extension (Java) mapping.')
   },
   Unparsed_MappingType_Requires_Smart_Function_Transformation_Type: {
-    message: gettext('This payload format requires the Smart Function transformation type.')
+    message: gettext('This payload format requires the Smart Function transformation type. Any Payload also accepts a Java extension.')
   },
   Substitution_Source_Expression_Must_Be_Valid_JSONata: {
     message:
@@ -86,6 +86,14 @@ export const ValidationFormlyError = {
   Substitution_Paths_Must_Not_Be_Empty: {
     message:
       gettext('At least one substitution has an empty source or target path. Both must be set.')
+  },
+  Filter_Expression_Must_Be_Valid_JSONata: {
+    message:
+      gettext('The execution filter or the inventory filter is not valid JSONata. A filter that does not parse never matches, so the mapping would drop every message.')
+  },
+  Retired_Mapping_Type_Or_Transformation_Type: {
+    message:
+      gettext('This mapping uses a type that is no longer supported (PROTOBUF_INTERNAL or SUBSTITUTION_AS_CODE). Use Any Payload with a Smart Function or a Java extension, or a Smart Function.')
   },
   Substitution_Expand_Array_Not_Supported_For_Outbound: {
     message:

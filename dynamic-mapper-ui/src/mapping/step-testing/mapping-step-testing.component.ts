@@ -46,7 +46,7 @@ import {
   MappingType,
   StepperConfiguration,
   Template,
-  isSubstitutionsAsCode
+  isSmartFunction
 } from '../../shared/';
 import { DynamicMapperRequest, TestResult, TestContext, MappingTokens } from '../../shared/mapping/processor/processor.model';
 import { TestingService } from '../core/testing.service';
@@ -97,7 +97,7 @@ export class MappingStepTestingComponent implements OnInit, OnDestroy {
   // Template helpers
   readonly Direction = Direction;
   readonly MappingType = MappingType;
-  readonly isSubstitutionsAsCode = isSubstitutionsAsCode;
+  readonly isSmartFunction = isSmartFunction;
 
   // Editor configurations
   readonly editorOptionsDefault = {
@@ -272,11 +272,15 @@ export class MappingStepTestingComponent implements OnInit, OnDestroy {
 
   // ===== PRIVATE METHODS =====
 
-  /** The test sends the `payload` string of the source template rather than the template itself. */
+  /**
+   * The test sends the `payload` string of the source template rather than the template itself.
+   * Only inbound: an outbound Any Payload mapping reads a Cumulocity JSON object, and only its output is free-form.
+   */
   protected requiresRawPayload(): boolean {
     return this.testMapping?.mappingType === MappingType.HEX ||
            this.testMapping?.mappingType === MappingType.FLAT_FILE ||
-           this.testMapping?.mappingType === MappingType.ANY_PAYLOAD;
+           (this.testMapping?.mappingType === MappingType.ANY_PAYLOAD &&
+            this.testMapping?.direction !== Direction.OUTBOUND);
   }
 
   /** Whitespace and line terminators only matter for text formats; ANY_PAYLOAD carries base64. */
@@ -487,6 +491,9 @@ export class MappingStepTestingComponent implements OnInit, OnDestroy {
     if (parsed.some(p => p.wrapped)) {
       staticLogs.push('INFO ' + this.t(gettext('A request or response is not a JSON object, so it is shown as text under "payload".')));
     }
+    if (result.requests.some(req => req.binaryPayload)) {
+      staticLogs.push('INFO ' + this.t(gettext('A binary payload is sent as bytes. The text shown is the Base64 or hexadecimal text it was decoded from.')));
+    }
     const warningLogs = (result.warnings ?? []).map(w => `WARNING: ${w}`);
     this.testingModel.logs = [...staticLogs, ...(result.logs ?? []), ...warningLogs];
 
@@ -594,6 +601,7 @@ export class MappingStepTestingComponent implements OnInit, OnDestroy {
       text += ' ' + (result.testDeviceCreated === false
         ? this.t(gettext('Reused test device {{testDevice}} from an earlier Live Test.'), { testDevice })
         : this.t(gettext('Test device {{testDevice}} created; remove it under Monitoring > Test device.'), { testDevice }));
+      text += ' ' + this.t(gettext('Note: the Live Test overrides the device type with "d11r_testDevice" so that test devices can be told apart from productive devices; the type from your mapping is not applied.'));
     }
     return text;
   }

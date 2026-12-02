@@ -1,0 +1,73 @@
+# Keeps THIRD-PARTY-LICENSES.md in sync with the dependency manifests.
+#
+# Regenerates the report when a pom.xml or the UI package.json / package-lock.json changes in a pull request
+# to develop, and commits it back to the PR branch if it differs. The release workflow (build-release.yml) still regenerates it
+# for every release; this workflow only keeps the copy in git current between releases.
+name: Update third-party licenses
+
+on:
+  pull_request:
+    branches:
+      - develop
+    types: [opened, reopened]
+    paths:
+      - '**/pom.xml'
+      - 'dynamic-mapper-ui/package.json'
+      - 'dynamic-mapper-ui/package-lock.json'
+      - '.github/scripts/third-party-licenses.py'
+      - '.github/scripts/generate-third-party-licenses.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Never run two regenerations at once; a newer push supersedes a queued one.
+concurrency:
+  group: update-third-party-licenses-${{ github.head_ref || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  update:
+    # Fork and Dependabot PRs get a read-only GITHUB_TOKEN, so the commit-back would fail there.
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       github.actor != 'dependabot[bot]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # A PR event checks out the merge commit by default; check out the PR branch so the result can be pushed to it.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
+        with:
+          java-version: 25
+          distribution: zulu
+          cache: maven
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.x
+          cache: npm
+          cache-dependency-path: dynamic-mapper-ui/package-lock.json
+      - run: npm ci
+        working-directory: ./dynamic-mapper-ui
+      # Fails the job if a dependency has no acceptable license (policy in third-party-licenses.py).
+      - name: Generate third-party license report
+        run: .github/scripts/generate-third-party-licenses.sh
+      - name: Commit and push if changed
+        env:
+          TARGET_BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          if git diff --quiet -- THIRD-PARTY-LICENSES.md; then
+            echo "THIRD-PARTY-LICENSES.md is up to date"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add THIRD-PARTY-LICENSES.md
+          git commit -m "chore: update THIRD-PARTY-LICENSES.md"
+          # Someone may have pushed while this job ran.
+          git pull --rebase origin "${TARGET_BRANCH}"
+          git push origin "HEAD:${TARGET_BRANCH}"

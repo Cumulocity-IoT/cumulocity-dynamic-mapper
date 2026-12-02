@@ -51,6 +51,8 @@ import {
   Qos,
   qosLabel,
   JsonValue,
+  Template,
+  SAMPLE_TEMPLATES_C8Y,
   QOS_OPTIONS,
   SharedService,
   StepperConfiguration
@@ -210,6 +212,7 @@ export class MappingStepPropertiesComponent implements OnInit, OnDestroy {
       onTargetAPIChanged: targetAPI => self.onTargetAPIChanged(targetAPI),
       onExecutionFilterChanged: () => self.onExecutionFilterChanged(),
       onCustomFilterEdited: expression => self.onCustomFilterEdited(expression),
+      validateCustomFilter: expression => self.validateCustomFilter(expression),
       commitModel: () => self.commitModel(),
       notifyMappingPropertyChanged: mapping => self.stepperService.notifyMappingPropertyChanged(mapping),
       describeQos: qos => self.describeQos(qos as Qos)
@@ -222,6 +225,11 @@ export class MappingStepPropertiesComponent implements OnInit, OnDestroy {
   ngOnDestroy() {
     this.destroy$.next();
     this.destroy$.complete();
+    // The user left the step within the debounce: the pending evaluation would never run, and the control
+    // would stay pending for good. Resolve it now, so Save and Next see the real outcome.
+    if (this.propertyFormly()?.get('filterInventory')?.pending) {
+      void this.updateFilterInventoryExpressionResult(this.model.filterInventory ?? '');
+    }
   }
 
   private renderFilterInventoryResult(): string {
@@ -262,6 +270,8 @@ export class MappingStepPropertiesComponent implements OnInit, OnDestroy {
         );
       this.model.filterInventory = path;
       this.commitModel();
+      // Evaluated and fine: leave the pending state and drop an earlier validation error.
+      this.propertyFormly().get('filterInventory')?.updateValueAndValidity({ emitEvent: false });
       await this.refreshFilterInventoryWarning(path);
     } catch (error) {
       this.filterInventoryModel.filterExpression.valid = false;
@@ -306,22 +316,59 @@ export class MappingStepPropertiesComponent implements OnInit, OnDestroy {
       uncached = [];
     }
     this.filterInventoryUncached = uncached;
+    this.filterInventoryExpression = expression;
     const field = this.filterInventoryField;
     if (field?.props) {
-      field.props['warning'] = uncached.length ? this.uncachedWarningText(uncached) : undefined;
+      const canAdd = !!this.feature?.userHasMappingAdminRole;
+      field.props['warning'] = uncached.length ? this.uncachedWarningText(uncached, canAdd) : undefined;
+      // Changing the cache list takes the admin role (the backend checks it too).
+      field.props['warningAction'] = uncached.length && canAdd
+        ? {
+            label: this.translateService.instant(gettext('Add to inventory cache')),
+            run: () => this.addUncachedToInventoryCache()
+          }
+        : undefined;
       field.options?.detectChanges?.(field);
     }
     this.cdr.markForCheck();
   }
 
-  private uncachedWarningText(attributes: string[]): string {
-    const message =
-      attributes.length === 1
+  /** The expression the warning was last computed for, to recompute it after the cache list changed. */
+  private filterInventoryExpression = '';
+
+  /** Adds the uncached attributes of the filter to the inventory cache list, keeping what is listed already. */
+  async addUncachedToInventoryCache(): Promise<void> {
+    const attributes = [...this.filterInventoryUncached];
+    if (!attributes.length) return;
+    try {
+      const configuration = await this.sharedService.getServiceConfiguration();
+      const fragments = Array.from(new Set([...(configuration?.inventoryFragmentsToCache ?? []), ...attributes]));
+      const response = await this.sharedService.updateServiceConfiguration({ inventoryFragmentsToCache: fragments });
+      if (!(response.status >= 200 && response.status < 300)) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      this.alertService.success(
+        gettext('Added to the inventory cache. Devices that are already cached get it when their cache entry is refreshed.')
+      );
+    } catch (error) {
+      this.alertService.danger(gettext('Failed to update the inventory cache.'), String(error));
+    }
+    await this.refreshFilterInventoryWarning(this.filterInventoryExpression);
+  }
+
+  /** With the button beside it (admins) the text only states the effect; without it, it names the settings page. */
+  private uncachedWarningText(attributes: string[], canAdd: boolean): string {
+    const single = attributes.length === 1;
+    const message = canAdd
+      ? single
+        ? gettext('Not in the inventory cache: {{attributes}}. The filter evaluates as if the device did not have it.')
+        : gettext('Not in the inventory cache: {{attributes}}. The filter evaluates as if the device did not have them.')
+      : single
         ? gettext(
-            'Not in the inventory cache: {{attributes}}. The filter evaluates as if the device did not have it. Add it under Configuration > Service Configuration > Fragments from inventory to cache.'
+            'Not in the inventory cache: {{attributes}}. The filter evaluates as if the device did not have it. Ask an administrator to add it under Configuration > Service Configuration > Fragments from inventory to cache.'
           )
         : gettext(
-            'Not in the inventory cache: {{attributes}}. The filter evaluates as if the device did not have them. Add them under Configuration > Service Configuration > Fragments from inventory to cache.'
+            'Not in the inventory cache: {{attributes}}. The filter evaluates as if the device did not have them. Ask an administrator to add them under Configuration > Service Configuration > Fragments from inventory to cache.'
           );
     return this.translateService.instant(message, { attributes: attributes.join(', ') });
   }
@@ -474,11 +521,55 @@ export class MappingStepPropertiesComponent implements OnInit, OnDestroy {
   onCustomFilterEdited(expression: string | undefined): void {
     if (this.model.executionFilterMode !== 'custom') return;
     const value = expression ?? '';
-    if (value === (this.mapping().filterMapping ?? '')) return;
-    this.model.filterMapping = value;
-    this.knownFilterMapping = value;
-    this.propertiesChange.emit({ filterMapping: value });
-    this.commitModel();
+    if (value !== (this.mapping().filterMapping ?? '')) {
+      this.model.filterMapping = value;
+      this.knownFilterMapping = value;
+      this.propertiesChange.emit({ filterMapping: value });
+      this.commitModel();
+    }
+    void this.validateCustomFilter(value);
+  }
+
+  /**
+   * Evaluates the custom expression against the source template, like the Templates step does, and reports
+   * a syntax error or a non-boolean result under the field. Without it the mistake only shows up on the
+   * Templates tab (or when the mapping silently never matches).
+   */
+  async validateCustomFilter(expression: string | undefined): Promise<void> {
+    const control = this.propertyFormly()?.get('filterMapping');
+    if (!control) return;
+    if (this.model.executionFilterMode !== 'custom' || !expression?.trim()) {
+      control.setErrors(null);
+      return;
+    }
+    try {
+      const template = this.sourceTemplateForFilter();
+      const result = await this.stepperService.evaluateFilterExpression(template, expression);
+      if (result.valid) {
+        control.setErrors(null);
+      } else {
+        control.setErrors({ validationError: { message: result.message } });
+        control.markAsTouched();
+      }
+    } catch (error) {
+      control.setErrors({ validationError: { message: (error as Error).message } });
+      control.markAsTouched();
+    }
+    this.cdr.markForCheck();
+  }
+
+  /** The message the filter runs against: the mapping's source template, else the sample of the source API. */
+  private sourceTemplateForFilter(): Template | undefined {
+    const stored = this.mapping()?.sourceTemplate;
+    if (stored) {
+      try {
+        return JSON.parse(stored) as Template;
+      } catch {
+        // fall through to the sample
+      }
+    }
+    const sample = SAMPLE_TEMPLATES_C8Y[this.model.targetAPI ?? this.mapping()?.targetAPI];
+    return sample ? (JSON.parse(sample) as Template) : undefined;
   }
 
   /** Emits the properties that differ from the host's mapping. Also called on every form change. */

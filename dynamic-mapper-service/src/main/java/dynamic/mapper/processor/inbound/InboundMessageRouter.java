@@ -42,7 +42,6 @@ import dynamic.mapper.processor.inbound.processor.ExtensibleResultInboundProcess
 import dynamic.mapper.processor.inbound.processor.FilterInboundProcessor;
 import dynamic.mapper.processor.inbound.processor.FlowInboundProcessor;
 import dynamic.mapper.processor.inbound.processor.FlowResultInboundProcessor;
-import dynamic.mapper.processor.inbound.processor.InternalProtobufProcessor;
 import dynamic.mapper.processor.inbound.processor.JSONataInboundProcessor;
 import dynamic.mapper.processor.inbound.processor.SendInboundProcessor;
 import dynamic.mapper.processor.inbound.processor.SubstitutionResultInboundProcessor;
@@ -68,7 +67,6 @@ public class InboundMessageRouter extends MessageRoutingSupport {
 
     private final ExtensibleResultInboundProcessor extensibleResultInboundProcessor;
 
-    private final InternalProtobufProcessor internalProtobufProcessor;
 
     private final EnrichmentInboundProcessor enrichmentProcessor;
 
@@ -93,7 +91,6 @@ public class InboundMessageRouter extends MessageRoutingSupport {
             @Qualifier("virtualThreadPool") ExecutorService virtualThreadPool,
             ExtensibleInboundProcessor extensibleProcessor,
             ExtensibleResultInboundProcessor extensibleResultInboundProcessor,
-            InternalProtobufProcessor internalProtobufProcessor,
             EnrichmentInboundProcessor enrichmentProcessor,
             FlowInboundProcessor flowInboundProcessor,
             SubstitutionResultInboundProcessor substitutionInboundProcessor,
@@ -107,7 +104,6 @@ public class InboundMessageRouter extends MessageRoutingSupport {
         this.virtualThreadPool = virtualThreadPool;
         this.extensibleProcessor = extensibleProcessor;
         this.extensibleResultInboundProcessor = extensibleResultInboundProcessor;
-        this.internalProtobufProcessor = internalProtobufProcessor;
         this.enrichmentProcessor = enrichmentProcessor;
         this.flowInboundProcessor = flowInboundProcessor;
         this.substitutionInboundProcessor = substitutionInboundProcessor;
@@ -140,8 +136,10 @@ public class InboundMessageRouter extends MessageRoutingSupport {
                 .toList();
 
         if (validMappings.isEmpty()) {
-            log.info("{} - All {} candidate mapping(s) filtered out for connector {} — no processing will occur",
-                    tenant, mappings.size(), connectorIdentifier);
+            log.info("{} - All {} candidate mapping(s) filtered out for connector {} (inactive or not deployed to it): {} - no processing will occur",
+                    tenant, mappings.size(), connectorIdentifier,
+                    mappings.stream().filter(java.util.Objects::nonNull)
+                            .map(m -> m.getName() + " [" + m.getId() + ", active=" + m.getActive() + "]").toList());
             return new ArrayList<>();
         }
         log.info("{} - Filtered {} candidate mapping(s) to {} valid mapping(s) for connector {}",
@@ -152,8 +150,9 @@ public class InboundMessageRouter extends MessageRoutingSupport {
         // immediately block this one waiting on it — a pure thread-hop with no concurrency
         // benefit, since there is nothing to run in parallel against. Run it inline instead.
         if (validMappings.size() == 1) {
-            return List.of(processSingleInboundMapping(validMappings.get(0), connectorMessage, testing,
-                    serviceConfiguration, resultWrapper));
+            ProcessingContext<Object> single = processSingleInboundMapping(validMappings.get(0), connectorMessage,
+                    testing, serviceConfiguration, resultWrapper);
+            return single == null ? new ArrayList<>() : List.of(single);
         }
 
         // Submitted via ExecutorService.submit (a real FutureTask), not
@@ -174,7 +173,12 @@ public class InboundMessageRouter extends MessageRoutingSupport {
         List<ProcessingContext<Object>> results = new ArrayList<>();
         for (Future<ProcessingContext<Object>> future : futures) {
             try {
-                results.add(future.get());
+                ProcessingContext<Object> leg = future.get();
+                // A mapping that failed before it had a context has nothing to report; callers scan the
+                // result and must never meet a null entry.
+                if (leg != null) {
+                    results.add(leg);
+                }
             } catch (CancellationException | InterruptedException e) {
                 log.warn("{} - Mapping worker cancelled before completing (timeout/shutdown)", tenant);
                 Thread.currentThread().interrupt();
@@ -210,6 +214,16 @@ public class InboundMessageRouter extends MessageRoutingSupport {
                 context.setProcessingResultWrapper(resultWrapper);
             }
 
+            // A payload that could not be deserialized has already been reported (warning, error,
+            // mapping statistics). Running the remaining processors on it only adds misleading
+            // "substitution not in payload" warnings, and could send values built from nothing.
+            // Extension mappings parse the raw payload themselves, so they continue.
+            if (context.hasError() && !isExtension(context)) {
+                log.debug("{} - inbound message not processed further after deserialization error", context.getTenant());
+                consolidationProcessor.process(context);
+                return (ProcessingContext<Object>) context;
+            }
+
             enrichmentProcessor.process(context, connectorMessage.getConnectorIdentifier());
             filterInboundProcessor.process((ProcessingContext<Object>) context);
 
@@ -221,9 +235,7 @@ public class InboundMessageRouter extends MessageRoutingSupport {
             }
 
             // 1. Branch based on processing type
-            if (isInternalProtobuf(context)) {
-                processInternalProtobuf((ProcessingContext<byte[]>) context);
-            } else if (isExtension(context)) {
+            if (isExtension(context)) {
                 processExtension((ProcessingContext<byte[]>) context);
             } else if (isJSONataExtraction(context)) {
                 processJSONataExtraction(context);
@@ -277,19 +289,6 @@ public class InboundMessageRouter extends MessageRoutingSupport {
         extensibleResultInboundProcessor.process(context);
         if (shouldIgnoreFurtherProcessing(context)) {
             log.debug("{} - inbound message filtered after extension result processing", context.getTenant());
-            consolidationProcessor.process(context);
-            return;
-        }
-        inboundSendProcessor.process((ProcessingContext<Object>) (ProcessingContext<?>) context);
-        consolidationProcessor.process(context);
-    }
-
-    /** 1f. Internal protobuf processing route. */
-    private void processInternalProtobuf(ProcessingContext<byte[]> context) throws Exception {
-        internalProtobufProcessor.process(context);
-        substitutionInboundProcessor.process((ProcessingContext<Object>) (ProcessingContext<?>) context);
-        if (shouldIgnoreFurtherProcessing(context)) {
-            log.debug("{} - inbound message filtered after internal-protobuf extraction", context.getTenant());
             consolidationProcessor.process(context);
             return;
         }

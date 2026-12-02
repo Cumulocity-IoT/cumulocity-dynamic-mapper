@@ -44,6 +44,10 @@ flowchart LR
     end
 
     s3 --> s4 --> s5
+
+    style build fill:#f3f3f3,stroke:#8a8a8a
+    style deploy fill:#fff7d6,stroke:#FFBE00
+    style run fill:#e8f4e8,stroke:#119D11
 ```
 
 Each step in detail:
@@ -62,10 +66,10 @@ Each step in detail:
 
 ##### Selecting Java Extensions in the mapping stepper
 
-When creating a mapping, you can select from installed Java Extensions that define the transformation logic. The
-mapping stepper displays all available extensions along with their associated templates:
+When creating a mapping, you can select from installed Java Extensions that define the transformation logic. In the
+**Select templates** step, choose the **Java Extension**, then pick one of its events:
 
-![Java Extension in Mapping Stepper](../../../resources/image/Dynamic_Mapper_Mapping_Stepper_Substitution_Processor_Extension.png "Screenshot showing step 4 / tab Transformation of the mapping stepper with Java Extension templates. The dropdown displays available extensions for payload parsing, including various custom extensions like CustomEvent, CustomMeasurement, and MeasurementWithImplicitDevice. Each extension provides pre-configured templates for both source and target payloads.")
+![Java Extension in Mapping Stepper](../../../resources/image/Dynamic_Mapper_Mapping_Stepper_Java_Extension.png "The Select templates step of the mapping stepper for a Java Extension mapping. The Java Extension selector shows the installed extension, and the Events list below it shows the processors it provides, each with a short description. No target template is shown because the extension code produces the target payload.")
 
 ##### Uploading a Java Extension
 
@@ -246,6 +250,29 @@ public class ProcessorExtensionSmartOutbound01 implements ProcessorExtensionOutb
 }
 ```
 
+The payload of a `DeviceMessage` is not limited to JSON. With the payload type **Any Payload** and the transformation
+type **Java Extension**, an outbound extension can send a raw device command or a binary message:
+
+```java
+// Raw text, sent exactly as given: no quotes, no JSON
+DeviceMessage.forTopic("command/" + context.getExternalId())
+    .payload("AT+GTUPD=gv300,0,,,http://example.com/fw.bin,,,$")
+    .build();
+
+// Binary: pass the bytes, they are sent unchanged
+DeviceMessage.forTopic("firmware/device").payload(protobufBytes).build();
+
+// Binary from Base64 text, with an explicit content type
+DeviceMessage.forTopic("firmware/device")
+    .payload("AAEC/w==").payloadEncoding(DeviceMessage.ENCODING_BASE64)
+    .contentType("application/x-protobuf")
+    .build();
+```
+
+A `Map` or object is sent as JSON, a string as text, and a `byte[]` as bytes. A string that starts with `{`, and one
+that is a valid JSON array or scalar, keep their earlier behavior as JSON. Use `DeviceMessage.ENCODING_TEXT` to send
+such a string as text. Text and binary go to the broker only: they are never routed to a Cumulocity API.
+
 Register it exactly as an inbound extension, the `className` is what tells the mapper it is outbound:
 
 ```yaml
@@ -299,8 +326,8 @@ no per-mapping override is provided:
 
 ```yaml
 extensions:
-  - eventName: SparkplugBWithConfigMeasurement
-    className: dynamic.mapper.processor.extension.external.inbound.ProcessorExtensionSparkplugBWithConfigMeasurement
+  - eventName: SparkplugBMeasurement
+    className: dynamic.mapper.processor.extension.external.inbound.ProcessorExtensionSparkplugBMeasurement
     description: Sparkplug B processor with configurable fragment and unit
     version: "1.0"
     parameter:
@@ -367,6 +394,72 @@ In addition to `parameter`, the map returned by `getConfigAsMap()` also contains
 `context.getTenant()`, `context.getMapping()`, and `context.getExternalId()` return the same values directly.
 `context.addWarning(text)` records a warning that appears in the test result and the microservice log. Extension state
 (`setNativeState`) is kept between messages of the same mapping, see [Flow state](/c8y-pkg-dynamic-mapper/introduction/flow-state).
+
+##### Collecting several messages into one {#collect}
+
+Some devices send one message per value, with the same timestamp. To create one measurement from them, the extension
+has to hold the first messages back until the group is complete. Do not build this with `setNativeState` and
+`getNativeState`: of messages that run at the same time, none sees the others. Use `context.collectNative`, which adds an
+item to a named group and checks whether the group is complete in one atomic step. It is the Java counterpart of
+[`context.collect`](/c8y-pkg-dynamic-mapper/introduction/flow-state#collect) in Smart Functions.
+
+The example below merges a temperature message and a humidity message of the same timestamp into one measurement:
+
+```java
+@Override
+public CumulocityObject[] onMessage(Message<byte[]> message, JavaExtensionContext context) {
+    Map<String, Object> payload = parse(message);   // { "clientId", "time", "sensor", "value" }
+    String clientId = payload.get("clientId").toString();
+    String sensor = payload.get("sensor").toString();   // "temperature" or "humidity"
+
+    // One group per device and timestamp. Complete when both sensors are present.
+    // A group whose partner never arrives is dropped after 60 seconds.
+    CollectOptions options = CollectOptions.keys("temperature", "humidity").withMaxAgeSeconds(60);
+    Map<String, Object> group = context.collectNative(
+            clientId + "|" + payload.get("time"), sensor, payload.get("value"), options);
+    if (group == null) {
+        return new CumulocityObject[0];   // the other message has not arrived yet
+    }
+
+    return new CumulocityObject[] {
+        CumulocityObject.measurement()
+            .type("c8y_TemperatureMeasurement")
+            .time(payload.get("time"))
+            .fragment("c8y_Temperature", "T", ((Number) group.get("temperature")).doubleValue(), "C")
+            .fragment("c8y_Humidity", "H", ((Number) group.get("humidity")).doubleValue(), "%")
+            .externalId(clientId, "c8y_Serial")
+            .build()
+    };
+}
+```
+
+`collectNative(groupKey, itemKey, value, options)` returns `null` until the group is complete. The call that completes
+it receives the group as a map of item key to value, and the group is removed. A repeated item key replaces the earlier
+value and does not count twice. Build the options with:
+
+| Options | The group is complete when |
+|---|---|
+| `CollectOptions.count(n)` | it holds `n` different item keys. `collectNative(groupKey, itemKey, value, n)` is a shorthand. |
+| `CollectOptions.keys("a", "b")` | all of these item keys are present |
+| `CollectOptions.onLast()` | this message is the last one |
+| `.withMaxAgeSeconds(s)` | not a condition: incomplete groups older than `s` seconds, counted from their first item, are dropped. Without it, an incomplete group stays until it is complete. |
+
+To send a partial group, for example when a newer timestamp arrives, list the open groups with
+`context.openGroupsNative(prefix)` and remove one with `context.takeNative(groupKey)`. `takeNative` returns the group as
+it is, complete or not.
+
+Things to know:
+
+- Groups are kept per mapping, in memory only. A restart of the microservice drops them.
+- Unlike `setNativeState`, an item is stored at once, not after the message was delivered. If the message that
+  receives a group fails (the extension throws or the result is not delivered), the group is put back, so a redelivery
+  completes it again.
+- The same limits apply as for Smart Functions: about 8 MB per mapping for state and groups together, and 1,000 open groups.
+- In a test run nothing is collected. The methods return `null` or an empty list and add a warning.
+- The `Value`-based `context.collect`, `take` and `openGroups` of Smart Functions throw `UnsupportedOperationException` in Java extensions.
+
+The extension examples `CollectMeasurement` (inbound) and `BatchMeasurements` (outbound, three measurements per device
+as one JSON array) show both directions.
 
 ##### Accessing the broker message key {#broker-message-key}
 

@@ -37,6 +37,9 @@ msgstr ""
 msgid "{{count}} more requests sent; see \"Show Next Test Result\"."
 msgstr ""
 
+msgid "{{count}} subscribed before failure: {{error}}"
+msgstr ""
+
 msgid "{{count}} test devices deleted."
 msgstr ""
 
@@ -55,7 +58,13 @@ msgstr ""
 msgid "{{name}} has no unpublished changes."
 msgstr ""
 
+msgid "{{subscribed}} subscribed, {{failed}} failed"
+msgstr ""
+
 msgid "{{title}} with agent:"
+msgstr ""
+
+msgid "<i c8yicon=\"delete\"></i> Delete mapping"
 msgstr ""
 
 msgid "<i c8yicon=\"download-archive\"></i> Download mapping"
@@ -68,6 +77,9 @@ msgid "<i c8yicon=\"enter-right\"></i>Reset to default"
 msgstr ""
 
 msgid "<i c8yicon=\"filter\"></i>Update Filter Execution Mapping"
+msgstr ""
+
+msgid "1 mapping still uses this extension:"
 msgstr ""
 
 msgid "1 more request sent; see \"Show Next Test Result\"."
@@ -92,6 +104,9 @@ msgid "5 seconds"
 msgstr ""
 
 msgid "60 seconds"
+msgstr ""
+
+msgid "A binary payload is sent as bytes. The text shown is the Base64 or hexadecimal text it was decoded from."
 msgstr ""
 
 msgid "A device type rule only subscribes devices created afterward. Tick the box of a new type to also subscribe the devices of that type that already exist. This rescans the inventory in the background and can take a while on large inventories."
@@ -181,6 +196,9 @@ msgstr ""
 msgid "Add substitution"
 msgstr "Substitution hinzufügen"
 
+msgid "Add to inventory cache"
+msgstr ""
+
 msgid "Add your first extension by clicking below."
 msgstr ""
 
@@ -188,6 +206,12 @@ msgid "Added new code template."
 msgstr ""
 
 msgid "Added sample mappings for {{direction}}"
+msgstr ""
+
+msgid "Added to the inventory cache. Devices that are already cached get it when their cache entry is refreshed."
+msgstr ""
+
+msgid "Administrator guide"
 msgstr ""
 
 msgid "advanced setting(s) hidden. Enable \"Expert settings\" to show them."
@@ -375,6 +399,9 @@ msgstr ""
 msgid "Chart processed"
 msgstr ""
 
+msgid "Check on server"
+msgstr ""
+
 msgid "check Service Events"
 msgstr ""
 
@@ -522,10 +549,16 @@ msgstr ""
 msgid "Could not open the AI assistant: {{message}}"
 msgstr ""
 
+msgid "Could not run the server check"
+msgstr ""
+
 msgid "Could not save acceptance. The notice may appear again next time."
 msgstr ""
 
 msgid "Could not upload the *.jar file. Please check your connection and try again."
+msgstr ""
+
+msgid "Could not validate mapping"
 msgstr ""
 
 msgid "Could not verify AI agent availability — proceeding with manual entry only."
@@ -648,6 +681,9 @@ msgstr ""
 msgid "Delete substitution"
 msgstr ""
 
+msgid "Delete the mapping that could not be loaded"
+msgstr ""
+
 msgid "Delete this custom template permanently. System templates cannot be deleted — use Init internal code templates to restore them."
 msgstr ""
 
@@ -672,7 +708,7 @@ msgstr ""
 msgid "Deprecated — use Any Payload with Java Extension transformation type instead."
 msgstr ""
 
-msgid "Deprecated mapping type"
+msgid "Describe what changed in this version"
 msgstr ""
 
 msgid "Details & logs"
@@ -747,6 +783,9 @@ msgstr ""
 msgid "draft"
 msgstr ""
 
+msgid "Draft version"
+msgstr ""
+
 msgid "Drag to resize (double-click to reset)"
 msgstr ""
 
@@ -762,6 +801,9 @@ msgstr ""
 msgid "Dummy message!"
 msgstr ""
 
+msgid "Duplicate mapping"
+msgstr ""
+
 msgid "Duplicate subscription removed to prevent multiply processed messages"
 msgstr ""
 
@@ -772,9 +814,6 @@ msgid "e.g. 1.2.3"
 msgstr ""
 
 msgid "e.g. c8y_MQTTDevice"
-msgstr ""
-
-msgid "e.g. placeholder"
 msgstr ""
 
 msgid "e.g. sensors/#  or  devices/+/data"
@@ -817,6 +856,12 @@ msgid "Enriching data with device inventory information"
 msgstr ""
 
 msgid "Enter agent name"
+msgstr ""
+
+msgid "Enter the type or fragment name of the execution filter to continue."
+msgstr ""
+
+msgid "entries are currently loaded."
 msgstr ""
 
 msgid "Error handling and logging"
@@ -915,6 +960,12 @@ msgstr ""
 msgid "Extension is required"
 msgstr ""
 
+msgid "Extension is still in use"
+msgstr ""
+
+msgid "Extension name"
+msgstr ""
+
 msgid "Extension Name"
 msgstr ""
 
@@ -943,6 +994,9 @@ msgid "External ID caches"
 msgstr ""
 
 msgid "External id type"
+msgstr ""
+
+msgid "external Java extensions"
 msgstr ""
 
 msgid "Failed mappings:"
@@ -982,6 +1036,9 @@ msgid "Failed to delete code template"
 msgstr ""
 
 msgid "Failed to delete Java Extension"
+msgstr ""
+
+msgid "Failed to delete mapping"
 msgstr ""
 
 msgid "Failed to delete mapping {{name}}:"
@@ -1125,10 +1182,16 @@ msgstr ""
 msgid "Failed to update test mapping"
 msgstr ""
 
+msgid "Failed to update the inventory cache."
+msgstr ""
+
 msgid "Feature changes in release 6.4.0"
 msgstr ""
 
 msgid "Fetch now"
+msgstr ""
+
+msgid "Fill in the required fields to continue."
 msgstr ""
 
 msgid "Filter by"
@@ -1289,7 +1352,13 @@ msgstr ""
 msgid "If the extracted value is missing or null, skip the substitution and keep whatever the target template defines."
 msgstr ""
 
+msgid "If the source expression returns an array:<ul class=\"m-b-0 p-l-16\"><li><strong>On:</strong> creates one request per array element, using the same target template for each (for example several measurements in one payload).</li><li><strong>Off:</strong> writes the whole array to the target as it is, or reduces it to one element with the repair strategy <code>Use First Value Of Array</code> or <code>Use Last Value Of Array</code>.</li></ul>"
+msgstr ""
+
 msgid "If this is enabled then the device id is identified by its external id which is looked up and translated using the external id type."
+msgstr ""
+
+msgid "If you delete the extension anyway, these mappings fail until they use another extension. Delete anyway?"
 msgstr ""
 
 msgid "Import completed: {{successCount}} succeeded, {{errorCount}} failed: {{errorDetail}}"
@@ -1343,6 +1412,9 @@ msgstr ""
 msgid "Inbound (Smart Function JavaScript)"
 msgstr ""
 
+msgid "Incomplete ({{detail}})"
+msgstr ""
+
 msgid ""
 "INFO stores the processing steps, including message payloads. WARN stores warnings and\n"
 "                      errors only."
@@ -1369,9 +1441,6 @@ msgstr ""
 msgid "Java Extension"
 msgstr ""
 
-msgid "JavaScript callback for creating substitutions"
-msgstr ""
-
 msgid "JavaScript callback for Smart functions"
 msgstr ""
 
@@ -1382,9 +1451,6 @@ msgid "JavaScript engine (advanced)"
 msgstr ""
 
 msgid "JavaScript for creating complete payloads as Smart Functions."
-msgstr ""
-
-msgid "JavaScript for creating substitutions..."
 msgstr ""
 
 msgid "JSONata"
@@ -1569,6 +1635,9 @@ msgstr ""
 msgid "Mapping could only activate partially. It failed for the following connectors: {{connectors}}"
 msgstr ""
 
+msgid "Mapping deleted."
+msgstr ""
+
 msgid "Mapping filter uses the collected log; the platform log can only be filtered within the loaded window."
 msgstr ""
 
@@ -1594,9 +1663,6 @@ msgstr ""
 msgid "Mapping name"
 msgstr ""
 
-msgid "Mapping parses payloads in PROTOBUF format by an internal extension."
-msgstr ""
-
 msgid "Mapping processing failures and errors"
 msgstr ""
 
@@ -1613,6 +1679,9 @@ msgid "mappings are currently defined."
 msgstr ""
 
 msgid "Mappings reloaded"
+msgstr ""
+
+msgid "mappings still use this extension:"
 msgstr ""
 
 msgid "MappingTopic and MappingTopicSample do not have same structure in the Topic Name."
@@ -1699,6 +1768,9 @@ msgid "Monitoring overview"
 msgstr ""
 
 msgid "More save options"
+msgstr ""
+
+msgid "More than one substitution writes to \"{{pathTarget}}\". Only one of them takes effect."
 msgstr ""
 
 msgid "Most lines per run"
@@ -1818,6 +1890,9 @@ msgstr ""
 msgid "No response in test mode. Data operations (MEASUREMENT, EVENT, ALARM) are prepared but not executed. Use \"Live Test\" to get actual responses."
 msgstr ""
 
+msgid "No result reported (service restarted?)"
+msgstr ""
+
 msgid "No source template"
 msgstr ""
 
@@ -1836,9 +1911,6 @@ msgstr ""
 msgid "No target template"
 msgstr ""
 
-msgid "No template to edit — the payload structure comes from the Protobuf schema in the selected extension."
-msgstr ""
-
 msgid "No test devices exist."
 msgstr ""
 
@@ -1854,10 +1926,16 @@ msgstr ""
 msgid "No versions yet."
 msgstr ""
 
-msgid "Not in the inventory cache: {{attributes}}. The filter evaluates as if the device did not have it. Add it under Configuration > Service Configuration > Fragments from inventory to cache."
+msgid "Not in the inventory cache: {{attributes}}. The filter evaluates as if the device did not have it."
 msgstr ""
 
-msgid "Not in the inventory cache: {{attributes}}. The filter evaluates as if the device did not have them. Add them under Configuration > Service Configuration > Fragments from inventory to cache."
+msgid "Not in the inventory cache: {{attributes}}. The filter evaluates as if the device did not have it. Ask an administrator to add it under Configuration > Service Configuration > Fragments from inventory to cache."
+msgstr ""
+
+msgid "Not in the inventory cache: {{attributes}}. The filter evaluates as if the device did not have them."
+msgstr ""
+
+msgid "Not in the inventory cache: {{attributes}}. The filter evaluates as if the device did not have them. Ask an administrator to add them under Configuration > Service Configuration > Fragments from inventory to cache."
 msgstr ""
 
 msgid "Not Known"
@@ -1869,7 +1947,13 @@ msgstr ""
 msgid "not saved yet"
 msgstr ""
 
+msgid "Not synced yet"
+msgstr ""
+
 msgid "Note"
+msgstr ""
+
+msgid "Note: the Live Test overrides the device type with \"d11r_testDevice\" so that test devices can be told apart from productive devices; the type from your mapping is not applied."
 msgstr ""
 
 msgid "NOTE: this level is not supported by: {{connectors}}."
@@ -1913,6 +1997,9 @@ msgstr ""
 msgid "object"
 msgstr ""
 
+msgid "OK ({{detail}})"
+msgstr ""
+
 msgid "on"
 msgstr ""
 
@@ -1950,9 +2037,6 @@ msgid "Open the Message Explorer from the mapper navigation menu."
 msgstr ""
 
 msgid "operation"
-msgstr ""
-
-msgid "optional"
 msgstr ""
 
 msgid "Optional YAML parameter passed to the extension."
@@ -2004,7 +2088,7 @@ msgstr ""
 msgid "Payload Format"
 msgstr ""
 
-msgid "Payload format is unknown or binary (e.g. SparkPlugB, Protobuf, XML). Use a Smart Function (JavaScript) for in-process decoding, or a Java Extension for server-side processing."
+msgid "Payload format is unknown or binary (e.g. SparkPlugB, Protobuf, XML). Use a Smart Function (JavaScript) for in-process decoding, or a Java Extension for server-side processing. Outbound, the Smart Function or Java Extension returns the message as text (e.g. an AT command), or as binary, and the mapper sends it unchanged."
 msgstr ""
 
 msgid "Payload is in SparkPlug B binary format (NBIRTH, NDATA, DBIRTH, DDATA, …). For inbound mappings the mapper decodes the protobuf payload automatically using the Eclipse Tahu library and passes a rich JSON object to your Smart Function. For outbound NCMD/DCMD mappings the metric object returned by your Smart Function is serialized to SparkPlug B protobuf binary before publishing. NBIRTH / DBIRTH metric definitions are stored on the managed object so that subsequent NDATA / DDATA messages can resolve metric aliases. The aliasMap (metric name → alias) is available in the outbound Smart Function via context.getConfig().aliasMap."
@@ -2032,9 +2116,6 @@ msgid "Please select a connector."
 msgstr ""
 
 msgid "Please select a device or group to monitor."
-msgstr ""
-
-msgid "Please select nodes in both templates to define a substitution."
 msgstr ""
 
 msgid "polling suspended, session still alive on broker"
@@ -2160,6 +2241,9 @@ msgstr ""
 msgid "Repeated"
 msgstr "Wiederholt"
 
+msgid "Replace an existing extension with the same name"
+msgstr ""
+
 msgid "Replace code"
 msgstr ""
 
@@ -2247,7 +2331,16 @@ msgstr ""
 msgid "Run a Live Test on an inbound mapping to create a test device."
 msgstr ""
 
+msgid "Running…"
+msgstr ""
+
 msgid "Runs the mapping without writing anything to your tenant"
+msgstr ""
+
+msgid "Runs the server validation without saving"
+msgstr ""
+
+msgid "Runtime statistic of this mapping since the last reset"
 msgstr ""
 
 msgid "Save & Activate"
@@ -2274,6 +2367,9 @@ msgstr ""
 msgid "Saved, but activating the version failed"
 msgstr ""
 
+msgid "Saving is disabled: the inventory filter must return a boolean result."
+msgstr ""
+
 msgid "Scroll to top"
 msgstr ""
 
@@ -2292,8 +2388,8 @@ msgstr ""
 msgid "Select a device or group to create a dedicated Notification 2.0 subscription."
 msgstr ""
 
-msgid "Select a filter"
-msgstr "Filter auswählen"
+msgid "Select a filter (required)"
+msgstr ""
 
 msgid "Select a node in the source template and a node in the target template, then add the substitution."
 msgstr ""
@@ -2302,6 +2398,9 @@ msgid "Select a substitution from the list, or add a new one."
 msgstr ""
 
 msgid "Select agent"
+msgstr ""
+
+msgid "Select an execution filter to continue."
 msgstr ""
 
 msgid "Select at least one connector before saving."
@@ -2325,12 +2424,6 @@ msgstr ""
 msgid "Select Payload Format and Transformation Type"
 msgstr ""
 
-msgid "Select source node to define substitution!"
-msgstr ""
-
-msgid "Select target node to define substitution!"
-msgstr ""
-
 msgid "Select template..."
 msgstr ""
 
@@ -2347,15 +2440,6 @@ msgid "Selected connectors"
 msgstr ""
 
 msgid "Selected connectors for mapping"
-msgstr ""
-
-msgid "Selected source node: {{path}}"
-msgstr ""
-
-msgid "Selected substitution is an expression"
-msgstr ""
-
-msgid "Selected target node: {{path}}"
 msgstr ""
 
 msgid "Send connector lifecycle"
@@ -2496,6 +2580,9 @@ msgstr ""
 msgid "SmartFunction AI Agent"
 msgstr ""
 
+msgid "Some subscriptions could not be created"
+msgstr ""
+
 msgid "Some subscriptions could not be created: {{count}} device(s) failed. Check Service Events for details."
 msgstr ""
 
@@ -2529,10 +2616,10 @@ msgstr ""
 msgid "Specify device groups. When a device group is added subscriptions for all assigned devices are created. When a device is added/removed from a chosen group the subscription is created/deleted (dynamic). The filter applies to child assets and child devices."
 msgstr ""
 
-msgid "Specify device types. A subscription is only created (dynamic) when a device of one of these types is CREATED afterward — devices of a newly added type that already existed beforehand are NOT picked up automatically; use 'Resync existing devices' for those. When a type is removed the existing subscriptions resulting from this type are NOT deleted."
+msgid "Specify device types. A subscription is only created (dynamic) when a device of one of these types is CREATED afterward — devices of a newly added type that already existed beforehand are NOT picked up automatically; use 'Resync existing devices' for those. When a type is removed, the dynamic subscriptions of its devices are removed too, unless a selected group still covers them."
 msgstr ""
 
-msgid "Specify device types. A subscription is only created (dynamic) when a device of one of these types is CREATED afterward. Devices of a newly added type that already existed beforehand are NOT picked up automatically; select the option below to also subscribe them. When a type is removed the existing subscriptions resulting from this type are NOT deleted."
+msgid "Specify device types. A subscription is only created (dynamic) when a device of one of these types is CREATED afterward. Devices of a newly added type that already existed beforehand are NOT picked up automatically; select the option below to also subscribe them. When a type is removed, the dynamic subscriptions of its devices are removed too, unless a selected group still covers them."
 msgstr ""
 
 msgid "Specify devices using filters in the device table to add them to the subscription. This can only add devices — to unsubscribe a device, use the device selection (tree) view instead."
@@ -2591,9 +2678,6 @@ msgstr ""
 msgid "Subscription dynamic"
 msgstr ""
 
-msgid "Subscription failed"
-msgstr ""
-
 msgid "Subscription for this device deleted successfully"
 msgstr ""
 
@@ -2601,6 +2685,9 @@ msgid "Subscription lifecycle events for connectors"
 msgstr ""
 
 msgid "Subscription outbound"
+msgstr ""
+
+msgid "Subscription problem"
 msgstr ""
 
 msgid "Subscription request is still being processed – verify the result in the list below and check Service Events for details."
@@ -2619,6 +2706,12 @@ msgid "Subscriptions are processed asynchronously. Verify the result in the list
 msgstr ""
 
 msgid "Subscriptions are processed asynchronously. Verify the result on the Subscription outbound page or in the Service Events."
+msgstr ""
+
+msgid "Substitution {{index}} [{{pathTarget}}]: source expression \"{{expression}}\" did not evaluate against the source template: {{reason}}"
+msgstr ""
+
+msgid "Substitution {{index}} [{{pathTarget}}]: target path \"{{expression}}\" is not a valid expression: {{reason}}"
 msgstr ""
 
 msgid "Substitution {{number}}"
@@ -2708,10 +2801,22 @@ msgstr ""
 msgid "The complete log of the selected microservice instance, including the lines of every tenant that shares it."
 msgstr ""
 
+msgid "the configuration that is currently running"
+msgstr ""
+
+msgid "The Cumulocity API that receives the result: Alarm, Event, Measurement, Inventory, or Operation. <code>Custom</code> is for Smart Functions that call a Cumulocity microservice REST endpoint (<code>/service/...</code>) instead of a standard API."
+msgstr ""
+
 msgid "The current subscriptions could not be loaded. Subscriptions cannot be changed here. Use the Subscription outbound page instead."
 msgstr ""
 
+msgid "The device identity is mapped via \"{{other}}\", but this mapping has useExternalId={{useExternalId}}, so it must use \"{{expected}}\"."
+msgstr ""
+
 msgid "The Dynamic Mapper service did not answer (HTTP {{status}}). Check that it is running and try again."
+msgstr ""
+
+msgid "The execution filter or the inventory filter is not valid JSONata. A filter that does not parse never matches, so the mapping would drop every message."
 msgstr ""
 
 msgid "The extension {{extensionName}} with event {{eventName}} is not loaded..."
@@ -2724,6 +2829,12 @@ msgid "The filter expression must return of boolean type"
 msgstr ""
 
 msgid "The filter is applied to the inventory object that is referenced in the payload. The filter has to be defined as boolean expression (JSONata), e.g. <code>type = \"lora-device-type\"</code>. NOTE: Any property referenced here has to be added in Configuration > Service Configuration > Fragments from inventory to cache."
+msgstr ""
+
+msgid "The generated code is not valid JavaScript: {{message}}. It was most likely truncated before the function was complete. Ask the agent to regenerate it."
+msgstr ""
+
+msgid "The inventory filter must be valid and return a boolean result."
 msgstr ""
 
 msgid "The list shows only lines written while the selected mapping processed a payload. Connector lines belong to no mapping."
@@ -2753,7 +2864,7 @@ msgstr ""
 msgid "The mapping topic is the key to which this mapping is bound. It is used to organize the mappings internally."
 msgstr ""
 
-msgid "The mapping topic sample must have the same structure and number of levels as the mapping topic. Wildcards, i.e. <code>+</code> in the mapping topic are replaced with concrete runtime values. This helps to identify the relevant positions in the substitutions"
+msgid "The mapping topic sample must have the same structure and number of levels as the mapping topic. Wildcards, i.e. <code>+</code> in the mapping topic are replaced with concrete runtime values. A trailing <code>#</code> matches any number of further levels, so the sample may be longer. This helps to identify the relevant positions in the substitutions"
 msgstr ""
 
 msgid "The mapping was saved, but updating the subscriptions failed:"
@@ -2780,7 +2891,7 @@ msgstr ""
 msgid "The processing timeout must be greater than the CPU time limit."
 msgstr ""
 
-msgid "The publish topic sample must have the same structure and number of levels as the publish topic. Wildcards, i.e. <code>+</code> in the publish topic are replaced with concrete runtime values. This helps to identify the relevant positions in the substitutions"
+msgid "The publish topic sample must have the same structure and number of levels as the publish topic. Wildcards, i.e. <code>+</code> or <code>#</code> in the publish topic are replaced with concrete runtime values, one level each. This helps to identify the relevant positions in the substitutions"
 msgstr ""
 
 msgid "The PublishTopic and PublishTopicSample do not have same number of levels in the Topic Name"
@@ -2792,13 +2903,16 @@ msgstr ""
 msgid "The selected code template was not found. Reload the page and try again."
 msgstr ""
 
-msgid "the session is active, but the broker rejected the subscribe request, so no messages will arrive:"
+msgid "The server check found no problems."
+msgstr ""
+
+msgid "the session is active, but messages may not arrive:"
 msgstr ""
 
 msgid "The source returns an array. Create one request per element?"
 msgstr ""
 
-msgid "The subscriptions were changed elsewhere while this mapping was open. Your selection replaces them."
+msgid "The subscriptions were changed elsewhere while this mapping was open. Your changes were applied on top of them."
 msgstr ""
 
 msgid "The subscriptions were not updated because the mapping could not be deployed. Save again to retry."
@@ -2834,10 +2948,13 @@ msgstr ""
 msgid "This mapping has unpublished draft changes"
 msgstr ""
 
-msgid "This mapping uses the removed <code>SUBSTITUTION_AS_CODE</code> transformation type. It can only be <strong>exported</strong> or <strong>deleted</strong>. Editing and testing are disabled. Please recreate it using <strong>Smart Function</strong>."
+msgid "This mapping has unpublished draft changes. Which version do you want to copy?"
 msgstr ""
 
-msgid "This payload format requires the Smart Function transformation type."
+msgid "This mapping uses a type that is no longer supported (PROTOBUF_INTERNAL or SUBSTITUTION_AS_CODE). Use Any Payload with a Smart Function or a Java extension, or a Smart Function."
+msgstr ""
+
+msgid "This payload format requires the Smart Function transformation type. Any Payload also accepts a Java extension."
 msgstr ""
 
 msgid "This payload type is not edited as JSON. The mapper decodes it, or your code receives the raw data."
@@ -2957,7 +3074,7 @@ msgstr ""
 msgid "Use the Collected log switch to search by mapping over the whole stored range."
 msgstr ""
 
-msgid "Used as a filter to select which mappings apply when a notification arrives."
+msgid "Used as a filter to select which mappings apply when a notification arrives. <code>Custom</code> selects notifications that belong to none of the standard Cumulocity APIs."
 msgstr ""
 
 msgid "UTC"
@@ -2978,9 +3095,6 @@ msgstr ""
 msgid "Versions of"
 msgstr ""
 
-msgid "View (deprecated)"
-msgstr ""
-
 msgid "View Code"
 msgstr ""
 
@@ -2988,6 +3102,9 @@ msgid "View configuration"
 msgstr ""
 
 msgid "View connector"
+msgstr ""
+
+msgid "View statistics"
 msgstr ""
 
 msgid "Waiting for messages on <code>{{ sessionTopic }}</code>…"
@@ -3028,6 +3145,9 @@ msgid "When the SourceTemplate or TargetTemplate is a JSON array, the Transforma
 msgstr ""
 
 msgid "Wildcards: <code>+</code> matches one level, <code>#</code> matches the rest of the path."
+msgstr ""
+
+msgid "with"
 msgstr ""
 
 msgid "Working with device identifiers and external IDs"
@@ -3085,6 +3205,9 @@ msgid "You have unsaved changes. Do you want to save before leaving?"
 msgstr ""
 
 msgid "Your code produces the structure of the target payload."
+msgstr ""
+
+msgid "your latest unpublished changes"
 msgstr ""
 
 msgid "Your session has expired. Sign in again and repeat the test."

@@ -57,12 +57,29 @@ public class ExtensibleOutboundProcessor extends AbstractExtensibleProcessor<Obj
 
     private final FlowStateStore flowStateStore;
 
+    private final dynamic.mapper.core.C8YAgent c8yAgent;
+
+    private final dynamic.mapper.processor.inbound.MessageDeduplicationService deduplication;
+
     public ExtensibleOutboundProcessor(
             MappingService mappingService,
             ExtensionInboundRegistry extensionInboundRegistry,
             FlowStateStore flowStateStore) {
+        this(mappingService, extensionInboundRegistry, flowStateStore, null, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ExtensibleOutboundProcessor(
+            MappingService mappingService,
+            ExtensionInboundRegistry extensionInboundRegistry,
+            FlowStateStore flowStateStore,
+            dynamic.mapper.core.C8YAgent c8yAgent,
+            @org.springframework.context.annotation.Lazy
+            dynamic.mapper.processor.inbound.MessageDeduplicationService deduplication) {
         super(mappingService, extensionInboundRegistry);
         this.flowStateStore = flowStateStore;
+        this.c8yAgent = c8yAgent;
+        this.deduplication = deduplication;
     }
 
     @Override
@@ -120,17 +137,28 @@ public class ExtensibleOutboundProcessor extends AbstractExtensibleProcessor<Obj
                     : flowStateStore.loadState(tenant, context.getMapping().getIdentifier());
             JavaExtensionContextImpl prepContext = new JavaExtensionContextImpl(
                 context.getFlowContext(),
-                null, // c8yAgent not typically needed for outbound
+                c8yAgent, // for getManagedObjectAsMap: an outbound message carries the internal id of its device
                 tenant,
                 context.isTesting(),
                 context.getMapping(),
                 context,
                 isolateState ? null : flowStateStore,
-                initialState
+                initialState,
+                duplicateCheck(deduplication, context, tenant, isolateState)
             );
 
+            // The enrichment step resolved the external id of the device; the extension reads it from its context
+            prepContext.setExternalId(context.getExternalId());
+
             // 3. Call new pattern method
-            DeviceMessage[] results = extension.onMessage(message, prepContext);
+            DeviceMessage[] results;
+            try {
+                results = extension.onMessage(message, prepContext);
+            } catch (Throwable t) {
+                // A group the extension took before it failed would otherwise be lost with the failed message
+                prepContext.restoreCollectedGroups();
+                throw t;
+            }
 
             // 4. Store results in context for processing by ExtensibleResultOutboundProcessor
             if (results != null && results.length > 0) {
@@ -139,6 +167,7 @@ public class ExtensibleOutboundProcessor extends AbstractExtensibleProcessor<Obj
                 // Returning normally does not mean the publish succeeded: commit the state after
                 // sending, so a redelivery after a failure is not treated as a duplicate.
                 context.setDeferredStateCommit(prepContext::persistNativeState);
+            context.setDeferredStateRollback(prepContext::restoreCollectedGroups);
             } else {
                 String errorMsg = String.format(
                     "%s - Extension '%s' (class: %s) onMessage() returned null or empty array - nothing to publish, ignoring",

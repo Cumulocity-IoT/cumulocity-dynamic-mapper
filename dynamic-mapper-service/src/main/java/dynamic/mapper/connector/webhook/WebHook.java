@@ -240,6 +240,7 @@ public class WebHook extends AConnectorClient {
                         tenant, connectorName);
             }
 
+            downByPublish = false;
             connectionStateManager.setConnected(true);
             connectionStateManager.updateStatus(ConnectorStatus.CONNECTED, true, true);
 
@@ -427,6 +428,7 @@ public class WebHook extends AConnectorClient {
         }
 
         log.info("{} - Disconnecting WebHook connector", tenant);
+        downByPublish = false;
         connectionStateManager.updateStatus(ConnectorStatus.DISCONNECTING, true, true);
 
         try {
@@ -452,10 +454,56 @@ public class WebHook extends AConnectorClient {
         }
     }
 
+    /**
+     * Set when a publish found the endpoint unreachable and the connector was marked disconnected for it (only
+     * possible with a health endpoint, which tells when it is back). Housekeeping clears it.
+     */
+    private volatile boolean downByPublish;
+
+    /** An unreachable endpoint holds the outbound messages in Cumulocity instead of dropping them. */
+    @Override
+    public boolean holdsOutboundWhileDisconnected() {
+        return true;
+    }
+
+    @Override
+    protected boolean isReadyToPublish() {
+        return webhookClient != null && isConnected();
+    }
+
+    private boolean hasHealthEndpoint() {
+        return connectorConfiguration != null && !StringUtils.isEmpty(
+                (String) connectorConfiguration.getProperties().get("baseUrlHealthEndpoint"));
+    }
+
+    /**
+     * Whether the endpoint could not be reached (connection refused, DNS, a timeout), as opposed to a request it
+     * answered. An answer, even an error status, means it is reachable, and is handled by its status.
+     */
+    static boolean isEndpointUnreachable(Throwable error) {
+        Throwable current = error;
+        for (int depth = 0; current != null && depth < 10; depth++) {
+            if (current instanceof ProcessingException processing && processing.getHttpStatusCode() > 0) {
+                return false;
+            }
+            if (current instanceof java.io.IOException
+                    || current instanceof java.util.concurrent.TimeoutException
+                    || current instanceof io.netty.handler.timeout.TimeoutException
+                    || current instanceof org.springframework.web.reactive.function.client.WebClientRequestException) {
+                return true;
+            }
+            if (current.getCause() == current) {
+                break;
+            }
+            current = current.getCause();
+        }
+        return false;
+    }
+
     @Override
     public void publishMEAO(ProcessingContext<?> context) {
-        if (webhookClient == null) {
-            log.error("{} - WebClient is not initialized", tenant);
+        // Not connected, or no client: retry the message instead of acknowledging it unpublished
+        if (failPublishIfNotConnected(context)) {
             return;
         }
 
@@ -487,6 +535,17 @@ public class WebHook extends AConnectorClient {
             String contextPath;
             RequestMethod method = request.getMethod();
             API derivedAPI = request.getApi();
+
+            // A raw payload is for a broker or an external webhook only: never route it to a Cumulocity API
+            if (cumulocityInternal && request.isRawPayload()) {
+                log.warn("{} - Raw payload cannot be sent to Cumulocity ({}/{}), skipping", tenant, i + 1,
+                        requests.size());
+                Exception rejected = new Exception(
+                        "A raw payload cannot be sent to Cumulocity: use a connector for an external system");
+                request.setError(rejected);
+                context.addError(new ProcessingException(rejected.getMessage(), rejected));
+                continue;
+            }
 
             // For cumulocityInternal, resolve API and path from the request metadata
             if (cumulocityInternal) {
@@ -526,7 +585,8 @@ public class WebHook extends AConnectorClient {
                     tenant, i + 1, requests.size(), fullPath, method, request.getApi());
 
             try {
-                Mono<ResponseEntity<String>> responseEntity = executeHttpRequest(method, fullPath, payload, context);
+                Mono<ResponseEntity<String>> responseEntity = executeHttpRequest(method, fullPath, payload, context,
+                        cumulocityInternal ? null : request);
 
                 ResponseEntity<String> response = responseEntity.timeout(REQUEST_TIMEOUT).block();
 
@@ -552,6 +612,16 @@ public class WebHook extends AConnectorClient {
 
             } catch (Exception e) {
                 String error = String.format("Error publishing to %s (%d/%d): %s", fullPath, i + 1, requests.size(), e.getMessage());
+                if (isEndpointUnreachable(e)) {
+                    // Not a problem of the message: retry it, do not count it, and do not acknowledge it
+                    log.warn("{} - {}", tenant, error);
+                    if (hasHealthEndpoint()) {
+                        downByPublish = true;
+                        markUnavailable(e);
+                    }
+                    failPublishUnavailable(context, request, e);
+                    continue;
+                }
                 log.error("{} - {} - Payload: {}", tenant, error, payload, e);
                 request.setError(e);
                 context.addError(new ProcessingException(error, e));
@@ -617,27 +687,33 @@ public class WebHook extends AConnectorClient {
     /**
      * Execute HTTP request based on method
      */
-    private Mono<ResponseEntity<String>> executeHttpRequest(RequestMethod method, String path, String payload, ProcessingContext<?> context) {
+    private Mono<ResponseEntity<String>> executeHttpRequest(RequestMethod method, String path, String payload,
+            ProcessingContext<?> context, DynamicMapperRequest rawRequest) {
+        // Only a request to an external system can carry a raw body: the Cumulocity-internal path always sends JSON
+        Object body = rawRequest != null && rawRequest.getBinaryPayload() != null ? rawRequest.getBinaryPayload() : payload;
+        MediaType mediaType = rawRequest != null && rawRequest.getContentType() != null
+                ? MediaType.parseMediaType(rawRequest.getContentType())
+                : MediaType.APPLICATION_JSON;
         switch (method) {
             case PUT:
-                return executePut(path, payload);
+                return executePut(path, body, mediaType);
             case DELETE:
                 return executeDelete(path);
             case PATCH:
-                return executePatch(path, payload, context);
+                return executePatch(path, payload, body, mediaType, context);
             default:
-                return executePost(path, payload);
+                return executePost(path, body, mediaType);
         }
     }
 
     /**
      * Execute POST request
      */
-    private Mono<ResponseEntity<String>> executePost(String path, String payload) {
+    private Mono<ResponseEntity<String>> executePost(String path, Object body, MediaType mediaType) {
         return webhookClient.post()
                 .uri(path)
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(Mono.just(payload), String.class)
+                .contentType(mediaType)
+                .bodyValue(body)
                 .retrieve()
                 .onStatus(HttpStatusCode::is4xxClientError, this::handleClientError)
                 .onStatus(HttpStatusCode::is5xxServerError, this::handleServerError)
@@ -647,11 +723,11 @@ public class WebHook extends AConnectorClient {
     /**
      * Execute PUT request
      */
-    private Mono<ResponseEntity<String>> executePut(String path, String payload) {
+    private Mono<ResponseEntity<String>> executePut(String path, Object body, MediaType mediaType) {
         return webhookClient.put()
                 .uri(path)
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(Mono.just(payload), String.class)
+                .contentType(mediaType)
+                .bodyValue(body)
                 .retrieve()
                 .onStatus(HttpStatusCode::is4xxClientError, this::handleClientError)
                 .onStatus(HttpStatusCode::is5xxServerError, this::handleServerError)
@@ -673,7 +749,8 @@ public class WebHook extends AConnectorClient {
     /**
      * Execute PATCH request
      */
-    private Mono<ResponseEntity<String>> executePatch(String path, String payload, ProcessingContext<?> context) {
+    private Mono<ResponseEntity<String>> executePatch(String path, String payload, Object body, MediaType mediaType,
+            ProcessingContext<?> context) {
         if (isCumulocityInternal()) {
             // For Cumulocity internal, do GET + merge + PUT
             return patchObject(path, payload, context);
@@ -681,8 +758,8 @@ public class WebHook extends AConnectorClient {
             // For external, do direct PATCH
             return webhookClient.patch()
                     .uri(path)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(Mono.just(payload), String.class)
+                    .contentType(mediaType)
+                    .bodyValue(body)
                     .retrieve()
                     .onStatus(HttpStatusCode::is4xxClientError, this::handleClientError)
                     .onStatus(HttpStatusCode::is5xxServerError, this::handleServerError)
@@ -918,6 +995,22 @@ public class WebHook extends AConnectorClient {
     protected void connectorSpecificHousekeeping(String tenant) {
         // Optional: Periodic health check
         String healthEndpoint = (String) connectorConfiguration.getProperties().get("baseUrlHealthEndpoint");
+
+        // A publish found the endpoint unreachable and marked the connector disconnected: the health endpoint says
+        // when it is back, and the connector reports itself connected again, which resumes its device WebSockets.
+        if (downByPublish && !StringUtils.isEmpty(healthEndpoint) && webhookClient != null
+                && shouldConnect() && !isConnectInProgress()) {
+            try {
+                checkHealth().timeout(REQUEST_TIMEOUT).block();
+                downByPublish = false;
+                log.info("{} - WebHook endpoint is reachable again, connector: {}", tenant, connectorName);
+                connectionStateManager.setConnected(true);
+            } catch (Exception e) {
+                log.debug("{} - WebHook endpoint still unreachable: {}", tenant, e.getMessage());
+            }
+            return;
+        }
+
         if (!StringUtils.isEmpty(healthEndpoint) && isConnected()) {
             try {
                 checkHealth().subscribe(

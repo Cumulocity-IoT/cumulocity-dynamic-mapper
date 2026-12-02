@@ -53,8 +53,8 @@ import dynamic.mapper.model.Mapping;
  *     // Access client ID
  *     String clientId = context.getClientId();
  *
- *     // Use state for tracking
- *     context.setState("lastProcessed", ...);
+ *     // Use native state for tracking (the Value-based setState/getState of DataPrepContext throw here)
+ *     context.setNativeState("lastProcessed", System.currentTimeMillis());
  *
  *     // Add warnings if needed
  *     context.addWarning("Device not found, using implicit creation");
@@ -98,6 +98,92 @@ public interface JavaExtensionContext extends DataPrepContext {
      * @since 6.2
      */
     Map<String, Object> getManagedObjectAsMap(ExternalId externalId);
+
+    /**
+     * Lookup managed object from the inventory cache by internal Cumulocity id, for example the {@code sourceId}
+     * an outbound message carries. Cache-first like {@link #getManagedObjectAsMap(ExternalId)}.
+     *
+     * <p>The result is a copy: changing it does not change what other messages see.</p>
+     *
+     * @param c8ySourceId the internal id of the managed object
+     * @return Map containing the device properties, or null if not found
+     */
+    Map<String, Object> getManagedObjectAsMap(String c8ySourceId);
+
+    /**
+     * Adds {@code by} to the number held under {@code key} (or stores it if there is none) in one atomic step and
+     * returns the new value, so concurrent messages never lose a count. Unlike {@link #setNativeState} it is written
+     * at once, not after the send succeeded: a redelivered message counts again. In a test run it counts on
+     * throw-away state.
+     *
+     * @throws IllegalArgumentException   if the key holds something that is not a number
+     * @throws dynamic.mapper.processor.flow.FlowStateStore.StateLimitExceededException if the mapping already holds
+     *                                    the maximum number of state keys
+     */
+    long incrementNativeState(String key, long by);
+
+    /**
+     * Reports whether the same key was already seen for this mapping within the window, and records it otherwise.
+     * Atomic: of two copies of a message processed at the same time, exactly one gets {@code false}. Shares its
+     * store with the {@code $isDuplicate} filter function and {@code context.isDuplicate} of Smart Functions. A
+     * fingerprint recorded for a message that then fails is given back, so a retry is not dropped as a repeat.
+     * Fails open (returns false, adds a warning) for a null key or a window outside 1 to 3600 seconds, and always
+     * returns false in a test run.
+     *
+     * @param key           anything that identifies the message, for example {@code externalId + "|" + time}
+     * @param windowSeconds 1 to 3600
+     */
+    boolean isDuplicate(String key, int windowSeconds);
+
+    /**
+     * Adds one item to a named group and returns the whole group, as a map of item key to value, once it is
+     * complete; returns null until then. Turns several messages into one. The group is complete when its item
+     * count reaches {@code expectedCount}. Atomic: of several messages processed at the same time, exactly one
+     * receives a given group. A repeated {@code itemKey} replaces the earlier value. The value is copied, so
+     * changing it afterwards does not change the group.
+     *
+     * <p>Groups are kept per mapping and in memory only, so they are lost on a restart. Unlike
+     * {@link #setNativeState} the item is stored at once, not after the send succeeded: a redelivered message
+     * adds its item again. If the message fails after it received a complete group (the extension throws, or the
+     * result is not delivered), the group is put back, so no item is lost; items that arrived meanwhile win over
+     * restored ones with the same item key. Fails open (returns null, adds a warning) for a missing argument, a count outside 1 to
+     * 10000, or when the mapping's state limits are reached. In a test run nothing is collected: it returns null
+     * with a warning.</p>
+     *
+     * @return the group (item key to value), or null while it is incomplete
+     */
+    Map<String, Object> collectNative(String groupKey, String itemKey, Object value, int expectedCount);
+
+    /**
+     * Like {@link #collectNative(String, String, Object, int)}, with the full set of completion conditions: a
+     * count, a set of item keys that must all be present, or {@code last} for the final item, plus an optional
+     * {@code maxAgeSeconds} after which an incomplete group is dropped.
+     */
+    Map<String, Object> collectNative(String groupKey, String itemKey, Object value,
+            CollectOptions options);
+
+    /**
+     * Removes a collected group and returns it as it is, complete or not; null if there is none or in a test run.
+     * For example, to flush the group of the previous timestamp when a newer one arrives.
+     */
+    Map<String, Object> takeNative(String groupKey);
+
+    /**
+     * Lists the keys of the incomplete collected groups that start with the prefix, oldest first. Pair it with
+     * {@link #takeNative}. Empty in a test run.
+     */
+    java.util.List<String> openGroupsNative(String prefix);
+
+    /**
+     * Lookup inventory device properties by external id, as a GraalVM {@link org.graalvm.polyglot.Value}.
+     * Not part of {@link DataPrepContext}: scripts call {@link #getManagedObjectByExternalId(org.graalvm.polyglot.Value)},
+     * and a second overload there makes {@code null} and {@code undefined} ambiguous. Java code prefers
+     * {@link #getManagedObjectAsMap(ExternalId)}.
+     *
+     * @param externalId The external id to lookup
+     * @return the device properties, or null
+     */
+    org.graalvm.polyglot.Value getManagedObjectByExternalId(ExternalId externalId);
 
     /**
      * Get the mapping configuration for the current invocation (Java-native access).

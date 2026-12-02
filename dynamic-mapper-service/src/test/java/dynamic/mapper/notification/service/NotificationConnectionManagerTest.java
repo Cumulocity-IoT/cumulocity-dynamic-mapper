@@ -456,6 +456,54 @@ class NotificationConnectionManagerTest {
         assertFalse(((Set<String>) getField("pausedConnectors")).contains(TENANT + "|connA"));
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void aDeviceWebSocketWhoseConnectFailedIsRetriedByTheReconnectCycle() throws Exception {
+        when(queryService.getNotificationSubscriptionForDevices(eq(TENANT), any(), anyString()))
+                .thenReturn(CompletableFuture.completedFuture(List.of()));
+        ((Set<String>) getField("failedDeviceConnects")).add(TENANT + "|connA|static");
+
+        manager.retryFailedDeviceConnects(TENANT);
+
+        verify(queryService).getNotificationSubscriptionForDevices(TENANT, null,
+                dynamic.mapper.notification.Utils.STATIC_DEVICE_SUBSCRIPTION);
+        verify(queryService, org.mockito.Mockito.never()).getNotificationSubscriptionForDevices(TENANT, null,
+                dynamic.mapper.notification.Utils.DYNAMIC_DEVICE_SUBSCRIPTION);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void closingTheDeviceClientsOnPurposeForgetsFailedConnects() throws Exception {
+        ((Set<String>) getField("failedDeviceConnects")).add(TENANT + "|connA|static");
+        ((Set<String>) getField("failedDeviceConnects")).add("t2|connA|static");
+
+        manager.disconnectDeviceSubscribers(TENANT);
+        manager.retryFailedDeviceConnects(TENANT);
+
+        org.mockito.Mockito.verifyNoInteractions(queryService);
+        assertEquals(Set.of("t2|connA|static"), getField("failedDeviceConnects"));
+    }
+
+    @Test
+    void aHealthyConnectorDoesNotHideAnotherConnectorsExpiredToken() throws Exception {
+        manager.setDeviceConnectionStatus(TENANT, "connA", 401);
+        manager.setDeviceConnectionStatus(TENANT, "connB", 200); // would overwrite a tenant-wide value
+
+        Method unauthorized = NotificationConnectionManager.class.getDeclaredMethod("isUnauthorized", String.class,
+                String.class);
+        unauthorized.setAccessible(true);
+
+        assertTrue((Boolean) unauthorized.invoke(manager, TENANT, "connA"));
+        assertFalse((Boolean) unauthorized.invoke(manager, TENANT, "connB"));
+        assertEquals(401, manager.getDeviceConnectionStatus(TENANT), "summary: some connector needs a new token");
+
+        manager.setDeviceConnectionStatus(TENANT, "connA", 200);
+        assertEquals(200, manager.getDeviceConnectionStatus(TENANT));
+        manager.setDeviceConnectionStatus(TENANT, "connA", null);
+        manager.setDeviceConnectionStatus(TENANT, "connB", null);
+        assertEquals(null, manager.getDeviceConnectionStatus(TENANT));
+    }
+
     // ------------------------------------------------------------------
     // Reflection helpers
     // ------------------------------------------------------------------
@@ -471,5 +519,114 @@ class NotificationConnectionManagerTest {
                 .getDeclaredMethod("reconnectDeviceClients", String.class);
         m.setAccessible(true);
         m.invoke(manager, tenant);
+    }
+
+    @org.junit.jupiter.api.Test
+    void anErrorInTheAvailabilitySyncDoesNotEndTheScheduledTask() {
+        // a scheduled task that throws is never run again, an Error included: the outbound pause would stop for good
+        org.mockito.Mockito.doThrow(new AssertionError("boom")).when(subscriptionsService)
+                .runForEachTenant(org.mockito.ArgumentMatchers.any(Runnable.class));
+
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() ->
+                org.springframework.test.util.ReflectionTestUtils.invokeMethod(manager,
+                        "syncConnectorAvailabilityAllTenants"));
+    }
+
+    // ------------------------------------------------------------------
+    // The static and the dynamic device WebSockets are handled by one code path per operation
+    // ------------------------------------------------------------------
+
+    @SuppressWarnings("unchecked")
+    private void putClient(String field, String connectorId, CustomWebSocketClient client) throws Exception {
+        ((Map<String, Map<String, CustomWebSocketClient>>) getField(field))
+                .computeIfAbsent(TENANT, t -> new ConcurrentHashMap<>()).put(connectorId, client);
+    }
+
+    private CustomWebSocketClient openClient() {
+        CustomWebSocketClient client = mock(CustomWebSocketClient.class);
+        when(client.isOpen()).thenReturn(true);
+        return client;
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void removingAConnectorClosesItsDeviceWebSocketsOfBothKindsAndLeavesTheOthers() throws Exception {
+        dispatcherFor("connB", true, true); // another connector remains, so the tenant stays connected
+        CustomWebSocketClient staticA = openClient();
+        CustomWebSocketClient dynamicA = openClient();
+        CustomWebSocketClient staticB = openClient();
+        putClient("staticDeviceClients", "connA", staticA);
+        putClient("dynamicDeviceClients", "connA", dynamicA);
+        putClient("staticDeviceClients", "connB", staticB);
+
+        manager.handleConnectorRemoval(TENANT, "connA");
+
+        verify(staticA).close();
+        verify(dynamicA).close();
+        verify(staticB, org.mockito.Mockito.never()).close();
+        assertFalse(((Map<String, Map<String, CustomWebSocketClient>>) getField("staticDeviceClients"))
+                .get(TENANT).containsKey("connA"));
+        assertFalse(((Map<String, Map<String, CustomWebSocketClient>>) getField("dynamicDeviceClients"))
+                .get(TENANT).containsKey("connA"));
+        assertTrue(((Map<String, Map<String, CustomWebSocketClient>>) getField("staticDeviceClients"))
+                .get(TENANT).containsKey("connB"));
+    }
+
+    @Test
+    void aNewSubscriptionReconnectsTheOpenDeviceClientsOfBothKinds() throws Exception {
+        CustomWebSocketClient staticOpen = openClient();
+        CustomWebSocketClient staticClosed = mock(CustomWebSocketClient.class);
+        CustomWebSocketClient dynamicOpen = openClient();
+        putClient("staticDeviceClients", "connA", staticOpen);
+        putClient("staticDeviceClients", "connB", staticClosed);
+        putClient("dynamicDeviceClients", "connA", dynamicOpen);
+
+        manager.reconnectStaticDeviceClientsForNewSubscription(TENANT);
+        manager.reconnectDynamicDeviceClientsForNewSubscription(TENANT);
+
+        verify(staticOpen).reconnect();
+        verify(dynamicOpen).reconnect();
+        verify(staticClosed, org.mockito.Mockito.never()).reconnect(); // only an open client picks up the queue
+    }
+
+    @Test
+    void aNewSubscriptionWithoutATenantDoesNothing() {
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> {
+            manager.reconnectStaticDeviceClientsForNewSubscription(null);
+            manager.reconnectDynamicDeviceClientsForNewSubscription(null);
+        });
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void disconnectingTheDeviceClientsClosesAndClearsBothKinds() throws Exception {
+        CustomWebSocketClient staticClient = openClient();
+        CustomWebSocketClient dynamicClient = openClient();
+        putClient("staticDeviceClients", "connA", staticClient);
+        putClient("dynamicDeviceClients", "connA", dynamicClient);
+        ((Set<String>) getField("failedDeviceConnects")).add(TENANT + "|connA|static");
+
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(manager, "disconnectDeviceClients", TENANT);
+
+        verify(staticClient).close();
+        verify(dynamicClient).close();
+        assertTrue(((Map<String, Map<String, CustomWebSocketClient>>) getField("staticDeviceClients"))
+                .get(TENANT).isEmpty());
+        assertTrue(((Map<String, Map<String, CustomWebSocketClient>>) getField("dynamicDeviceClients"))
+                .get(TENANT).isEmpty());
+        assertFalse(((Set<String>) getField("failedDeviceConnects")).contains(TENANT + "|connA|static"));
+    }
+
+    @Test
+    void theDynamicClientsAreReconnectedEvenWhenThereIsNoStaticMap() throws Exception {
+        // the static loop used to return early when the tenant had no static map, which skipped the dynamic one
+        CustomWebSocketClient closed = mock(CustomWebSocketClient.class);
+        when(closed.isOpen()).thenReturn(false);
+        when(closed.getReadyState()).thenReturn(ReadyState.CLOSED);
+        putClient("dynamicDeviceClients", "connA", closed);
+
+        invokeReconnectDeviceClients(TENANT);
+
+        verify(closed, times(1)).reconnect();
     }
 }

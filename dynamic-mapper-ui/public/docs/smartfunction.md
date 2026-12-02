@@ -322,7 +322,7 @@ The same value is available to **Java Extensions** as `message.getTransportField
 | `mappingName` | All | The name of the mapping. |
 | `mappingId` | All | The internal ID of the mapping. |
 | `targetAPI` | All | The Cumulocity target API (e.g. `"MEASUREMENT"`, `"EVENT"`). |
-| `aliasMap` / `isActive` | Outbound only | SparkPlug B-specific context properties (`aliasMap` and `isActive`) are available for **outbound** SparkPlug B mappings only. See the *Metadata Properties for Outbound Smart Functions* table for details. |
+| `aliasMap` / `isActive` / `deviceActiveMap` | Outbound only | SparkPlug B-specific context properties (`aliasMap`, `isActive`, and `deviceActiveMap`) are available for **outbound** SparkPlug B mappings only. See the *Metadata Properties for Outbound Smart Functions* table for details. |
 
 ##### Context methods for accessing metadata
 
@@ -348,7 +348,7 @@ object:
 - `context.getExternalId()` - Returns the resolved external ID of the source device. This is the recommended way
   to identify the device in an **outbound** function, an operation carries the device under `deviceId`, not
   `source`, so reading `payload["source"]["id"]` is unreliable and throws when absent. Requires **Use external
-  id** and an **External Id type** on the mapping.
+  id** and an **External id type** on the mapping.
 - `context.isDuplicate(key, windowSeconds)` - Returns `true` if the same key was seen for this mapping less than
   `windowSeconds` ago (1 to 3600), and records it otherwise. Use it to drop a message that a broker or gateway
   delivered twice: `if (context.isDuplicate(deviceId + "|" + time, 60)) { return []; }`. Unlike `getState` and
@@ -360,10 +360,53 @@ object:
   memory, are lost on a service restart, and are not shared between service instances. A dropped inbound message
   counts under **Repeated** in the monitoring table. It shares its store with the `$isDuplicate` function of the
   execution filter. See [Message de-duplication](/c8y-pkg-dynamic-mapper/introduction/message-deduplication).
+- `context.collect(groupKey, itemKey, value, completeWhen)` - Adds one value to a named group and returns the whole
+  group, as an object of item key to value, once it is complete. It returns `null` until then. Use it to turn several
+  messages into one, for example 100 single-value messages of one timestamp, as a Unified Namespace publisher sends
+  them, into one measurement with 100 fragments:
+  `var values = context.collect(deviceId + "|" + time, name, value, 100); if (!values) { return []; }`.
+  `completeWhen` is a number, or an object with at least one of these. The first condition that holds completes the
+  group:
+  - `count` - the group holds this many different item keys (1 to 10,000). A plain number is the same as `{count: n}`.
+  - `keys` - all of these item keys are present, for example `{keys: ["temperature", "pressure"]}`. Other item keys are
+    allowed and are returned too.
+  - `last` - `true` when this message is the last one, for example `{last: payload.last === true}`. The group is handed
+    out as it is, even if it holds fewer values than you expected.
+  - `maxAgeSeconds` - not a condition. Incomplete groups older than this (1 to 86,400 seconds, counted from their first
+    value) are dropped when a call with this option arrives. Each group is judged by its own limit, so a call for one
+    group never drops a group collected without a limit. Nothing runs on a timer.
+
+  Unlike `getState` and `setState`, the step is atomic. State is read when a message starts and written back when it
+  ends, so of 100 messages that run at the same time none sees the other 99; `collect` adds the value and checks the
+  condition in one step, and exactly one message receives the group. A repeated `itemKey` replaces the earlier value.
+  The group is removed when it is handed out, so a function that fails afterwards loses it. Groups are kept in memory,
+  are lost on a service restart, and are not shared between service instances. A mapping keeps at most 1,000
+  incomplete groups and drops the oldest when one more opens. Deleting the mapping or letting its state expire removes
+  them; `clearState()` leaves them alone.
+  It returns `null` and adds a warning when an argument is missing or invalid, and the value is then not collected. In
+  Dry Run and Live Test it returns `null`, adds a warning, and buffers nothing, so a test shows only the incomplete
+  case. A complete
+  example is `resources/samples/uns/uns-group-by-timestamp.js`.
+- `context.take(groupKey)` - Removes a collected group and returns it as it is, complete or not, or `null` if there is
+  none. Use it to flush a partial group, for example when a message with a newer timestamp shows that the previous one
+  gets no more values. It is atomic with `collect`: a value added at the same moment lands in the returned group or in
+  a new one, never in both.
+- `context.openGroups(prefix)` - Returns the keys of the incomplete collected groups that start with `prefix`, oldest
+  first, as a list of strings. Pair it with `take`. A group that completes while the list is built can still be in it,
+  and `take` then returns `null`.
+- `context.incrementState(key, by)` - Adds `by` (default 1) to the number held under `key`, or stores it if there is none,
+  and returns the new value. Unlike `getState` followed by `setState`, the step is atomic, so concurrent messages never
+  lose an increment: `var n = context.incrementState("received");`. The new value is visible to the same message at
+  once. It returns `null` and adds a warning when `by` is not a finite number or the key holds something other than a
+  number. In Dry Run and Live Test it counts on a throw-away state.
 - `context.getStateKeySet()` - Returns just the keys currently held in state, without their values.
 - `context.clearState()` - Removes every state entry held for this mapping.
-- `context.getDTMAsset(assetId)` - Not implemented yet. It returns a placeholder object with `found: false`. Do not
-  rely on it.
+- **State limits.** A mapping keeps at most 1,000 state keys, and its state and open `collect` groups together use at
+  most about 8 MB (estimated). A `collect` group holds at most 10,000 items. `setState` and `collect` that would go over
+  add a warning and store nothing; existing state stays. One message records at most 500 warnings and 500 log messages.
+  State and groups live in memory of a single service instance: they are lost on a restart, and running several
+  instances would give each its own state.
+- `context.getDTMAsset(assetId)` - Not implemented yet. It always returns `null` and adds a warning. Do not rely on it.
 - `context.addWarning(message)` - Records a non-fatal warning against this message. Warnings surface in the test
   result and in the [microservice log](/c8y-pkg-dynamic-mapper/introduction/troubleshooting#microservice-log),
   without failing the mapping.
@@ -537,13 +580,54 @@ properties:
 | Property | Required | Description |
 |---|:---:|---|
 | `topic` | Yes* | The MQTT topic or URL path to publish to. Can include dynamic values like device IDs. For Webhook connectors, this is appended to the base URL as the context path. **For Webhook connectors with Cumulocity Internal enabled:** If `cumulocityType` is not specified, the `topic` is used to derive the Cumulocity API endpoint. Topics should start with the API name (e.g., `"measurement"`, `"event"`, `"alarm"`, `"inventory"`) to automatically route to the correct Cumulocity REST API endpoint. However, using `cumulocityType` is recommended for more reliable API routing. |
-| `payload` | Yes | The data object or array to send to the external broker/system |
+| `payload` | Yes | The data object or array to send to the external broker/system. Return a **string** to send a raw text payload such as a device command (for example `"AT+GTUPD=...$"`); it is sent exactly as given, with no quotes and no JSON serialization. |
+| `payloadEncoding` | No | How `payload` is put on the wire: `"json"` or `"text"`. **Omitted:** an object is sent as JSON, a string is sent as text. A string that is valid JSON (for example the result of `JSON.stringify(obj)`, or `"[1,2]"`) is sent unchanged, with the connector default content type. Returning the object itself is still preferred: only an object gets its device identity and topic levels filled in by the mapper. `"text"` requires a string payload. `"json"` with a string sends a JSON string value, with quotes. `"base64"` and `"hex"` decode the string payload to bytes that are sent unchanged, for binary protocols; whitespace in the string is ignored and invalid input fails the message. A text or binary payload goes to the broker only: it is never routed to a Cumulocity API, and `cumulocityType` does not apply. |
+| `contentType` | No | Content type of the payload, for example `"text/plain"` or `"application/octet-stream"`. Defaults to `text/plain` for a text payload and `application/octet-stream` for `"base64"` and `"hex"`; a JSON payload, or a string that is valid JSON, keeps the connector default. Used by the Webhook (`Content-Type` header), AMQP and AMQP 1.0 (content type), MQTT 5 (content type property) and Kafka (`content-type` record header) connectors. Other connectors ignore it. |
 | `action` | No | The action to perform: `"create"` (POST), `"update"` (PUT), `"patch"` (PATCH), or `"delete"` (DELETE). The action is automatically mapped to the corresponding HTTP method. **For Webhook connectors with Cumulocity Internal enabled:** The `action` property is essential for determining how to interact with the Cumulocity REST API. Combined with the `topic`, it controls whether to create, update, patch, or delete Cumulocity objects (measurements, events, alarms, inventory). **Special case:** Measurements are immutable time-series data and don't support update or patch operations. If you specify `action: "update"` or `action: "patch"` for measurements, the mapper automatically converts it to `"create"` (POST) to create a new measurement instead. |
 | `cumulocityType` | No | Explicitly specifies which Cumulocity API type to use: `"measurement"`, `"event"`, `"alarm"`, `"operation"`, `"managedObject"`, or `"custom"`. **When specified:** The mapper uses this explicit value to determine the target Cumulocity API endpoint, making the API selection less ambiguous. **When not specified:** The mapper falls back to deriving the API type from the `topic` string (e.g., a topic starting with `"measurements/"` automatically routes to the Measurement API). **Custom routing (`"custom"`):** Forwards the payload to a tenant-local microservice at the path given by `targetPath`. Device identity resolution and broker publishing are both skipped. The `action` value is mapped to the corresponding HTTP method (`"create"` → POST, `"update"` → PUT, etc.). **Recommended for Webhook connectors with Cumulocity Internal:** Using `cumulocityType` provides explicit control over API routing and is more reliable than topic-based derivation. |
 | `externalSource` | No | Array specifying the external ID type: `[{type: "c8y_Serial"}]`. Defines which external ID type should be used to resolve the device identity for `_externalId_` token replacement in the broker topic. Ignored when `sourceId` is set explicitly. |
 | `sourceId` | No | Explicitly sets the Cumulocity internal managed object ID for this message, overriding the device that triggered the mapping. **Default behavior (omitted):** The mapper uses the internal ID of the device that triggered the outbound mapping. For external broker connectors, it additionally resolves the external ID (e.g. LoRa EUI, serial) via `externalSource` for `_externalId_` token replacement in the broker topic. **When set:** The provided ID is used as the internal C8Y managed object ID for the Cumulocity REST API call (`source.id`) and also for broker topic routing. The `externalSource` lookup is skipped. **Use case:** Cross-device routing, when data from one device should be associated with a different device in Cumulocity. For example, a gateway device triggers the mapping but the resulting measurement should be stored under a child device: `sourceId: childDeviceInternalId`. **Note:** This must be a Cumulocity *internal* numeric managed object ID, not an external identifier like a serial number or LoRa EUI. |
 | `targetPath` | No* | Required when `cumulocityType: "custom"` is set. Relative REST path of the tenant-local microservice to call, e.g. `/service/my-processor/ingest`. Must start with `/service/`. The mapper validates this at runtime and rejects requests that do not match. Ignored for all other `cumulocityType` values. |
 | `transportFields` | No | Object with transport-specific fields: `key` (the Kafka record key, the key, not a header, or the Pulsar message key; for Kafka and Pulsar connectors), `method` (HTTP method like `"POST"`, `"PUT"`, for Webhook connectors), `retain` (boolean to set MQTT retained message flag, for MQTT connectors). The same field is also populated **inbound** on `msg.transportFields`, see *Metadata Properties for Inbound Smart Functions*. |
+
+**Sending text or binary instead of JSON (outbound)**
+
+The payload of a returned message is not limited to JSON. Use an outbound mapping with the payload type **Any Payload**
+and the transformation type **Smart Function** to send exactly the bytes a device protocol expects.
+
+```javascript
+function onMessage(msg, context) {
+  return [
+    {
+      // A string is sent as raw text: no quotes, no JSON, no added line break
+      topic: "command/" + context.getExternalId(),
+      payload: "AT+GTUPD=gv300,0,,,http://example.com/fw.bin,,,$"
+    },
+    {
+      // Base64 text is decoded and the bytes are sent unchanged
+      topic: "firmware/" + context.getExternalId(),
+      payload: "AAEC/w==",
+      payloadEncoding: "base64",
+      contentType: "application/x-protobuf"
+    }
+  ];
+}
+```
+
+| You return | `payloadEncoding` | Sent as |
+|---|---|---|
+| An object | none or `"json"` | JSON |
+| A string | none | Text (`text/plain`). A string that is valid JSON is sent unchanged, with the connector default content type |
+| A string | `"text"` | Text, even when it looks like JSON |
+| A string | `"base64"` or `"hex"` | The decoded bytes (`application/octet-stream`) |
+| A string | `"json"` | A JSON string value, with quotes |
+
+Text and binary go to the broker only: they are never routed to a Cumulocity API, `cumulocityType` does not apply,
+and the mapper does not fill in the device identity or topic levels. Returning the object is therefore still the
+better choice for JSON. In Dry Run, a binary result shows the Base64 or hexadecimal text it was decoded from.
+
+Connectors that carry a content type: Webhook (external system, not the Cumulocity API), AMQP and AMQP 1.0, MQTT 5, and
+Kafka (the `content-type` record header). Other connectors send the bytes without one.
 
 **Context Properties, available via `context.getConfig()`**
 
@@ -556,7 +640,8 @@ properties:
 | `targetAPI` | All | The Cumulocity target API (e.g. `"MEASUREMENT"`, `"EVENT"`). |
 | `externalId` | All | The resolved external ID of the source device (present when `useExternalId` is enabled on the mapping). |
 | `aliasMap` | SparkPlug B only | A `{ metricName → alias }` map loaded from the `sparkPlugB_NBIRTH` (or `sparkPlugB_DBIRTH`) fragment stored on the device managed object during inbound BIRTH processing. Use it to include numeric aliases in outbound NCMD / DCMD metrics so that the edge node can match them without a full name lookup: <br>`const aliasMap = context.getConfig().aliasMap \|\| {};`<br>`function metric(name, type, value) {`<br>`  const m = { name, type, value };`<br>`  if (aliasMap[name] !== undefined)`<br>`    m.alias = parseInt(aliasMap[name], 10);`<br>`  return m;`<br>`}` |
-| `isActive` | SparkPlug B only | Boolean flag reflecting the current online/offline state of the target Edge Node or Device. Set to `true` when a NBIRTH / DBIRTH / NDATA / DDATA message was last received, and `false` after a NDEATH / DDEATH message. Defaults to `true` when no status fragment is present yet. Use it to suppress outbound commands to devices that have gone offline: <br>`if (!context.getConfig().isActive) {`<br>`  return null; // device offline, suppress command`<br>`}` |
+| `isActive` | SparkPlug B only | Boolean flag reflecting the online/offline state of the **Edge Node** (fragment `sparkPlugB_isActive`). `true` after NBIRTH / NDATA, `false` after NDEATH. It does not describe an individual device: use `deviceActiveMap` for that. Defaults to `true` when no status fragment is present yet. Use it to suppress outbound commands to an Edge Node that has gone offline: <br>`if (!context.getConfig().isActive) {`<br>`  return null; // node offline, suppress command`<br>`}` |
+| `deviceActiveMap` | SparkPlug B only | A `{ deviceId → boolean }` map built from the `sparkPlugB_isActive_<deviceId>` fragments on the Edge Node managed object. Use it to check the status of one device before building a DCMD. A device without a recorded status counts as active. See [SparkPlug B](/c8y-pkg-dynamic-mapper/introduction/sparkplugb). |
 
 :::important Important: Webhook with Cumulocity Internal
 **Using Webhook connectors with Cumulocity Internal enabled:**
@@ -713,7 +798,7 @@ When your Smart Function receives a message, you can access metadata information
   **Note:** The publisher must include the `clientId` as a user property when publishing. Not available for MQTT
   3.1.1 connections.
 - **External ID** (outbound only): Access the device's external ID using `context.getExternalId()` or
-  `context.getConfig().externalId`. This requires **Use external id** and an **External Id type** on the mapping.
+  `context.getConfig().externalId`. This requires **Use external id** and an **External id type** on the mapping.
   Smart Functions do not receive an `_IDENTITY_` payload node.
 - **Cumulocity Source ID** (outbound only): Access the device's internal Cumulocity ID using `msg.sourceId`.
 

@@ -42,15 +42,13 @@ export const TransformationTypeDescriptions = {
   [TransformationType.DEFAULT]: 'Deprecated — uses the legacy substitution logic without custom processing. Use JSONata instead for new mappings.',
   [TransformationType.SMART_FUNCTION]: 'Executes a predefined Smart Function for data transformation and create payload for Cumulocity API calls. Supports setting sourceId to route data to different devices',
   [TransformationType.JSONATA]: 'Uses JSONata query and transformation language for data mapping',
-  [TransformationType.EXTENSION_JAVA]: 'Java extension returns domain objects (CumulocityObject[] for inbound, DeviceMessage[] for outbound) using Smart Java Function pattern with builder syntax. Supports setting sourceId to route data to different devices'
+  [TransformationType.EXTENSION_JAVA]: 'Java extension returns domain objects (CumulocityObject[] for inbound, DeviceMessage[] for outbound; an outbound payload can be JSON, text or bytes) using Smart Java Function pattern with builder syntax. Supports setting sourceId to route data to different devices'
 } as const;
 
 export const MappingTypeLabels = {
   [MappingType.JSON]: 'JSON Payload',
   [MappingType.FLAT_FILE]: 'Flat File Payload',
   [MappingType.HEX]: 'Hexadecimal Payload',
-  // eslint-disable-next-line @typescript-eslint/no-deprecated -- legacy type still rendered for not-yet-migrated mappings
-  [MappingType.PROTOBUF_INTERNAL]: 'PROTOBUF Payload (deprecated — use Any Payload)',
   // eslint-disable-next-line @typescript-eslint/no-deprecated
   [MappingType.EXTENSION_JAVA]: 'Payload parsed in Java Extension (deprecated — use Any Payload)',
   [MappingType.ANY_PAYLOAD]: 'Any Payload (e.g. SparkPlugB, Protobuf, XML)',
@@ -79,7 +77,6 @@ const BASE_STEPPER_CONFIGURATION: StepperConfiguration = {
   allowDefiningSubstitutions: true,
   showProcessorExtensionsSource: false,
   showProcessorExtensionsTarget: false,
-  showProcessorExtensionsInternal: false,
   allowTestTransformation: true,
   allowTestSending: true,
   allowTemplateExpansion: false,
@@ -154,26 +151,6 @@ Use the JSONata function "$number() to parse an hexadecimal string as a number, 
     // HEX uses same config as JSON (no overrides needed)
     stepperConfiguration: createStepperConfig({})
   },
-  // eslint-disable-next-line @typescript-eslint/no-deprecated -- legacy type still rendered for not-yet-migrated mappings
-  [MappingType.PROTOBUF_INTERNAL]: {
-    // Deprecated: not offered when creating a mapping, but still rendered for existing ones.
-    enabled: false,
-    description: gettext('Mapping parses payloads in PROTOBUF format by an internal extension.'),
-    transformationTypes: {
-      // Only the deprecated DEFAULT transformation is currently supported for Protobuf (internal) payloads.
-      // eslint-disable-next-line @typescript-eslint/no-deprecated
-      [Direction.INBOUND]: [TransformationType.DEFAULT],
-      // Direction not supported
-      [Direction.OUTBOUND]: [],
-    },
-    // PROTOBUF has significant differences: only specify what changes from base
-    stepperConfiguration: createStepperConfig({
-      ...CODE_DRIVEN_STEPPER_CONFIGURATION,
-      showProcessorExtensionsInternal: true,
-      allowTestTransformation: false,
-      allowTestSending: false
-    })
-  },
   // eslint-disable-next-line @typescript-eslint/no-deprecated
   [MappingType.EXTENSION_JAVA]: {
     // Hidden from the creation UI — existing mappings are migrated to ANY_PAYLOAD on load.
@@ -193,15 +170,18 @@ Use the JSONata function "$number() to parse an hexadecimal string as a number, 
     enabled: true,
     description: gettext(
       'Payload format is unknown or binary (e.g. SparkPlugB, Protobuf, XML). ' +
-      'Use a Smart Function (JavaScript) for in-process decoding, or a Java Extension for server-side processing.'),
+      'Use a Smart Function (JavaScript) for in-process decoding, or a Java Extension for server-side processing. ' +
+      'Outbound, the Smart Function or Java Extension returns the message as text (e.g. an AT command), or as ' +
+      'binary, and the mapper sends it unchanged.'),
     transformationTypes: {
       // Both JS Smart Function and Java Extension are supported for inbound any-payload mappings.
       [Direction.INBOUND]: [TransformationType.SMART_FUNCTION, TransformationType.EXTENSION_JAVA],
-      // Direction not supported
-      [Direction.OUTBOUND]: [],
+      // Outbound, both choose the wire format of each message they return (payloadEncoding: text, base64, hex).
+      [Direction.OUTBOUND]: [TransformationType.SMART_FUNCTION, TransformationType.EXTENSION_JAVA],
     },
     // Code-driven base. The per-transformation overrides in stepper-configuration.strategy.ts
-    // add the rest (target editor hidden, testing enabled, processor-extension selector for Java).
+    // add the rest (target editor hidden, testing enabled, processor-extension selector for Java,
+    // source editor for outbound, whose source is a regular Cumulocity JSON object).
     stepperConfiguration: createStepperConfig(CODE_DRIVEN_STEPPER_CONFIGURATION)
   },
   [MappingType.SPARKPLUGB]: {

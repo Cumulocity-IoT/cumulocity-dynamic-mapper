@@ -20,7 +20,7 @@
 import { FormGroup } from '@angular/forms';
 import { gettext } from '@c8y/ngx-components/gettext';
 import { FormlyFieldConfig } from '@ngx-formly/core';
-import { debounceTime, distinctUntilChanged, Observable, takeUntil } from 'rxjs';
+import { debounceTime, distinctUntilChanged, Observable, takeUntil, tap } from 'rxjs';
 import { API, Direction, Mapping, Qos, QOS_OPTIONS } from '../../shared';
 import { ExecutionFilterMode } from './execution-filter.model';
 import { deriveSampleTopicFromTopic, topicsHaveSameStructure } from '../../shared/mapping/util';
@@ -54,6 +54,7 @@ export interface PropertyFieldsHost {
   onTargetAPIChanged(targetAPI: string): void;
   onExecutionFilterChanged(): void;
   onCustomFilterEdited(expression: string | undefined): void;
+  validateCustomFilter(expression: string | undefined): Promise<void>;
   commitModel(): void;
   notifyMappingPropertyChanged(mapping: Mapping): void;
   describeQos(qos: unknown): string;
@@ -175,7 +176,8 @@ export function buildPropertyFields(host: PropertyFieldsHost): FormlyFieldConfig
             change: () => {
               const newTopic = host.form.get('publishTopic').value;
               const sampleControl = host.form.get('publishTopicSample');
-              if (topicsHaveSameStructure(newTopic, sampleControl.value)) {
+              // A trailing "#" of a publish topic is one level at runtime, not any number of levels.
+              if (topicsHaveSameStructure(newTopic, sampleControl.value, false)) {
                 return;
               }
               sampleControl.setValue(deriveSampleTopicFromTopic(newTopic));
@@ -195,7 +197,7 @@ export function buildPropertyFields(host: PropertyFieldsHost): FormlyFieldConfig
             placeholder: 'e.g. device/110',
             disabled: host.isFieldDisabled,
             description: gettext(
-              'The mapping topic sample must have the same structure and number of levels as the mapping topic. Wildcards, i.e. <code>+</code> in the mapping topic are replaced with concrete runtime values. This helps to identify the relevant positions in the substitutions'
+              'The mapping topic sample must have the same structure and number of levels as the mapping topic. Wildcards, i.e. <code>+</code> in the mapping topic are replaced with concrete runtime values. A trailing <code>#</code> matches any number of further levels, so the sample may be longer. This helps to identify the relevant positions in the substitutions'
             ),
             required: true
           },
@@ -211,7 +213,7 @@ export function buildPropertyFields(host: PropertyFieldsHost): FormlyFieldConfig
             placeholder: 'e.g. device/110',
             disabled: host.isFieldDisabled,
             description: gettext(
-              'The publish topic sample must have the same structure and number of levels as the publish topic. Wildcards, i.e. <code>+</code> in the publish topic are replaced with concrete runtime values. This helps to identify the relevant positions in the substitutions'
+              'The publish topic sample must have the same structure and number of levels as the publish topic. Wildcards, i.e. <code>+</code> or <code>#</code> in the publish topic are replaced with concrete runtime values, one level each. This helps to identify the relevant positions in the substitutions'
             ),
             required: true
           },
@@ -253,8 +255,12 @@ export function buildPropertyFields(host: PropertyFieldsHost): FormlyFieldConfig
                 void host.refreshFilterInventoryWarning(host.model.filterInventory);
               }
               field.formControl.valueChanges.pipe(
+                // Until the evaluation below has run, nobody knows whether the filter is fine: the control is
+                // pending, which holds back the stepper's Next, Save and the commit (a stale "valid" would let
+                // them through during the debounce). No distinctUntilChanged(): typing a character and deleting
+                // it again within the debounce would skip the evaluation and leave the control pending.
+                tap(() => field.formControl.markAsPending({ emitEvent: false })),
                 debounceTime(1500),
-                distinctUntilChanged(),
                 takeUntil(host.destroy$)
               ).subscribe(path => {
                 host.updateFilterInventoryExpressionResult(path);
@@ -298,8 +304,12 @@ export function buildPropertyFields(host: PropertyFieldsHost): FormlyFieldConfig
           props: {
             label: isInbound ? gettext('Target API') : gettext('Source API'),
             description: isOutbound
-              ? gettext('Used as a filter to select which mappings apply when a notification arrives.')
-              : undefined,
+              ? gettext(
+                  'Used as a filter to select which mappings apply when a notification arrives. <code>Custom</code> selects notifications that belong to none of the standard Cumulocity APIs.'
+                )
+              : gettext(
+                  'The Cumulocity API that receives the result: Alarm, Event, Measurement, Inventory, or Operation. <code>Custom</code> is for Smart Functions that call a Cumulocity microservice REST endpoint (<code>/service/...</code>) instead of a standard API.'
+                ),
             options: Object.keys(API)
               .filter((key) => key !== API.ALL.name)
               .map((key) => {
@@ -331,7 +341,7 @@ export function buildPropertyFields(host: PropertyFieldsHost): FormlyFieldConfig
               { label: gettext('Filter by fragment'), value: 'fragment' },
               { label: gettext('Custom filter'), value: 'custom' }
             ],
-            placeholder: gettext('Select a filter'),
+            placeholder: gettext('Select a filter (required)'),
             disabled: host.isFieldDisabled,
             required: true,
             change: () => host.onExecutionFilterChanged()
@@ -374,6 +384,9 @@ export function buildPropertyFields(host: PropertyFieldsHost): FormlyFieldConfig
           },
           hooks: {
             onInit: (field: FormlyFieldConfig) => {
+              // A saved mapping opens with its expression: check it now, not only after the first edit.
+              // Deferred: the control joins the form after this hook.
+              setTimeout(() => void host.validateCustomFilter(field.formControl.value));
               field.formControl.valueChanges.pipe(
                 debounceTime(500),
                 distinctUntilChanged(),

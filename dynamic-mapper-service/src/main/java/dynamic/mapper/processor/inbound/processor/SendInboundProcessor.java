@@ -108,6 +108,8 @@ public class SendInboundProcessor extends BaseProcessor {
             if (!context.hasError() && (wrapper == null || !wrapper.getCancellationRequested().get())
                     && !Thread.currentThread().isInterrupted()) {
                 context.runDeferredStateCommit();
+            } else {
+                context.runDeferredStateRollback();
             }
 
             // At least one request failed above (recorded via context.addError, not thrown) —
@@ -130,6 +132,7 @@ public class SendInboundProcessor extends BaseProcessor {
                 context.addError((ProcessingException) e);
             else
                 context.addError(new ProcessingException(errorMessage, e));
+            context.runDeferredStateRollback();
 
             if (context.affectsMappingStatus()) {
                 MappingStatus mappingStatus = mappingService.getMappingStatus(tenant, mapping);
@@ -243,7 +246,7 @@ public class SendInboundProcessor extends BaseProcessor {
             }
             mergedRequests.add(request);
         }
-        context.setRequests(mergedRequests);
+        context.replaceRequests(mergedRequests);
 
         log.info("{} - Merged {} measurement requests into one bulk request with {} measurements",
                 tenant, measurementRequests.size(), combinedMeasurements.size());
@@ -407,9 +410,9 @@ public class SendInboundProcessor extends BaseProcessor {
             }
 
         } catch (Exception e) {
-            if (context.getCurrentRequest() != null) {
-                context.getCurrentRequest().setError(e);
-            }
+            // The error belongs to THIS request. getCurrentRequest() is the LAST request of the context,
+            // so marking it here flagged an unrelated (often not yet sent) request as failed whenever
+            // the failing request was not the last one.
             request.setError(e);
             throw e;
         }

@@ -35,6 +35,7 @@ import dynamic.mapper.connector.core.callback.MessageFailureTracker;
 import dynamic.mapper.core.ServiceRegistry;
 import dynamic.mapper.processor.runtime.ProcessingResultWrapper;
 import dynamic.mapper.processor.util.ProcessingResultHelper;
+import dynamic.mapper.processor.util.ProcessingResultHelper.AckOutcome;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
@@ -51,7 +52,7 @@ public class AMQPCallback extends DefaultConsumer {
     private final String tenant;
     private final String connectorIdentifier;
     private final String connectorName;
-    private final ServiceConfiguration serviceConfiguration;
+    private final ServiceRegistry serviceRegistry;
     private final ExecutorService virtualThreadPool;
     private final boolean autoAck;
     private final MessageFailureTracker failureTracker;
@@ -76,8 +77,16 @@ public class AMQPCallback extends DefaultConsumer {
         this.tenant = tenant;
         this.connectorIdentifier = connectorIdentifier;
         this.connectorName = connectorName;
-        this.serviceConfiguration = serviceRegistry.getServiceConfiguration(tenant);
+        this.serviceRegistry = serviceRegistry;
         this.virtualThreadPool = serviceRegistry.getVirtualThreadPool();
+    }
+
+    /**
+     * The tenant's current configuration, looked up per use: the registry replaces the object when the
+     * configuration is saved, so a copy captured at construction kept the old {@code logPayload}.
+     */
+    private ServiceConfiguration serviceConfiguration() {
+        return serviceRegistry.getServiceConfiguration(tenant);
     }
 
     @Override
@@ -104,7 +113,7 @@ public class AMQPCallback extends DefaultConsumer {
                         .metadata(amqpMetadata(envelope, properties))
                         .build();
 
-                if (serviceConfiguration.getLogPayload()) {
+                if (serviceConfiguration().getLogPayload()) {
                     log.info("{} - INITIAL: message on routing key: [{}], connector: {}, {}",
                             tenant, routingKey, connectorName, connectorIdentifier);
                 }
@@ -112,7 +121,7 @@ public class AMQPCallback extends DefaultConsumer {
                 // Process the message
                 ProcessingResultWrapper<?> processedResults = genericMessageCallback.onMessage(connectorMessage);
 
-                if (serviceConfiguration.getLogPayload()) {
+                if (serviceConfiguration().getLogPayload()) {
                     log.info("{} - PREPARING_RESULTS: message on routing key: [{}], connector: {}",
                             tenant, routingKey, connectorIdentifier);
                 }
@@ -122,19 +131,11 @@ public class AMQPCallback extends DefaultConsumer {
                 // With autoAck=true the broker already considers the message delivered, so nothing to do.
                 if (this.getChannel() != null && !autoAck) {
                     String failureKey = failureKey(properties, routingKey, body);
-                    if (ProcessingResultHelper.awaitAckable(processedResults, tenant, topic, log)) {
-                        failureTracker.clear(failureKey);
-                        this.getChannel().basicAck(deliveryTag, false);
-                    } else if (failureTracker.recordFailureReachedLimit(failureKey)) {
-                        log.error("{} - Dropping AMQP message after {} failed attempts: routing key: [{}], connector: {}",
-                                tenant, failureTracker.limit(), routingKey, connectorIdentifier);
-                        this.getChannel().basicAck(deliveryTag, false);
-                    } else {
-                        this.getChannel().basicNack(deliveryTag, false, true);
-                    }
+                    settle(deliveryTag, routingKey, failureKey,
+                            ProcessingResultHelper.awaitOutcome(processedResults, tenant, topic, log, null));
                 }
 
-                if (serviceConfiguration.getLogPayload()) {
+                if (serviceConfiguration().getLogPayload()) {
                     log.info("{} - PROCESSING_COMPLETED: message on routing key: [{}], connector: {}",
                             tenant, routingKey, connectorIdentifier);
                 }
@@ -143,15 +144,38 @@ public class AMQPCallback extends DefaultConsumer {
                 log.error("{} - Error processing AMQP message on routing key: [{}]",
                         tenant, routingKey, e);
 
-                // Reject message and requeue
+                // Reject message and requeue. An exception counts as a failed attempt like any other: it used to
+                // requeue without counting, so a message that always throws looped forever, with no delay.
                 try {
                     if (this.getChannel() != null && !autoAck) {
-                        this.getChannel().basicNack(deliveryTag, false, true);
+                        settle(deliveryTag, routingKey, failureKey(properties, routingKey, body), AckOutcome.RETRY);
                     }
-                } catch (IOException ex) {
+                } catch (Exception ex) {
                     log.error("{} - Error rejecting message", tenant, ex);
                 }
             }
+        }
+    }
+
+    /**
+     * Settles a delivery as {@link MessageFailureTracker#settle} decides: ack it, drop it (ack) at the limit, or
+     * wait and requeue it. The wait is because a requeue is redelivered at once: without it a message used up all its
+     * attempts within milliseconds of a Cumulocity outage starting.
+     */
+    private void settle(long deliveryTag, String routingKey, String failureKey, AckOutcome outcome)
+            throws IOException {
+        switch (failureTracker.settle(failureKey, outcome)) {
+            case ACK:
+                this.getChannel().basicAck(deliveryTag, false);
+                return;
+            case DROP:
+                log.error("{} - Dropping AMQP message after {} failed attempts: routing key: [{}], connector: {}",
+                        tenant, failureTracker.limit(), routingKey, connectorIdentifier);
+                this.getChannel().basicAck(deliveryTag, false);
+                return;
+            default:
+                failureTracker.awaitRetryDelay(failureKey);
+                this.getChannel().basicNack(deliveryTag, false, true);
         }
     }
 

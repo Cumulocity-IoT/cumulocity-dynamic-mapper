@@ -43,7 +43,7 @@ import {
 import { CodeTemplate, CodeTemplateMap, ServiceConfiguration, TemplateType } from '../../shared/configuration/configuration.model';
 import { captureMappingContentSnapshot } from '../../shared/mapping/util';
 import { MappingValidationError } from '../../shared/mapping/mapping-validation-error';
-import { DeploymentMapEntry } from '../../shared';
+import { DeploymentMapEntry, SAMPLE_TEMPLATES_EXTERNAL } from '../../shared';
 
 /**
  * Unit tests for the Phase 3 "stateless-but-mutating" editing operations moved from
@@ -453,6 +453,21 @@ describe('MappingStepperService', () => {
       expect(result.schemaSource).toBeUndefined();
     });
 
+    it('keeps a source template captured in Message Explorer when the target API changes (INBOUND)', () => {
+      const captured = '{"temperature":23.6,"unit":"C","source":"961837264"}';
+      const mapping = makeMapping({ direction: Direction.INBOUND, targetAPI: 'MEASUREMENT', sourceTemplate: captured });
+      service.applyTargetAPIChange(mapping, Direction.INBOUND, 'EVENT');
+
+      expect(mapping.sourceTemplate).toBe(captured);
+    });
+
+    it('still swaps a generic sample source template when the target API changes (INBOUND)', () => {
+      const mapping = makeMapping({ direction: Direction.INBOUND, targetAPI: 'EVENT', sourceTemplate: SAMPLE_TEMPLATES_EXTERNAL['MEASUREMENT'].replace(/"time":\s*"[^"]+"/, '"time": "2020-01-01T00:00:00.000Z"') });
+      service.applyTargetAPIChange(mapping, Direction.INBOUND, 'EVENT');
+
+      expect(JSON.parse(mapping.sourceTemplate as string).eventType).toBe('TestEvent');
+    });
+
     it('refreshes templates and returns the source schema for OUTBOUND', () => {
       const mapping = makeMapping({ direction: Direction.OUTBOUND });
       const result = service.applyTargetAPIChange(mapping, Direction.OUTBOUND, 'EVENT');
@@ -657,13 +672,6 @@ describe('MappingStepperService', () => {
       const mapping = makeMapping({ transformationType: TransformationType.SMART_FUNCTION });
       const result = await service.initializeEditorSession(mapping, makeStepperConfig(), new Subject(), callbacks());
       expect(result.codeEditorLabel).toContain('Smart functions');
-    });
-
-    it('sets code-editor help/label for deprecated SUBSTITUTION_AS_CODE mappings', async () => {
-      const mapping = makeMapping({ transformationType: TransformationType.SUBSTITUTION_AS_CODE });
-      const result = await service.initializeEditorSession(mapping, makeStepperConfig(), new Subject(), callbacks());
-      expect(result.codeEditorLabel).toContain('creating substitutions');
-      expect(result.codeEditorHelp).toContain('creating substitutions');
     });
 
     it('reports editorTemplatesReadOnly=false when the user has admin or create role', async () => {

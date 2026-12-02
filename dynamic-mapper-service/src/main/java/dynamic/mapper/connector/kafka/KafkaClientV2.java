@@ -56,6 +56,8 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
+import java.nio.charset.StandardCharsets;
+
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -63,6 +65,7 @@ import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringDeserializer;
+import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
@@ -111,7 +114,7 @@ public class KafkaClientV2 extends AConnectorClient {
     private static final String KAFKA_PRODUCER_PROPERTIES = "/kafka-producer.properties";
 
     // Kafka clients
-    private KafkaProducer<String, String> kafkaProducer;
+    private KafkaProducer<String, byte[]> kafkaProducer;
     private AdminClient adminClient;
 
     // Properties
@@ -171,6 +174,26 @@ public class KafkaClientV2 extends AConnectorClient {
         wireFromRegistry(serviceRegistry, services, connectorRegistry, connectorConfiguration,
                 dispatcher, additionalSubscriptionIdTest, tenant);
         initializeManagers();
+    }
+
+    /**
+     * The send code builds {@code ProducerRecord<String, byte[]>}, so the key and value serializers are not
+     * configurable: a custom {@code value.serializer} (for example the former default, StringSerializer) would
+     * fail every send with a ClassCastException.
+     */
+    private void forceProducerSerializers(Properties producerProps) {
+        forceProducerSerializer(producerProps, ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+        forceProducerSerializer(producerProps, ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG,
+                ByteArraySerializer.class);
+    }
+
+    private void forceProducerSerializer(Properties producerProps, String key, Class<?> required) {
+        Object configured = producerProps.get(key);
+        if (configured != null && !required.getName().equals(configured.toString())) {
+            log.warn("{} - Ignoring custom producer property {}={}: the connector requires {}", tenant, key,
+                    configured, required.getName());
+        }
+        producerProps.put(key, required.getName());
     }
 
     /**
@@ -377,7 +400,7 @@ public class KafkaClientV2 extends AConnectorClient {
         consumerProps.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class.getName());
         consumerProps.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class.getName());
         producerProps.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
-        producerProps.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
+        producerProps.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class.getName());
 
         // Apply custom properties last (they override defaults)
         if (customConsumerProps != null) {
@@ -387,6 +410,7 @@ public class KafkaClientV2 extends AConnectorClient {
         if (customProducerProps != null) {
             log.info("{} - Applying {} custom producer properties", tenant, customProducerProps.size());
             producerProps.putAll(customProducerProps);
+            forceProducerSerializers(producerProps);
         }
 
         this.kafkaConsumerProperties = consumerProps;
@@ -695,7 +719,16 @@ public class KafkaClientV2 extends AConnectorClient {
                         boolean anyFailed = false;
                         for (TopicPartition partition : records.partitions()) {
                             for (ConsumerRecord<String, String> record : records.records(partition)) {
-                                if (!processKafkaMessage(record, wrapper)) {
+                                boolean settled;
+                                try {
+                                    settled = processKafkaMessage(record, wrapper);
+                                } catch (Exception e) {
+                                    // Unexpected, not a failed pipeline. It used to escape to the catch below,
+                                    // which did not seek back: the poll position had moved past the rest of the
+                                    // batch, and the auto-commit or the next success committed past it.
+                                    settled = settleAfterUnexpectedError(record, wrapper, e);
+                                }
+                                if (!settled) {
                                     consumer.seek(partition, record.offset());
                                     anyFailed = true;
                                     break;
@@ -841,26 +874,62 @@ public class KafkaClientV2 extends AConnectorClient {
             KafkaConsumerWrapper wrapper,
             ProcessingResultWrapper<?> processedResults,
             int timeout) {
-        // topic-partition-offset is the same on every redelivery of the record
-        String recordKey = record.topic() + "-" + record.partition() + "@" + record.offset();
+        return settle(record, wrapper,
+                ProcessingResultHelper.awaitOutcome(processedResults, tenant, record.topic(), log, null));
+    }
+
+    /**
+     * Settles a record as {@link MessageFailureTracker#settle} decides: commit it, drop it (commit past it, so the
+     * partition does not block on it forever) at the limit, or leave it uncommitted so the loop seeks back to it.
+     *
+     * @return {@code true} if the record is settled and the loop may continue
+     */
+    private boolean settle(ConsumerRecord<String, String> record, KafkaConsumerWrapper wrapper,
+            ProcessingResultHelper.AckOutcome outcome) {
         MessageFailureTracker tracker = failureTracker();
-        if (ProcessingResultHelper.awaitAckable(processedResults, tenant, record.topic(), log)) {
-            tracker.clear(recordKey);
-            handleSuccessfulProcessing(record, wrapper);
-            return true;
+        switch (tracker.settle(recordKey(record), outcome)) {
+            case ACK:
+                handleSuccessfulProcessing(record, wrapper);
+                return true;
+            case DROP:
+                log.error("{} - Dropping record after {} failed attempts: topic: [{}], partition: {}, offset: {}, "
+                        + "connector: {}", tenant, tracker.limit(), record.topic(), record.partition(),
+                        record.offset(), connectorIdentifier);
+                handleSuccessfulProcessing(record, wrapper);
+                return true;
+            default:
+                log.warn("{} - Not committing topic: [{}], partition: {}, offset: {}", tenant, record.topic(),
+                        record.partition(), record.offset());
+                handleProcessingError(record, wrapper, 0);
+                return false;
         }
-        if (tracker.recordFailureReachedLimit(recordKey)) {
-            // Drop: commit past the record so the partition does not block on it forever
+    }
+
+    /**
+     * An exception escaped while processing a record. It counts as a failed attempt like any other: below the limit
+     * the record is not settled (the loop seeks back to it), at the limit it is dropped so the partition does not
+     * block on it forever. Package-private for unit tests.
+     *
+     * @return {@code true} if the record is dropped and the loop may continue; {@code false} if it must be redelivered
+     */
+    boolean settleAfterUnexpectedError(ConsumerRecord<String, String> record, KafkaConsumerWrapper wrapper,
+            Exception error) {
+        MessageFailureTracker tracker = failureTracker();
+        log.error("{} - Unexpected error processing record: topic: [{}], partition: {}, offset: {}, connector: {}",
+                tenant, record.topic(), record.partition(), record.offset(), connectorIdentifier, error);
+        if (tracker.recordFailureReachedLimit(recordKey(record))) {
             log.error("{} - Dropping record after {} failed attempts: topic: [{}], partition: {}, offset: {}, "
                     + "connector: {}", tenant, tracker.limit(), record.topic(), record.partition(),
                     record.offset(), connectorIdentifier);
             handleSuccessfulProcessing(record, wrapper);
             return true;
         }
-        log.warn("{} - Not committing topic: [{}], partition: {}, offset: {}", tenant, record.topic(),
-                record.partition(), record.offset());
-        handleProcessingError(record, wrapper, 0);
         return false;
+    }
+
+    /** topic-partition-offset: the same on every redelivery of the record. */
+    private static String recordKey(ConsumerRecord<?, ?> record) {
+        return record.topic() + "-" + record.partition() + "@" + record.offset();
     }
 
     private volatile MessageFailureTracker failureTracker;
@@ -1041,8 +1110,35 @@ public class KafkaClientV2 extends AConnectorClient {
         return kafkaProducer != null && connectionStateManager.isConnected();
     }
 
+    /** The Kafka default of delivery.timeout.ms, used when the producer properties do not set it. */
+    private static final long DEFAULT_DELIVERY_TIMEOUT_MS = 120_000;
+    /** Slack on top of the delivery timeout, so the producer's own failure arrives before ours. */
+    private static final long SEND_TIMEOUT_MARGIN_MS = 1_000;
+
+    /**
+     * How long to wait for the result of a send. The producer gives up on a record after delivery.timeout.ms and
+     * never sends it afterwards, so waiting that long (plus a margin) means a record is either delivered or
+     * dropped for good when this returns. Waiting less, as a fixed 10 seconds did next to a delivery timeout of 15,
+     * treated a record as failed while it was still in the producer's buffer: it was sent when the broker came
+     * back, and the redelivered notification sent it again.
+     */
+    long sendTimeoutMillis() {
+        long delivery = DEFAULT_DELIVERY_TIMEOUT_MS;
+        Properties properties = kafkaProducerProperties;
+        Object configured = properties == null ? null : properties.get("delivery.timeout.ms");
+        if (configured != null) {
+            try {
+                delivery = Long.parseLong(configured.toString().trim());
+            } catch (NumberFormatException e) {
+                log.warn("{} - Ignoring invalid delivery.timeout.ms: {}", tenant, configured);
+            }
+        }
+        return delivery + SEND_TIMEOUT_MARGIN_MS;
+    }
+
     /** Timeouts and retriable errors of the producer mean the broker could not be reached, not a bad message. */
-    private static boolean isBrokerUnavailable(Throwable error) {
+    @Override
+    protected boolean isBrokerUnavailable(Throwable error) {
         Throwable current = error;
         for (int depth = 0; current != null && depth < 10; depth++) {
             if (current instanceof org.apache.kafka.common.errors.RetriableException
@@ -1064,58 +1160,25 @@ public class KafkaClientV2 extends AConnectorClient {
             return;
         }
 
-        var requests = context.getRequests();
-        if (requests == null || requests.isEmpty()) {
-            log.warn("{} - No requests to publish for mapping: {}", tenant, context.getMapping().getName());
-            return;
-        }
-
         String key = context.getKey();
 
-        // Process each request
-        for (int i = 0; i < requests.size(); i++) {
-            DynamicMapperRequest request = requests.get(i);
-
-            if (request == null || request.getRequest() == null) {
-                log.warn("{} - Skipping null request or payload ({}/{})", tenant, i + 1, requests.size());
-                continue;
+        forEachPublishable(context, item -> {
+            ProducerRecord<String, byte[]> record = new ProducerRecord<>(item.topic(), key, item.payload());
+            if (item.request().getContentType() != null) {
+                record.headers().add("content-type", item.request().getContentType().getBytes(StandardCharsets.UTF_8));
             }
 
-            String payload = request.getRequest();
-            // Use the publishTopic from the request, fallback to context if not set
-            String topic = request.getPublishTopic() != null ? request.getPublishTopic() : context.getResolvedPublishTopic();
+            Future<RecordMetadata> future = kafkaProducer.send(record);
+            RecordMetadata metadata = future.get(sendTimeoutMillis(), TimeUnit.MILLISECONDS);
 
-            if (topic == null || topic.isEmpty()) {
-                log.warn("{} - No topic specified for request ({}/{}), skipping", tenant, i + 1, requests.size());
-                request.setError(new Exception("No publish topic specified"));
-                continue;
+            if (context.getMapping().getDebug() || serviceConfiguration.getLogPayload()) {
+                log.info("{} - Published to Kafka ({}): topic=[{}], partition: {}, offset: {}, mapping: {}",
+                        tenant, item.position(), item.topic(), metadata.partition(), metadata.offset(),
+                        context.getMapping().getName());
+            } else {
+                log.debug("{} - Published to Kafka ({}): topic=[{}]", tenant, item.position(), item.topic());
             }
-
-            ProducerRecord<String, String> record = new ProducerRecord<>(topic, key, payload);
-
-            try {
-                Future<RecordMetadata> future = kafkaProducer.send(record);
-                RecordMetadata metadata = future.get(10, TimeUnit.SECONDS);
-
-                if (context.getMapping().getDebug() || serviceConfiguration.getLogPayload()) {
-                    log.info("{} - Published to Kafka ({}/{}): topic=[{}], partition: {}, offset: {}, mapping: {}",
-                            tenant, i + 1, requests.size(), topic, metadata.partition(), metadata.offset(), context.getMapping().getName());
-                } else {
-                    log.debug("{} - Published to Kafka ({}/{}): topic=[{}]", tenant, i + 1, requests.size(), topic);
-                }
-
-            } catch (Exception e) {
-                String errorMessage = String.format("%s - Error publishing to Kafka topic: [%s] (%d/%d)", tenant, topic, i + 1, requests.size());
-                log.error(errorMessage, e);
-                if (isBrokerUnavailable(e)) {
-                    // Not a problem of the message: retry it, do not count it, and do not acknowledge it
-                    failPublishUnavailable(context, request, e);
-                } else {
-                    request.setError(e);
-                    context.addError(new ProcessingException(errorMessage, e));
-                }
-            }
-        }
+        });
     }
 
     @Override

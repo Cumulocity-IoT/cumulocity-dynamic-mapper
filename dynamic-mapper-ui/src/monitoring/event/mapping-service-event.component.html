@@ -165,7 +165,7 @@
 
     <c8y-list-group>
       <c8y-li-timeline *c8yFor="let event of events$| async; loadMore: 'auto'; let i = index">
-        {{ event.time | c8yDate: 'MMM d, y, h:mm:ss a' }}
+        {{ event.time | c8yDate: 'medium' }}
         <c8y-li role="listitem">
           <div class="d-flex">
             <div class="col-md-6">
@@ -181,6 +181,12 @@
                 (click)="downloadMappingMo(event)" translate>
                 <i c8yIcon="download-archive"></i> Download MO
               </button>
+              @if (isDeletableMapping(event)) {
+              <button class="btn btn-xs btn-danger m-l-8" title="{{ 'Delete the mapping that could not be loaded' | translate }}"
+                (click)="deleteMapping(event)" translate>
+                <i c8yIcon="delete"></i> Delete mapping
+              </button>
+              }
               }
             </div>
             <div class="col-md-2">

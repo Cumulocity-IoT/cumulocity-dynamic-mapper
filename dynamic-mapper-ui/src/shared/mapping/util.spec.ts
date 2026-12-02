@@ -22,13 +22,13 @@ import { FormControl, FormGroup } from '@angular/forms';
 import {
   applyCodeTemplateSample,
   deriveSampleTopicFromTopic,
-  isFilterOutboundUnique,
-  isMappingTopicUnique,
   isWildcardTopic,
   normalizeTopic,
   splitTopicExcludingSeparator,
   splitTopicIncludingSeparator,
   checkTopicsInboundAreValid,
+  checkTopicsOutboundAreValid,
+  topicsHaveSameStructure,
   stripTemplateMetadataTags,
   translateValidationErrorCode,
   buildBackendErrorMessage,
@@ -203,70 +203,6 @@ describe('isWildcardTopic', () => {
 
   it('should return false for empty string', () => {
     expect(isWildcardTopic('')).toBe(false);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// isMappingTopicUnique
-// ---------------------------------------------------------------------------
-
-describe('isMappingTopicUnique', () => {
-  it('should return true when there are no other mappings', () => {
-    const mapping = makeMapping({ mappingTopic: 'a/b/c' });
-    expect(isMappingTopicUnique(mapping, [])).toBe(true);
-  });
-
-  it('should return true when topic does not overlap with others', () => {
-    const mapping = makeMapping({ id: '1', mappingTopic: 'a/b/c' });
-    const others = [makeMapping({ id: '2', mappingTopic: 'x/y/z' })];
-    expect(isMappingTopicUnique(mapping, others)).toBe(true);
-  });
-
-  it('should return true when the only overlap is with itself', () => {
-    const mapping = makeMapping({ id: '1', mappingTopic: 'a/b' });
-    const others = [makeMapping({ id: '1', mappingTopic: 'a/b' })];
-    expect(isMappingTopicUnique(mapping, others)).toBe(true);
-  });
-
-  it('should return false when another mapping has a prefix overlap', () => {
-    const mapping = makeMapping({ id: '1', mappingTopic: 'a/b' });
-    const others = [makeMapping({ id: '2', mappingTopic: 'a/b/c' })];
-    expect(isMappingTopicUnique(mapping, others)).toBe(false);
-  });
-
-  it('should return false when this mapping is a prefix of another', () => {
-    const mapping = makeMapping({ id: '1', mappingTopic: 'a/b/c' });
-    const others = [makeMapping({ id: '2', mappingTopic: 'a/b' })];
-    expect(isMappingTopicUnique(mapping, others)).toBe(false);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// isFilterOutboundUnique
-// ---------------------------------------------------------------------------
-
-describe('isFilterOutboundUnique', () => {
-  it('should return true when there are no other mappings', () => {
-    const mapping = makeMapping({ filterMapping: 'filter1' });
-    expect(isFilterOutboundUnique(mapping, [])).toBe(true);
-  });
-
-  it('should return true when filter does not match any other mapping', () => {
-    const mapping = makeMapping({ id: '1', filterMapping: 'filterA' });
-    const others = [makeMapping({ id: '2', filterMapping: 'filterB' })];
-    expect(isFilterOutboundUnique(mapping, others)).toBe(true);
-  });
-
-  it('should return true when matching mapping is itself', () => {
-    const mapping = makeMapping({ id: '1', filterMapping: 'filterA' });
-    const others = [makeMapping({ id: '1', filterMapping: 'filterA' })];
-    expect(isFilterOutboundUnique(mapping, others)).toBe(true);
-  });
-
-  it('should return false when another mapping has the same filter', () => {
-    const mapping = makeMapping({ id: '1', filterMapping: 'filterA' });
-    const others = [makeMapping({ id: '2', filterMapping: 'filterA' })];
-    expect(isFilterOutboundUnique(mapping, others)).toBe(false);
   });
 });
 
@@ -867,6 +803,63 @@ describe('applyCodeTemplateSample', () => {
     expect(mapping.mappingTopicSample).not.toBe('measurements/berlin_01');
   });
 
+  it('seeds the sample for an OUTBOUND ANY_PAYLOAD mapping but not for INBOUND ANY_PAYLOAD', () => {
+    const outbound = makeMapping({ direction: Direction.OUTBOUND, sourceTemplate: '{}' });
+    applyCodeTemplateSample(outbound, template({ sampleTopic: 'command/berlin_01' }), MappingType.ANY_PAYLOAD, Direction.OUTBOUND);
+    expect(outbound.sourceTemplate).toBe('{"sensorData":{"temp_val":23.5}}');
+    expect(outbound.publishTopicSample).toBe('command/berlin_01');
+
+    const inbound = makeMapping({ sourceTemplate: '{}', mappingTopicSample: '' });
+    applyCodeTemplateSample(inbound, template(), MappingType.ANY_PAYLOAD, Direction.INBOUND);
+    expect(inbound.sourceTemplate).toBe('{}');
+    expect(inbound.mappingTopicSample).toBe('');
+  });
+
+  it('seeds the publish topic from @publishTopic for OUTBOUND only', () => {
+    const outbound = makeMapping({ direction: Direction.OUTBOUND, sourceTemplate: '{}', publishTopic: '' });
+    applyCodeTemplateSample(outbound, template({ publishTopic: 'command/+' }), MappingType.ANY_PAYLOAD, Direction.OUTBOUND);
+    expect(outbound.publishTopic).toBe('command/+');
+
+    const inbound = makeMapping({ sourceTemplate: '{}', mappingTopic: '' });
+    applyCodeTemplateSample(inbound, template({ publishTopic: 'command/+' }), MappingType.JSON, Direction.INBOUND);
+    expect(inbound.publishTopic).not.toBe('command/+');
+  });
+
+  it('seeds the target API from @targetAPI for every mapping type and direction, and ignores an unknown API', () => {
+    const outbound = makeMapping({ direction: Direction.OUTBOUND, targetAPI: 'MEASUREMENT' });
+    applyCodeTemplateSample(outbound, template({ targetAPI: 'OPERATION' }), MappingType.ANY_PAYLOAD, Direction.OUTBOUND);
+    expect(outbound.targetAPI).toBe('OPERATION');
+
+    const inboundBinary = makeMapping({ targetAPI: 'MEASUREMENT', mappingTopic: '' });
+    applyCodeTemplateSample(inboundBinary, template({ targetAPI: 'ALARM', mappingTopic: 'a/+' }), MappingType.ANY_PAYLOAD, Direction.INBOUND);
+    expect(inboundBinary.targetAPI).toBe('ALARM');
+    expect(inboundBinary.mappingTopic).toBe('a/+');
+
+    const unknown = makeMapping({ targetAPI: 'MEASUREMENT' });
+    applyCodeTemplateSample(unknown, template({ targetAPI: 'NOPE' }), MappingType.JSON, Direction.INBOUND);
+    expect(unknown.targetAPI).toBe('MEASUREMENT');
+  });
+
+  it('seeds the execution filter from @filterMapping for OUTBOUND only', () => {
+    const outbound = makeMapping({ direction: Direction.OUTBOUND, sourceTemplate: '{}', filterMapping: '' });
+    applyCodeTemplateSample(outbound, template({ filterMapping: '$exists(c8y_Command)' }), MappingType.ANY_PAYLOAD, Direction.OUTBOUND);
+    expect(outbound.filterMapping).toBe('$exists(c8y_Command)');
+
+    const inbound = makeMapping({ sourceTemplate: '{}', filterMapping: 'true' });
+    applyCodeTemplateSample(inbound, template({ filterMapping: '$exists(c8y_Command)' }), MappingType.JSON, Direction.INBOUND);
+    expect(inbound.filterMapping).toBe('true');
+  });
+
+  it('seeds the mapping topic from @mappingTopic for INBOUND only', () => {
+    const inbound = makeMapping({ sourceTemplate: '{}', mappingTopic: '' });
+    applyCodeTemplateSample(inbound, template({ mappingTopic: 'testSmartInbound/+' }), MappingType.JSON, Direction.INBOUND);
+    expect(inbound.mappingTopic).toBe('testSmartInbound/+');
+
+    const outbound = makeMapping({ direction: Direction.OUTBOUND, sourceTemplate: '{}', mappingTopic: '' });
+    applyCodeTemplateSample(outbound, template({ mappingTopic: 'testSmartInbound/+' }), MappingType.JSON, Direction.OUTBOUND);
+    expect(outbound.mappingTopic).toBe('');
+  });
+
   it('leaves fields the template does not declare untouched', () => {
     const mapping = makeMapping({ sourceTemplate: '{}', mappingTopicSample: 'keep/me' });
 
@@ -884,5 +877,38 @@ describe('applyCodeTemplateSample', () => {
 
     expect(mapping.sourceTemplate).toBe('{}');
     expect(mapping.mappingTopicSample).toBe('');
+  });
+});
+
+describe('topicsHaveSameStructure', () => {
+  it('lets a trailing # of a mapping topic match any number of further levels', () => {
+    expect(topicsHaveSameStructure('a/#', 'a/x/y/z')).toBeTrue();
+    expect(topicsHaveSameStructure('a/b/#', 'a/b')).toBeTrue();
+    expect(topicsHaveSameStructure('a/b/#', 'a')).toBeFalse();
+  });
+
+  it('treats a trailing # of a publish topic as exactly one level', () => {
+    expect(topicsHaveSameStructure('a/#', 'a/x', false)).toBeTrue();
+    expect(topicsHaveSameStructure('a/#', 'a/x/y', false)).toBeFalse();
+  });
+
+  it('compares the fixed levels and the level count', () => {
+    expect(topicsHaveSameStructure('a/+/c', 'a/1/c')).toBeTrue();
+    expect(topicsHaveSameStructure('a/+/c', 'a/1/d')).toBeFalse();
+    expect(topicsHaveSameStructure('a/+/c', 'a/1')).toBeFalse();
+  });
+});
+
+describe('checkTopicsOutboundAreValid agrees with topicsHaveSameStructure for a trailing #', () => {
+  const group = (topic: string, sample: string) =>
+    new FormGroup({ publishTopic: new FormControl(topic), publishTopicSample: new FormControl(sample) });
+
+  it('rejects a longer sample, which topicsHaveSameStructure no longer keeps', () => {
+    expect(topicsHaveSameStructure('a/#', 'a/x/y', false)).toBeFalse();
+    expect(checkTopicsOutboundAreValid(group('a/#', 'a/x/y'))).not.toBeNull();
+  });
+
+  it('accepts a sample with one level for the #', () => {
+    expect(checkTopicsOutboundAreValid(group('a/#', 'a/x'))).toBeNull();
   });
 });

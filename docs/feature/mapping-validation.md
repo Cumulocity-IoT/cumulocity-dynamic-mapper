@@ -47,8 +47,37 @@ specific reason, rather than failing later on every message.
 
 If you bypass the UI (e.g. call the REST API directly), only the two backend layers apply.
 
+#### Checking without saving: `POST /mapping/validate`
+
+`POST /mapping/validate` (roles `ROLE_DYNAMIC_MAPPER_ADMIN` or `ROLE_DYNAMIC_MAPPER_CREATE`) runs
+`MappingValidator.validate()` on the mapping in the body and persists nothing. The answer is always
+200: `{ "valid": false, "errors": [codes], "details": [ValidationIssue] }`, with the same codes and
+details that a rejected save returns as a 422. It applies the rules in this document that only the
+backend knows (expression syntax, empty paths, `expandArray` outbound, array templates, extension
+required, mapping type constraints, retired types), so an API client, an import or a CI job can check a
+mapping before posting it. A mapping without a substitution list is validated like one with an empty
+list. Bean Validation is not applied (no `@Valid`), because a mapping under construction may lack
+required fields; the checks above report what they can.
+
+In the editor, **Save menu → Check on server** assembles the mapping exactly as a save does (templates
+and code encoded, on a copy, so the editor state is untouched), calls this endpoint, and shows the
+result in the same drawer a rejected save opens, with *Go to problem* for substitution issues.
+
 `MappingValidator.validate()` collects **all** applicable errors in one pass — it does not
 stop at the first failure — so an API response can list several violations at once.
+
+### Keeping the UI and the backend in sync
+
+The UI checks topics and samples while the user types, the backend repeats the checks on save, so
+the two implementations must agree. Two shared files in [`resources/validation/`](../../resources/validation)
+keep them honest:
+
+- `topic-cases.json`: inbound and outbound topic and sample pairs, each marked valid or invalid with the
+  error code the result must contain. The backend runs it in `MappingValidatorSharedCasesTest`, the UI in
+  `topic-validation-cases.spec.ts`. To change a rule, change the case file first; both builds then fail until
+  both validators follow.
+- `error-codes.json`: the error codes. `ValidationError` (backend) and `ValidationFormlyError` (UI) are each
+  compared with this list, so a code added on one side only fails a test.
 
 ### Error detail
 
@@ -92,6 +121,15 @@ single joined toast that closed the editor and discarded the work.
 
 ### Rules that apply to both directions
 
+#### 0. Retired types are rejected
+
+`MappingType.PROTOBUF_INTERNAL` and `TransformationType.SUBSTITUTION_AS_CODE` are no longer supported
+(`validateNotRetired`, error code `Retired_Mapping_Type_Or_Transformation_Type`). A mapping of such a
+type that already exists is not loaded at all: `MappingRepository` skips it and reports it once per
+managed object in the service events, naming the mapping and its managed object. Create a replacement
+(`ANY_PAYLOAD` with a Smart Function or a Java extension for Protobuf; a Smart Function for
+Substitution as Code), then delete the old managed object.
+
 #### 1. Source/target templates must be valid JSON
 
 - `sourceTemplate` must always parse as valid JSON. "Valid" is the lenient `org.json`
@@ -99,8 +137,8 @@ single joined toast that closed the editor and discarded the work.
   after the first value (`{"a":1} garbage`) and a bare word or number (`not json at all`, `42`).
   Unclosed objects and arrays, and empty or `null` templates, are rejected.
 - `targetTemplate` must parse as valid JSON **unless** the mapping is
-  `TransformationType.EXTENSION_JAVA`, or `MappingType` is `PROTOBUF_INTERNAL`,
-  `ANY_PAYLOAD`, or `SPARKPLUGB` (these produce/consume non-JSON or externally-defined
+  `TransformationType.EXTENSION_JAVA`, or `MappingType` is
+  `ANY_PAYLOAD` or `SPARKPLUGB` (these produce/consume non-JSON or externally-defined
   shapes, so the check is skipped).
 
 | Error code | Example (fails) | Example (passes) |
@@ -133,6 +171,8 @@ field is resolved at runtime.
 
 - `MappingType.ANY_PAYLOAD` requires `SMART_FUNCTION` — except when `transformationType`
   is `EXTENSION_JAVA` (a Java extension is also allowed to handle an unparsed/raw payload).
+  The rule holds in both directions: an outbound `ANY_PAYLOAD` mapping sends text or binary that the function or
+  extension builds (see [outbound-payload-formats.md](outbound-payload-formats.md)).
 - `MappingType.SPARKPLUGB` requires `SMART_FUNCTION` unconditionally.
 
 | Error code | Fails | Passes |
@@ -147,8 +187,8 @@ for OUTBOUND: `pathSource`) contains the token `_IDENTITY_.externalId` or
 `_IDENTITY_.c8ySourceId` as a whole word (`Mapping.definesDeviceIdentifier`; a longer name that
 merely starts with the token does not count).
 
-This check is **skipped entirely** when `mappingType` is `PROTOBUF_INTERNAL`,
-`ANY_PAYLOAD`, or `SPARKPLUGB`, or when `transformationType` is `EXTENSION_JAVA` or
+This check is **skipped entirely** when `mappingType` is
+`ANY_PAYLOAD` or `SPARKPLUGB`, or when `transformationType` is `EXTENSION_JAVA` or
 `SMART_FUNCTION` — those either resolve identity themselves in code, or have no
 substitution list to check.
 
@@ -196,6 +236,22 @@ generation drawer instead (see
 - a duplicate `pathTarget` (last writer wins);
 - an identity substitution using the token that does not match `useExternalId` (both tokens
   are accepted downstream).
+
+#### Filters must be valid JSONata
+
+The execution filter (`filterMapping`) and the inventory filter (`filterInventory`) must parse as JSONata
+(`validateFilterExpressions`, error code `Filter_Expression_Must_Be_Valid_JSONata`, with `field` set to
+the property that failed, plus the expression and the parser's message). A filter that does not parse never
+matches: the evaluators treat an expression they cannot evaluate as "no match", so the mapping would drop
+every message without any error. The check makes the same `jsonata(...)` call as the evaluators, so it cannot
+reject a filter that works today. An empty or blank filter means no filtering and is accepted.
+
+Only the syntax is checked. Whether the filter returns a boolean depends on the message it is evaluated
+against and stays a UI aid: the filter fields show the evaluated result and flag a non-boolean one.
+
+| Error code | Fails | Passes |
+|---|---|---|
+| `Filter_Expression_Must_Be_Valid_JSONata` | `filterMapping: "type ="`, `filterInventory: "has("` | `"type = 'c8y_Event'"`, `"$exists(c8y_Temperature)"`, `""` |
 
 ---
 

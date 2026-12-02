@@ -27,6 +27,7 @@ import { AlertService, BottomDrawerService } from '@c8y/ngx-components';
 import { GlobalContextService } from '@c8y/ngx-components/global-context';
 import { BsModalService } from 'ngx-bootstrap/modal';
 import { of, Subject } from 'rxjs';
+import { MonitoringService } from '../../monitoring/shared/monitoring.service';
 import { SubscriptionService } from '../core/subscription.service';
 import { MappingUnifiedEditorComponent } from './mapping-unified-editor.component';
 import { EditorSessionResult, MappingStepperService } from '../service/mapping-stepper.service';
@@ -244,7 +245,8 @@ describe('MappingUnifiedEditorComponent', () => {
       'createMapping',
       'refreshMappings',
       'reloadMappings',
-      'updateDefinedDeploymentMapEntry'
+      'updateDefinedDeploymentMapEntry',
+      'validateMapping'
     ]);
     mockMappingService.reloadMappings.and.resolveTo();
     mockRouter = jasmine.createSpyObj('Router', ['navigateByUrl'], { url: '/mappings/inbound/edit/42' });
@@ -297,6 +299,14 @@ describe('MappingUnifiedEditorComponent', () => {
         { provide: ActivatedRoute, useValue: activatedRoute },
         { provide: Location, useValue: jasmine.createSpyObj('Location', ['back', 'path']) },
         { provide: GlobalContextService, useValue: mockGlobalContextService },
+        {
+          provide: MonitoringService,
+          useValue: {
+            getMappingStatus: () => of([]),
+            startMonitoring: () => Promise.resolve(),
+            stopMonitoring: () => undefined
+          }
+        },
         // MappingPublishService injects SubscriptionService, whose real constructor takes a
         // FetchClient the test injector cannot provide (NG0201), so a spy is enough.
         { provide: SubscriptionService, useValue: mockSubscriptionService },
@@ -332,14 +342,6 @@ describe('MappingUnifiedEditorComponent', () => {
     it('opens on the General-settings tab for an EXTENSION_JAVA mapping', async () => {
       activatedRoute.snapshot.data['mappingEdit'].mapping = buildMapping({
         transformationType: TransformationType.EXTENSION_JAVA
-      });
-      await initEditor(component);
-      expect(component.currentStepIndex).toBe(TAB_GENERAL_SETTINGS);
-    });
-
-    it('opens on the General-settings tab for a PROTOBUF_INTERNAL mapping', async () => {
-      activatedRoute.snapshot.data['mappingEdit'].mapping = buildMapping({
-        mappingType: MappingType.PROTOBUF_INTERNAL
       });
       await initEditor(component);
       expect(component.currentStepIndex).toBe(TAB_GENERAL_SETTINGS);
@@ -458,11 +460,6 @@ describe('MappingUnifiedEditorComponent', () => {
       });
     });
 
-    it('hides the Testing tab for deprecated SUBSTITUTION_AS_CODE mappings', () => {
-      component.mapping = buildMapping({ transformationType: TransformationType.SUBSTITUTION_AS_CODE });
-      component.stepperConfiguration = buildConfig();
-      expect(component.isTabVisible(TAB_TEST_MAPPING)).toBe(false);
-    });
   });
 
   // configurationToYaml/yamlToConfiguration moved to mapping/shared/util.ts (shared with
@@ -541,6 +538,44 @@ describe('MappingUnifiedEditorComponent', () => {
    * here is the unified editor's OWN responsibility: assembling the request, and turning each
    * result status into navigation, an alert, or a tab.
    */
+  describe('saveDisabled and the inventory filter', () => {
+    beforeEach(() => {
+      component.mapping = buildMapping();
+      component.stepperConfiguration = buildConfig({ allowTemplateExpansion: false });
+      component.feature = { userHasMappingAdminRole: true } as any;
+      component.propertyFormly.addControl('filterInventory', new FormControl(''));
+    });
+
+    it('is enabled while the filter is fine', () => {
+      expect(component.saveDisabled).toBeFalse();
+    });
+
+    it('is disabled while the filter is flagged invalid or not boolean, and enabled again once fixed', () => {
+      const control = component.propertyFormly.get('filterInventory')!;
+
+      control.setErrors({ validationError: { message: 'The filter expression must return of boolean type' } });
+      expect(component.saveDisabled).toBeTrue();
+
+      control.setErrors(null);
+      expect(component.saveDisabled).toBeFalse();
+    });
+
+    it('is disabled while the filter is still being evaluated', () => {
+      const control = component.propertyFormly.get('filterInventory')!;
+
+      control.markAsPending({ emitEvent: false });
+      expect(component.saveDisabled).toBeTrue();
+
+      control.updateValueAndValidity({ emitEvent: false });
+      expect(component.saveDisabled).toBeFalse();
+    });
+
+    it('is not disabled by other form errors, which the commit reports and jumps to', () => {
+      component.propertyFormly.get('filterInventory')!.setErrors({ required: true });
+      expect(component.saveDisabled).toBeFalse();
+    });
+  });
+
   describe('onCommitButton', () => {
     function commitResolvesTo(result: CommitResult): void {
       mockCommitService.commitMapping.and.resolveTo(result);
@@ -686,6 +721,73 @@ describe('MappingUnifiedEditorComponent', () => {
 
       expect(mockBottomDrawerService.openDrawer).toHaveBeenCalled();
       expect(mockRouter.navigateByUrl).not.toHaveBeenCalled();
+    });
+
+    describe('Check on server', () => {
+      beforeEach(() => {
+        mockCommitService.encodeMappingForCommit.and.callFake((mapping: Mapping) => ({ mapping, contentChanged: true }));
+      });
+
+      it('saves nothing and reports success when the server finds no problems', async () => {
+        mockMappingService.validateMapping.and.resolveTo({ valid: true, errors: [] });
+
+        await component.onCheckOnServer();
+
+        expect(mockMappingService.validateMapping).toHaveBeenCalled();
+        expect(mockAlertService.success).toHaveBeenCalled();
+        expect(mockCommitService.commitMapping).not.toHaveBeenCalled();
+        expect(mockMappingService.saveDraft).not.toHaveBeenCalled();
+        expect(mockBottomDrawerService.openDrawer).not.toHaveBeenCalled();
+      });
+
+      it('validates a copy: the editor mapping is not changed by the encoding', async () => {
+        mockCommitService.encodeMappingForCommit.and.callFake((mapping: Mapping) => {
+          mapping.sourceTemplate = '{"encoded":true}';
+          return { mapping, contentChanged: true };
+        });
+        mockMappingService.validateMapping.and.resolveTo({ valid: true, errors: [] });
+        const before = component.mapping.sourceTemplate;
+
+        await component.onCheckOnServer();
+
+        expect(component.mapping.sourceTemplate).toBe(before);
+        expect(mockMappingService.validateMapping.calls.mostRecent().args[0].sourceTemplate).toBe('{"encoded":true}');
+      });
+
+      it('opens the validation drawer with the codes and details of a failed check', async () => {
+        mockMappingService.validateMapping.and.resolveTo({
+          valid: false,
+          errors: ['Substitution_Paths_Must_Not_Be_Empty'],
+          details: [{ code: 'Substitution_Paths_Must_Not_Be_Empty', index: 1 }]
+        });
+        mockBottomDrawerService.openDrawer.and.returnValue({
+          instance: { result: Promise.resolve({ action: 'close' }) }
+        } as any);
+
+        await component.onCheckOnServer();
+
+        const state = mockBottomDrawerService.openDrawer.calls.mostRecent().args[1] as any;
+        expect(state.initialState.errors).toEqual(['Substitution_Paths_Must_Not_Be_Empty']);
+        expect(state.initialState.issues).toEqual([{ code: 'Substitution_Paths_Must_Not_Be_Empty', index: 1 }]);
+        expect(mockAlertService.success).not.toHaveBeenCalled();
+      });
+
+      it('warns instead of calling the server when the mapping cannot be encoded', async () => {
+        mockCommitService.encodeMappingForCommit.and.returnValue({ error: 'Internal error in editor. Try again!' });
+
+        await component.onCheckOnServer();
+
+        expect(mockMappingService.validateMapping).not.toHaveBeenCalled();
+        expect(mockStepperService.raiseAlert).toHaveBeenCalledWith({ type: 'warning', text: 'Internal error in editor. Try again!' });
+      });
+
+      it('reports a failing request as an error alert', async () => {
+        mockMappingService.validateMapping.and.rejectWith(new Error('network down'));
+
+        await component.onCheckOnServer();
+
+        expect(mockAlertService.danger).toHaveBeenCalled();
+      });
     });
 
     it('stays open and raises no further alert on a failed save', async () => {

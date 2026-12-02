@@ -116,7 +116,8 @@ public class OutboundMessageDispatcher implements NotificationCallback {
         log.info("{} - Phase IV: Notification 2.0 connected over WebSocket, linked to connector: {}",
                 tenant, connectorClient.getConnectorName());
         if (connectorClient.getTenant() != null) {
-            notificationSubscriber.setDeviceConnectionStatus(connectorClient.getTenant(), 200);
+            notificationSubscriber.setDeviceConnectionStatus(connectorClient.getTenant(),
+                    connectorClient.getConnectorIdentifier(), 200);
         }
     }
 
@@ -126,7 +127,10 @@ public class OutboundMessageDispatcher implements NotificationCallback {
         // the Message Explorer works regardless of which connector type owns the WebSocket.
         // This is necessary in multi-tenant setups where the TEST connector may be the
         // only (or first) dispatcher available for opening the explorer WebSocket.
-        if (notification != null && notification.getMessage() != null
+        // Parsing the notification and compiling the source-id expression just for the explorer cost every
+        // notification a second parse even when no explorer session is open, which is almost always.
+        if (connectorClient.hasOutboundExplorerListeners()
+                && notification != null && notification.getMessage() != null
                 && ("CREATE".equals(notification.getOperation()) || "UPDATE".equals(notification.getOperation()))
                 && !(notification.getApi() != null && notification.getApi().equals(API.OPERATION)
                         && "UPDATE".equals(notification.getOperation()))) {
@@ -180,9 +184,11 @@ public class OutboundMessageDispatcher implements NotificationCallback {
     public void onClose(int statusCode, String reason) {
         log.info("{} - WebSocket connection closed", connectorClient.getTenant());
         if (reason != null && reason.contains("401"))
-            notificationSubscriber.setDeviceConnectionStatus(connectorClient.getTenant(), 401);
+            notificationSubscriber.setDeviceConnectionStatus(connectorClient.getTenant(),
+                    connectorClient.getConnectorIdentifier(), 401);
         else
-            notificationSubscriber.setDeviceConnectionStatus(connectorClient.getTenant(), null);
+            notificationSubscriber.setDeviceConnectionStatus(connectorClient.getTenant(),
+                    connectorClient.getConnectorIdentifier(), null);
     }
 
     @Override
@@ -207,8 +213,16 @@ public class OutboundMessageDispatcher implements NotificationCallback {
         // Extract tenant from notification
         String tenant = getTenantFromNotificationHeaders(notification.getNotificationHeaders());
 
-        // Check connector connection status (skip for testing)
-        if (!testing && !connectorClient.isConnected() && connectorClient.getConnectorType() != ConnectorType.TEST) {
+        // Check connector connection status (skip for testing). The cheap check: this runs for every notification
+        // on the WebSocket reader thread, and isConnected() can probe the broker.
+        if (!testing && !connectorClient.isReadyForOutbound() && connectorClient.getConnectorType() != ConnectorType.TEST) {
+            if (connectorClient.holdsOutboundWhileDisconnected()) {
+                // Returning the empty result would acknowledge the notification and lose the message. Report
+                // it as not deliverable instead: it stays queued in Cumulocity and arrives again later.
+                log.warn("{} - Notification message received but connector {} is not connected. Not acknowledging, "
+                        + "it stays queued in Cumulocity", tenant, connectorClient.getConnectorName());
+                return ProcessingResultWrapper.connectorUnavailable(connectorClient.getConnectorName());
+            }
             log.warn("{} - Notification message received but connector {} is not connected. Ignoring message..",
                     tenant, connectorClient.getConnectorName());
             return result;
@@ -383,7 +397,8 @@ public class OutboundMessageDispatcher implements NotificationCallback {
                 if (testMapping == null && contexts != null) {
                     boolean hasError = false;
                     for (ProcessingContext<?> context : contexts) {
-                        if (context != null && context.hasError()) {
+                        // hasFailure, as inbound: a publish failure is recorded on the request too
+                        if (context != null && context.hasFailure()) {
                             hasError = true;
                             break;
                         }

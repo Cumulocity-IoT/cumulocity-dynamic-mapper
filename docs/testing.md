@@ -27,12 +27,10 @@ Coverage matrix: payload formats × transformation types × direction.
 | FLAT_FILE | Outbound | 🚫 | 🚫 | 🚫 | 🚫 |
 | HEX | Inbound | ✅ | ✅ | ⬜ | ⬜ |
 | HEX | Outbound | 🚫 | 🚫 | 🚫 | 🚫 |
-| PROTOBUF_INTERNAL | Inbound | ✅ | n/a | n/a | ✅ |
-| PROTOBUF_INTERNAL | Outbound | 🚫 | 🚫 | 🚫 | 🚫 |
 | SPARKPLUGB | Inbound | n/a | n/a | ⬜ | n/a |
 | SPARKPLUGB | Outbound | n/a | n/a | ✅ | n/a |
 | ANY_PAYLOAD | Inbound | n/a | n/a | ⬜ | ⬜ |
-| ANY_PAYLOAD | Outbound | 🚫 | 🚫 | 🚫 | 🚫 |
+| ANY_PAYLOAD | Outbound | n/a | n/a | ✅ | ✅ |
 
 **Legend:** ✅ covered · ⬜ gap · n/a not applicable · 🚫 not supported (direction rejected by model)
 
@@ -64,14 +62,17 @@ These tests exercise individual processor steps in isolation using Mockito mocks
 | `DeserializationOutboundProcessorTest` | C8Y notification deserialization |
 | `EnrichmentOutboundProcessorTest` | External ID resolution, `_IDENTITY_` outbound |
 | `FlowOutboundProcessorTest` | Outbound flow-processor dispatch |
-| `FlowResultOutboundProcessorTest` | Outbound result collection |
+| `FlowResultOutboundProcessorTest` | Outbound result collection, including text, Base64 and hex payloads and content types |
+| `ExtensibleResultOutboundProcessorTest` | Java extension results: JSON unchanged, text, `byte[]`, `payloadEncoding`, content type |
+| `OutboundRawPayloadTest` (`processor/util/`) | The rules that decide how an outbound payload is sent: JSON, text, Base64/hex, `byte[]`, JSON-document handling |
+| `DynamicMapperRequestCompatibilityTest` (`model/`) | The all-args constructors of `DeviceMessage` and `DynamicMapperRequest` from earlier versions still exist |
 | `JSONataOutboundProcessorTest` | JSONata on C8Y payload, `filterMapping` evaluation |
 | `AbstractEnrichmentProcessorTest` (`processor/`) | Shared enrichment: status counters, GraalVM context acquisition, error handling |
 | `SendInboundProcessorParallelTest` | Parallel request emission to Cumulocity |
 | `AnyPayloadInboundTest` | ANY_PAYLOAD inbound via SMART_FUNCTION and EXTENSION_JAVA |
 | `SparkplugBDeserializerTest` (`inbound/deserializer/`) | Sparkplug B decoding |
 
-**Note:** HEX outbound, FLAT_FILE outbound, and ANY_PAYLOAD outbound are not supported directions and require no tests.
+**Note:** HEX outbound and FLAT_FILE outbound are not supported directions and require no tests. ANY_PAYLOAD outbound is supported with SMART_FUNCTION and EXTENSION_JAVA: see `OutboundRawPayloadTest`, `OutboundAnyPayloadPipelineIntegrationTest` and the connector tests below.
 
 ### 1.2 Unit Tests — Smart Functions (GraalVM)
 
@@ -148,6 +149,7 @@ These start at the dispatcher entry point (`InboundMessageDispatcher.onMessage()
 
 | Test Class / Method | What it verifies |
 |--------------------|-----------------|
+| `OutboundAnyPayloadPipelineIntegrationTest` | Any Payload outbound end to end through the real router with real GraalVM JavaScript and a Java extension: raw text, Base64/hex bytes, mixed output, `JSON.stringify` strings, invalid encoding fails; a mocked connector records what is published |
 | `OutboundPipelineIntegrationTest` | |
 | `testDispatcherOnNotification_MeasurementCreate` | Measurement → broker |
 | `testDispatcherOnNotification_EventCreate` | Event → broker |
@@ -196,7 +198,7 @@ These start at the dispatcher entry point (`InboundMessageDispatcher.onMessage()
 | `testMapping09_ConditionalFragmentCreation` | JSONata conditional |
 | `testMapping10_HexPayloadType` | HEX format |
 | `testMapping12_HexWithSubstitutions` | HEX + substitutions |
-| `testMapping14_ProtobufInternal` | PROTOBUF_INTERNAL format |
+| `testMapping14_ProtobufInternalIsRetired` | PROTOBUF_INTERNAL is recognised as retired (not loaded) |
 | `testMapping15_ExtensionJava` | Java extension processor |
 
 ### 1.5 Connector Unit Tests
@@ -210,6 +212,9 @@ All under `connector/`.
 | `AMQPClientTest` | AMQP initialization and configuration; QoS clamped to the connector capability; `supportedQos` reaching the specification |
 | `GooglePubSubClientTest` | Ack-before-processing vs. ack-after-success / nack-on-error; topic resolution; config validation |
 | `WebHookTest` | Webhook connector HTTP endpoint binding |
+| `WebHookPublishTest` | Webhook body bytes and `Content-Type` on the wire (real local HTTP server): JSON, text, binary, PUT/PATCH |
+| `AMQP10ClientPublishTest` | AMQP 1.0 bytes message vs text message, content type from the request or the connector |
+| `MQTT5ClientPublishTest` | MQTT 5 content type property |
 | `MappingSubscriptionManagerTest` (`core/client/`) | Reference-counted topic subscriptions, max-QoS-per-topic, QoS upgrade on add and on reconcile |
 | `ConnectorRetryReconnectTest` (`core/client/`) | Disconnect → retry → reconnect cycle |
 | `AConnectorClientSubscriptionInitRetryTest` (`core/client/`) | Retry of the initial subscription set-up |
@@ -261,12 +266,12 @@ All under `notification/`.
 | `MQTTServicePulsarClientTest` | Pulsar client construction and config |
 | `ConnectorConfigurationServiceTest` | Connector config CRUD, validation |
 
-**Missing:** MQTT5Client, KafkaClientV2, PulsarConnectorClient, AMQP10Client and HttpClient unit tests.
+**Missing:** broad unit tests for MQTT5Client, KafkaClientV2, PulsarConnectorClient, AMQP10Client and HttpClient. Only their outbound text/binary publish paths are covered (`MQTT5ClientPublishTest`, `KafkaClientV2BrokerOutageTest`, `PulsarConnectorClientTest`, `AMQP10ClientPublishTest`).
 
 ### 1.6 Gaps in Backend Tests
 
 > **Not supported** (rejected by `MappingTypeDescriptionMap` — `directionSupported: false`):
-> HEX outbound, FLAT_FILE outbound, PROTOBUF_INTERNAL outbound, ANY_PAYLOAD outbound.
+> HEX outbound, FLAT_FILE outbound.
 > These combinations do not exist and must **not** be tested.
 
 Previously tracked gaps — ANY_PAYLOAD inbound, Sparkplug B inbound, GraalVM sandbox security,
@@ -481,7 +486,10 @@ cy.c8yscrn('mapping-stepper-step2');
 
 ## 3. System / Shell Integration Tests
 
-**Location:** `resources/testing/integration/`
+**Location:** `resources/testing/integration/` — `run-tests.sh` (runner), `test-harness.sh` + `lib/` (helpers),
+`tests/mqtt/<inbound|outbound|extension|smartfunction>/` (broker tests), `tests/independent/<api|connectors|platform>/`
+(tests that ignore the g/m choice), `tools/` (test template, MQTT Service cert helper). See the
+[integration README](../resources/testing/integration/README.md) for the layout.
 **Prerequisites:** `c8y` CLI configured and authenticated; dynamic mapper microservice deployed
 
 Run all tests with `run-tests.sh` (see [3.4 Test Runner](#34-test-runner)).
@@ -540,6 +548,7 @@ Create a C8Y object or manage a subscription and verify the broker or mapper sta
 | `test-outbound-filter.sh` | filterMapping — selective forwarding |
 | `test-outbound-topic-resolution.sh` | Dynamic publish topic resolution |
 | `test-outbound-json-smartfunction.sh` | Smart Function: Measurement → MQTT JSON |
+| `test-outbound-anypayload-smartfunction.sh` | Any Payload outbound Smart Function: Operation → raw text command and Base64 binary, exact bytes on the broker |
 | `test-outbound-smartfunction-externalsource.sh` | Smart Function externalSource → _externalId_ topic (broker round-trip) |
 | `test-outbound-smartfunction-molookup.sh` | Smart Function outbound: Pattern 03 — getManagedObjectByExternalId — MO enrichment |
 | `test-outbound-static-subscription.sh` | Static subscription management |
@@ -559,14 +568,14 @@ Create a C8Y object or manage a subscription and verify the broker or mapper sta
 
 ### 3.4 Test Runner
 
-`run-tests.sh` is a menu-driven suite runner for all integration tests. It takes two kinds of
+`run-tests.sh` is a menu-driven test runner for all integration tests. It takes two kinds of
 token, in any order: **which tests** to run and **which broker** to run them against.
 
 ```
-./run-tests.sh [SUITE ...] [CONNECTOR]
+./run-tests.sh [TESTS ...] [CONNECTOR]
 ```
 
-**SUITE** — which tests:
+**TESTS** — which tests:
 
 | Token | Runs |
 |-------|------|
@@ -576,23 +585,33 @@ token, in any order: **which tests** to run and **which broker** to run them aga
 | `e` \| `extension` | Java processor-extension tests (§3.1b) |
 | `s` \| `smartfunc` | Smart Function pattern tests (§3.1a) |
 | `r` \| `reliability` | Reliability tests (§3.3) |
+| `x` \| `independent` | Only the tests that do not depend on the connector choice (scope `own` / `none`, see below) |
 | `<script-name>` | One script, with or without `.sh` |
 | `<n> [n2 …]` | One or more menu indices |
 | `<n>-<m>` | A range of menu indices, e.g. `3-7` |
 | _(omitted)_ | Interactive menu |
 
-**CONNECTOR** — which broker the MQTT tests drive (default `g`):
+**CONNECTOR** — which broker the tests with scope `mqtt` drive (default `g`):
 
 | Token | Broker |
 |-------|--------|
 | `g` | Generic MQTT — a public broker (`broker.hivemq.com`) |
 | `m` | Cumulocity MQTT Service — `CUMULOCITY_MQTT_SERVICE_PULSAR`, TLS `:9883`, X.509 client-certificate auth. Sets `DM_BROKER_MODE=c8y-mqtt-service` automatically |
 
-This is what lets the **same suite run against both brokers with no per-file edits** — the single
+This is what lets the **same tests run against both brokers with no per-file edits** — the single
 most useful property of the runner, and the one worth using before a release.
 
+Not every test needs a broker. Each catalogue entry has a **scope**: `mqtt` tests drive the broker and
+run against the selected connector; `own` tests create their own connector (HTTP, REST_POLLING,
+WEB_HOOK, the MQTT Service lifecycle, a broker-outage endpoint) and `none` tests need no broker (REST API
+and platform checks). `own` and `none` tests are *independent* of `g`/`m`: `all m` runs every `mqtt` test
+against the MQTT Service and every independent test once. `./run-tests.sh x` runs only the independent
+tests, and `./run-tests.sh --list` prints the catalogue with scope and path.
+
 ```bash
-./run-tests.sh                      # interactive: prompts for suite and connector
+./run-tests.sh                      # interactive: prompts for tests and connector
+./run-tests.sh x                    # only the tests independent of the connector (no g/m needed)
+./run-tests.sh --list               # catalogue: number, category, scope, script path
 ./run-tests.sh all                  # everything, public broker (default)
 ./run-tests.sh inbound m            # all inbound tests against the MQTT Service
 ./run-tests.sh 1 3 5 g              # menu items 1, 3, 5 against the public broker
@@ -603,8 +622,8 @@ most useful property of the runner, and the one worth using before a release.
 | Feature | Detail |
 |---------|--------|
 | Per-test cleanup | Passes `--cleanup` to every script automatically |
-| Suite summary | Pass / fail / skip counts + list of failed test names |
-| Fail-fast mode | `DM_STOP_ON_FAIL=1` aborts the suite on first failure |
+| Run summary | Pass / fail / skip counts + list of failed test names |
+| Fail-fast mode | `DM_STOP_ON_FAIL=1` aborts the run on first failure |
 | ANSI colours | Auto-disabled when stdout is piped or redirected |
 
 **Environment variables** (set before running; `run-tests.sh --help` prints the full list):

@@ -21,7 +21,7 @@
 import { AfterViewInit, ChangeDetectorRef, Directive, inject, OnDestroy, Injector, Signal, computed, signal, viewChild } from '@angular/core';
 import { afterNextRenderInZone } from '../../shared/misc/after-render';
 import { MappingCodeEditorSectionComponent } from './mapping-code-editor-section.component';
-import { FormGroup } from '@angular/forms';
+import { AbstractControl, FormGroup } from '@angular/forms';
 import { EditorComponent } from '@c8y/ngx-components/editor';
 import { Alert, AlertService, BottomDrawerService } from '@c8y/ngx-components';
 import { gettext } from '@c8y/ngx-components/gettext';
@@ -35,7 +35,7 @@ import {
   Direction,
   Extension,
   Feature,
-  isSubstitutionsAsCode,
+  isSmartFunction,
   JsonSchema,
   Mapping,
   StepperConfiguration,
@@ -236,6 +236,34 @@ export abstract class MappingEditorBase implements AfterViewInit, OnDestroy {
   get filterFormlyFields(): FormlyFieldConfig[] { return this.filterFormlyFieldsState(); }
   set filterFormlyFields(value: FormlyFieldConfig[]) { this.filterFormlyFieldsState.set(value); }
   propertyFormly = new FormGroup({});
+
+  /**
+   * The inventory filter is invalid, or does not return a boolean, or is still being evaluated. The General
+   * settings step flags the field while the user types; the form outlives the step, so this also holds
+   * after a tab switch.
+   */
+  readonly filterInventoryHint = gettext('The inventory filter must be valid and return a boolean result.');
+
+  /**
+   * Why "Next" is disabled on the General settings step, in words, or null when nothing is missing. The
+   * required execution filter has no default, so without this the button is just greyed out.
+   */
+  get generalStepHint(): string | null {
+    const form = this.propertyFormly;
+    if (form.get('executionFilterMode')?.hasError('required')) {
+      return gettext('Select an execution filter to continue.');
+    }
+    if (form.get('executionFilterValue')?.hasError('required')) {
+      return gettext('Enter the type or fragment name of the execution filter to continue.');
+    }
+    const missing = Object.values(form.controls).some(control => (control as AbstractControl).hasError('required'));
+    return missing ? gettext('Fill in the required fields to continue.') : null;
+  }
+
+  get filterInventoryBlocked(): boolean {
+    const control = this.propertyFormly.get('filterInventory');
+    return !!control && (control.pending || control.hasError('validationError'));
+  }
   isGenerateSubstitutionOpen = false;
 
   codeTemplateDecoded?: CodeTemplate;
@@ -629,7 +657,7 @@ export abstract class MappingEditorBase implements AfterViewInit, OnDestroy {
    * still be generated (the AI gets the base64 sample from the mapping).
    */
   get aiGenerationDisabled(): boolean {
-    const needsSourceEditor = !isSubstitutionsAsCode(this.mapping);
+    const needsSourceEditor = !isSmartFunction(this.mapping);
     return !!this.stepperViewModel?.config.readOnly
       || !this.aiAgentDeployed
       || (needsSourceEditor && !this.stepperViewModel?.config.showEditorSource);
@@ -676,7 +704,7 @@ export abstract class MappingEditorBase implements AfterViewInit, OnDestroy {
     try {
       const result = await drawer.instance.result;
 
-      if (isSubstitutionsAsCode(this.mapping)) {
+      if (isSmartFunction(this.mapping)) {
         if (typeof result === 'string' && result.trim()) {
           this.mappingCode = result;
 

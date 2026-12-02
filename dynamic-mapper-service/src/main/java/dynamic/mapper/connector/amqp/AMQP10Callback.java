@@ -30,6 +30,7 @@ import dynamic.mapper.processor.runtime.ProcessingResultWrapper;
 import dynamic.mapper.core.ServiceRegistry;
 import dynamic.mapper.model.Qos;
 import dynamic.mapper.processor.util.ProcessingResultHelper;
+import dynamic.mapper.processor.util.ProcessingResultHelper.AckOutcome;
 import jakarta.jms.BytesMessage;
 import jakarta.jms.Destination;
 import jakarta.jms.JMSException;
@@ -64,7 +65,7 @@ public class AMQP10Callback implements MessageListener {
     private final String connectorName;
     private final String subscriptionTopic;
     private final Qos qos;
-    private final ServiceConfiguration serviceConfiguration;
+    private final ServiceRegistry serviceRegistry;
     private final Session session;
     private final MessageFailureTracker failureTracker;
 
@@ -95,19 +96,28 @@ public class AMQP10Callback implements MessageListener {
         this.connectorName = connectorName;
         this.subscriptionTopic = subscriptionTopic;
         this.qos = qos;
-        this.serviceConfiguration = serviceRegistry.getServiceConfiguration(tenant);
+        this.serviceRegistry = serviceRegistry;
         this.session = session;
         this.failureTracker = MessageFailureTracker.forConfiguration(
                 () -> serviceRegistry.getServiceConfiguration(tenant));
+    }
+
+    /**
+     * The tenant's current configuration, looked up per use: the registry replaces the object when the
+     * configuration is saved, so a copy captured at construction kept the old {@code logPayload}.
+     */
+    private ServiceConfiguration serviceConfiguration() {
+        return serviceRegistry.getServiceConfiguration(tenant);
     }
 
     @Override
     public void onMessage(Message message) {
         try (TenantLogContext ignored = TenantLogContext.open(tenant)) {
             String address = resolveAddress(message);
+            byte[] payload = null;
 
             try {
-                byte[] payload = extractPayload(message);
+                payload = extractPayload(message);
                 if (payload == null) {
                     acknowledgeQuietly(message, address);
                     return;
@@ -126,7 +136,7 @@ public class AMQP10Callback implements MessageListener {
                         .payload(payload)
                         .build();
 
-                if (serviceConfiguration.getLogPayload()) {
+                if (serviceConfiguration().getLogPayload()) {
                     log.info("{} - INITIAL: AMQP 1.0 message on address: [{}], connector: {}, {}",
                             tenant, address, connectorName, connectorIdentifier);
                 }
@@ -143,7 +153,7 @@ public class AMQP10Callback implements MessageListener {
                     settle(message, address, payload, processedResults);
                 }
 
-                if (serviceConfiguration.getLogPayload()) {
+                if (serviceConfiguration().getLogPayload()) {
                     log.info("{} - PROCESSING_COMPLETED: AMQP 1.0 message on address: [{}], connector: {}",
                             tenant, address, connectorIdentifier);
                 }
@@ -151,22 +161,44 @@ public class AMQP10Callback implements MessageListener {
             } catch (Exception e) {
                 log.error("{} - Error processing AMQP 1.0 message on address: [{}]",
                         tenant, address, e);
+                // The exception was swallowed: the message stayed unacknowledged, and the acknowledge() of the next
+                // message settled it, which loses it (the hazard described above, for the exception path). Count it
+                // and recover the session like any failed attempt.
+                if (qos != Qos.AT_MOST_ONCE) {
+                    settleAfterError(message, address, payload);
+                }
             }
         }
     }
 
     private void settle(Message message, String address, byte[] payload,
             ProcessingResultWrapper<?> processedResults) {
-        String failureKey = failureKey(message, address, payload);
-        if (ProcessingResultHelper.awaitAckable(processedResults, tenant, address, log)) {
-            failureTracker.clear(failureKey);
-            acknowledgeQuietly(message, address);
-        } else if (failureTracker.recordFailureReachedLimit(failureKey)) {
-            log.error("{} - Dropping AMQP 1.0 message after {} failed attempts: address: [{}], connector: {}",
-                    tenant, failureTracker.limit(), address, connectorIdentifier);
-            acknowledgeQuietly(message, address);
-        } else {
-            recoverQuietly(address);
+        settle(message, address, failureKey(message, address, payload),
+                ProcessingResultHelper.awaitOutcome(processedResults, tenant, address, log, null));
+    }
+
+    private void settleAfterError(Message message, String address, byte[] payload) {
+        settle(message, address, failureKey(message, address, payload == null ? new byte[0] : payload),
+                AckOutcome.RETRY);
+    }
+
+    /**
+     * Settles a message as {@link MessageFailureTracker#settle} decides: acknowledge it, drop (acknowledge) it at the
+     * limit, or wait and recover the session so it is redelivered.
+     */
+    private void settle(Message message, String address, String failureKey, AckOutcome outcome) {
+        switch (failureTracker.settle(failureKey, outcome)) {
+            case ACK:
+                acknowledgeQuietly(message, address);
+                return;
+            case DROP:
+                log.error("{} - Dropping AMQP 1.0 message after {} failed attempts: address: [{}], connector: {}",
+                        tenant, failureTracker.limit(), address, connectorIdentifier);
+                acknowledgeQuietly(message, address);
+                return;
+            default:
+                failureTracker.awaitRetryDelay(failureKey);
+                recoverQuietly(address);
         }
     }
 

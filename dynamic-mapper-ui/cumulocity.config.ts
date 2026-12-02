@@ -119,8 +119,8 @@ export default {
         to: 'image/Dynamic_Mapper_Connector_New.png'
       },
       {
-        from: '../resources/image-optimized/Dynamic_Mapper_Mapping_Stepper_Substitution_Processor_Extension.png',
-        to: 'image/Dynamic_Mapper_Mapping_Stepper_Substitution_Processor_Extension.png'
+        from: '../resources/image-optimized/Dynamic_Mapper_Mapping_Stepper_Java_Extension.png',
+        to: 'image/Dynamic_Mapper_Mapping_Stepper_Java_Extension.png'
       },
       {
         from: '../resources/image-optimized/Dynamic_Mapper_Configuration_Processor_Extension_Plugin_Installed.png',

@@ -428,18 +428,37 @@ caps how often it will do so for the *same message*. The limit is the service co
 [`GooglePubSubClient`](../../dynamic-mapper-service/src/main/java/dynamic/mapper/connector/googlepubsub/GooglePubSubClient.java)
 through one counter,
 [`MessageFailureTracker`](../../dynamic-mapper-service/src/main/java/dynamic/mapper/connector/core/callback/MessageFailureTracker.java).
-Each retry-worthy failure (server error, timeout, cancellation, exception) is counted; on the
+The decision after the pipeline ran is one method, `MessageFailureTracker.settle`, which returns acknowledge, retry or
+drop; each connector keeps only its protocol call (an ack, a nack, a seek, a reconnect) and the timeout escalation of a
+retransmission is `escalatedTimeoutMs` in the same class. Each retry-worthy failure (server error, timeout, cancellation, exception) is counted; on the
 failure that reaches the limit the message is acknowledged and dropped, so one undigestible
 payload cannot block a subscription forever. The error stays in the mapping status. The count is
 per message, keyed by something that survives redelivery (a message id, an offset, or a hash of
 topic and payload, never a delivery tag), cleared as soon as the message succeeds, and bounded in
 memory (the oldest 10,000 are forgotten). `CustomWebSocketClient` (outbound notifications) uses the same tracker; `HttpPollingConnector` uses the tracker for a
 polled page that keeps failing, which it skips after the limit (server errors do not count there) (its own limit of 5 only drives the connector status,
-`RETRYING` to `FAILED`, for failed fetches); AMQP 1.0 has no limit because an unacknowledged message is not redelivered
-until the session restarts. Errors that a retry would only repeat (client errors, mapping errors
-without an HTTP status) are acknowledged at once and never counted. An outbound publish that fails
+`RETRYING` to `FAILED`, for failed fetches); AMQP 1.0 counts too, and recovers the session to redeliver a failed message
+(an unacknowledged one is not redelivered until the session restarts). Errors that a retry would only repeat (client
+errors such as a 400 or 404, mapping errors without an HTTP status) are acknowledged at once and never counted. Two
+kinds of failure below 500 are retried, and counted, because a later attempt can succeed: the statuses 408, 425 and 429
+(a timeout, a request that came too early, the Cumulocity rate limit), and a network problem with no status at all (the
+platform could not be reached: connection refused, reset or timed out, an unknown host). A parse error of the payload is
+never one of them, although Jackson's are `IOException`s. A status decides over a network error found deeper in the
+chain. An outbound publish that fails
 because the broker connection is down is not counted either: it says nothing about the message (see
 [Outbound during a broker outage](#outbound-during-a-broker-outage)).
+
+##### Delay between attempts
+
+The limit counts attempts, not time. A connector that redelivers at once used them all within milliseconds of an
+outage of the platform starting: AMQP requeued immediately, Google Pub/Sub nacked (and is redelivered at once), and the
+outbound WebSocket reconnected at once. They now wait before each redelivery, one step per failure of that message: 5, 10,
+15 and 20 seconds, at most 30 (`MessageFailureTracker.retryDelayMillis`). With the default limit of 5 a message therefore
+survives about a minute of failing platform before it is dropped. The wait blocks the delivery thread on purpose: nothing
+else on that channel is delivered while the platform is failing. The outbound WebSocket reconnects once for all messages
+that failed together. Kafka (5 seconds between polls of a failed record), MQTT (reconnect back-off) and plain Pulsar
+(the client's negative-acknowledge delay) had a delay already. The step can be changed with the JVM system property
+`dynamic.mapper.retry.delay.step.ms`, 0 to retry at once; the test run sets it to 0.
 
 For MQTT the redelivery is achieved by *reconnecting* (with back-off), so the broker retransmits
 whatever it has not seen acknowledged. The connector property `reconnectOnProcessingError` gates the
@@ -455,7 +474,8 @@ Note the two counters are per different things: the poison-pill counter is **per
   incremented by the *processor* that failed, for every failure. Whether the *message* is
   then redelivered is a separate decision made by the connector callback from the HTTP
   status class: `< 500` (client error, e.g. a malformed payload) is acknowledged —
-  redelivering would not help — while `>= 500` triggers a redelivery. The status is taken from
+  redelivering would not help, except 408, 425 and 429 and a network error without a status, which are retried —
+  while `>= 500` triggers a redelivery. The status is taken from
   an `SDKException` wrapped in a `ProcessingException`
   (`ProcessingResultHelper.extractMaxHttpStatus`); a failure without one (JSONata or Smart
   Function error, template error, a network error that is not an `SDKException`) counts as
@@ -505,7 +525,32 @@ Closing a WebSocket keeps the Notification 2.0 subscription. Unsubscribing would
 pause never does that.
 
 A message that arrives in the window between the broker dropping and the next check takes the retry path. It is not
-acknowledged and does not count toward `maxProcessingAttempts`.
+acknowledged and does not count toward `maxProcessingAttempts`. Three guards make that hold:
+
+- **The dispatcher does not return an empty result for a down connector.** `OutboundMessageDispatcher` checks the
+  connector before processing. For a connector that holds outbound messages it returns
+  `ProcessingResultWrapper.connectorUnavailable`, a settled result carrying a `ConnectorNotConnectedException`, so
+  the ack rule gives `RETRY_CONNECTOR_UNAVAILABLE`. An empty result would be acknowledged, because nothing failed
+  and there is nothing to wait for, and the message would be lost. Connectors that do not hold outbound messages
+  keep the old behavior: log and ignore.
+- **A closed WebSocket is not reconnected after a failure.** The pause closes the WebSocket and drops it from
+  `NotificationConnectionManager`. A message that was already in flight then fails on the closed socket, and
+  `CustomWebSocketClient.handleFailureOrRetransmit` used to call `reconnect()`. That opened a WebSocket nobody
+  tracked, so the pause could not close it again, and every message of the outage arrived on it. The method now
+  returns when `isOpen()` is false, before the failure is counted. Cumulocity keeps the message and delivers it
+  when the manager opens a new WebSocket on resume.
+
+- **The send step records the error too.** `SendOutboundProcessor` checks the connector again before it publishes,
+  because the connection can drop after the dispatcher's check. It used the probing `isConnected()` and, when the
+  connector was down, returned with a log line and no error. With nothing recorded the notification was acknowledged
+  and the operation was reported SUCCESSFUL, so the first message after a broker stopped was lost. It now uses the cheap
+  readiness check and, for a connector that holds outbound messages, records a `ConnectorNotConnectedException` on the
+  requests and the context, as `failPublishIfNotConnected` does, which also makes an auto-acknowledged operation FAILED
+  instead of SUCCESSFUL.
+
+The first two together are the failure that the first Kafka run in
+[`resources/testing/reliability/broker-outage`](../../resources/testing/reliability/broker-outage/README.md)
+exposed: 12 measurements created during a 70 second outage were acknowledged and discarded.
 
 ##### Which connectors take part
 
@@ -518,11 +563,22 @@ also report its connection state correctly, because the pause follows `isConnect
 | AMQP 0-9-1 and 1.0 | yes | yes | |
 | Kafka | yes | yes | `isConnected()` probes the broker, so `isReadyToPublish()` uses the stored state to avoid a round trip per message. Housekeeping probes again and marks the connector connected when the broker answers, because nothing else did. A producer timeout or any `RetriableException` counts as "broker unavailable". |
 | Cumulocity MQTT Service (Pulsar) | yes | yes | Housekeeping recreates a device producer that stays disconnected for 3 cycles, because the lazy recreate in `publishMEAO` never runs while the connector is paused. It also syncs the connected state when consumer and producer are back. |
-| Pulsar (generic) | yes | no | The Pulsar client reconnects by itself and never marks the connector disconnected, so there is no reliable signal to pause on. Messages are redelivered every 5 seconds until the broker is back. |
-| HTTP, Webhook, REST Polling, Google Pub/Sub | unchanged | no | Not part of this change. |
+| Pulsar (generic) | yes | yes | The Pulsar client reconnects by itself and never reports the connection as lost, so the connector state is kept by the connector. A publish that finds the broker unreachable (a send timeout, a lost connection, a producer that is not connected) marks the connector disconnected, which pauses its device WebSockets within 10 seconds. Housekeeping marks it connected again once a lookup in the connector's own namespace gets an answer, an error answer included. Producers are created once per topic under a lock and are not replaced because they are disconnected, since they reconnect by themselves. Housekeeping replaces one only after 3 cycles disconnected with the broker reachable, and a producer that reports `AlreadyClosedException` is dropped at once. A closed client is reconnected by housekeeping. Inbound consumers are left alone while disconnected, because the client reconnects them: housekeeping used to close and drop every disconnected consumer, which during an outage was all of them, and nothing subscribed again until a mapping change or a reconnect. A consumer that stays disconnected for 10 cycles (5 minutes) while a lookup gets an answer is closed and subscribed again with its QoS, and retried every cycle if that fails. |
+| Webhook | yes | yes, with a health endpoint | An unreachable endpoint (connection refused, DNS, a timeout) is retried and does not count toward `maxProcessingAttempts`. An endpoint that answers, even with an error status, is reachable and is handled by its status, as before. With a `baseUrlHealthEndpoint` the connector is marked disconnected, which pauses its device WebSockets, and housekeeping marks it connected once the health check passes. Without one there is no way to see the endpoint come back, so the connector is not paused: the notifications are redelivered every 5 seconds until it answers. |
+| Google Pub/Sub | yes | yes | `UNAVAILABLE`, `DEADLINE_EXCEEDED`, a timeout waiting for the publish result and a refused connection are retried. A publish that fails this way marks the connector disconnected and the device WebSockets are paused. There is nothing to probe, so housekeeping reports it connected again after one cycle and the next publish finds out whether Pub/Sub is back. |
+| HTTP, REST Polling | unchanged | no | Inbound only; not part of this change. |
 
 A failure caused by the message, for example a message that is too large, is not retried. It stays a normal error and
 is acknowledged, as before.
+
+The publish loop is shared (Kafka, Pulsar, the Cumulocity MQTT Service, MQTT 3 and 5, AMQP 0-9-1):
+`AConnectorClient.forEachPublishable` skips a request without a payload or for an API the
+connector does not publish, resolves the payload bytes and the topic, records the error of a request without a topic, and
+hands the rest to the connector's send. A failure of one request does not stop the next. What counts as "the peer is
+unavailable" is the connector's `isBrokerUnavailable` override: Kafka (retriable errors and timeouts), Pulsar (timeouts,
+a lost or closed connection), and the MQTT clients (the HiveMQ client's not-connected, closed and failed connection
+exceptions, which is the connection dropping between the readiness check and the publish). The Cumulocity MQTT Service
+inherits Pulsar's. AMQP 1.0, WebHook and Pub/Sub keep their own loop and handling.
 
 ##### Limits
 
@@ -686,4 +742,4 @@ loaded; the next housekeeping cycle restores them.
 | [`NotificationConnectionManagerTest`](../../dynamic-mapper-service/src/test/java/dynamic/mapper/notification/service/NotificationConnectionManagerTest.java) | A disconnected connector has its device WebSockets closed without unsubscribing, a connector that does not opt in is left alone, a connected connector is resumed. |
 | [`KafkaClientV2BrokerOutageTest`](../../dynamic-mapper-service/src/test/java/dynamic/mapper/connector/kafka/KafkaClientV2BrokerOutageTest.java) | A disconnected Kafka connector fails the requests with a 503, a send timeout is retried, a message problem is not. |
 | [`PulsarConnectorClientTest`](../../dynamic-mapper-service/src/test/java/dynamic/mapper/connector/pulsar/PulsarConnectorClientTest.java), [`MQTTServicePulsarClientTest`](../../dynamic-mapper-service/src/test/java/dynamic/mapper/connector/pulsar/MQTTServicePulsarClientTest.java) | A Pulsar send timeout is retried, a message problem is not. Housekeeping recreates a producer that stays disconnected for 3 cycles and syncs the connected state. |
-| [`test-outbound-broker-outage.sh`](../../resources/testing/integration/test-outbound-broker-outage.sh) | System test: the connector endpoint is made unreachable, 3 events are created, the endpoint is restored, and all 3 events reach the broker. Run it with `bash run-tests.sh outbound`. |
+| [`test-outbound-broker-outage.sh`](../../resources/testing/integration/tests/independent/connectors/test-outbound-broker-outage.sh) | System test: the connector endpoint is made unreachable, 3 events are created, the endpoint is restored, and all 3 events reach the broker. Run it with `bash run-tests.sh outbound`. |

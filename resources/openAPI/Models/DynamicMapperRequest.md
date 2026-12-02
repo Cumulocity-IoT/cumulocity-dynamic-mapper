@@ -16,6 +16,8 @@
 | **pathCumulocity** | **String** | Path used for the Cumulocity API request | [optional] [default to null] |
 | **response** | **String** | Response received from the target system | [optional] [default to null] |
 | **binaryPayload** | **byte[]** | Pre-encoded binary payload (e.g. SparkPlug B proto bytes). When set, connectors use this instead of encoding request as UTF-8. | [optional] [default to null] |
+| **contentType** | **String** | Content type of the payload (e.g. text/plain, application/octet-stream). Connectors that can carry it use it; null keeps the connector default. | [optional] [default to null] |
+| **rawPayload** | **Boolean** | True for a raw (text or binary) payload that is sent unchanged. Such a request is for a message broker or an external webhook only and is never routed to a Cumulocity API. | [optional] [default to null] |
 | **errorMessage** | **String** | Message of the error that occurred during request execution; absent when the request succeeded | [optional] [default to null] |
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)

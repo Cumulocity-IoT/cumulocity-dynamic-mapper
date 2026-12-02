@@ -76,7 +76,7 @@ public class FlowOutboundProcessor extends AbstractFlowProcessor {
         // Convert nested Map/List payload into ProxyObject/ProxyArray so Smart Functions can
         // use native JS array methods like .forEach()/.map() instead of hitting GraalVM's
         // List<->Consumer interop failure. See JavaScriptInteropHelper.toJsInterop().
-        Object payload = JavaScriptInteropHelper.toJsInterop(context.getPayload());
+        Object payload = JavaScriptInteropHelper.toJsInteropLazy(context.getPayload());
 
         return graalContext.asValue(new dynamic.mapper.processor.model.InputMessage(
                 payload,
@@ -205,7 +205,8 @@ public class FlowOutboundProcessor extends AbstractFlowProcessor {
 
     /**
      * Process a single message element and add it to the output list.
-     * Objects with a {@code cumulocityType} property are converted to
+     * Objects with a {@code cumulocityType} property, except a DeviceMessage with a raw payload (which ignores
+     * it), are converted to
      * {@link dynamic.mapper.processor.model.CumulocityObject} (e.g. custom routing);
      * all other objects are treated as {@link dynamic.mapper.processor.model.DeviceMessage}.
      */
@@ -217,7 +218,8 @@ public class FlowOutboundProcessor extends AbstractFlowProcessor {
         }
 
         try {
-            if (JavaScriptInteropHelper.isCumulocityObject(element)) {
+            if (!JavaScriptInteropHelper.isRawDeviceMessage(element)
+                    && JavaScriptInteropHelper.isCumulocityObject(element)) {
                 // e.g. cumulocityType: "custom" — route to processCumulocityObject
                 var cumulocityObj = JavaScriptInteropHelper.convertToCumulocityObject(element);
                 outputMessages.add(cumulocityObj);

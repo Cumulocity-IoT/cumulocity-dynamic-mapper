@@ -83,7 +83,7 @@ export class SharedCodeAiPromptComponent implements OnInit {
     sendButtonText: this.translateService.instant(gettext('Send')),
     cancelButtonText: this.translateService.instant(gettext('Cancel')),
     disclaimerText: this.translateService.instant(
-      gettext('AI-generated responses can contain errors. Verify the details before use.')
+      gettext('AI-generated responses can contain errors. Verify the details before use. Do not enter personal data.')
     ),
     showCumulativeUsage: true
   };

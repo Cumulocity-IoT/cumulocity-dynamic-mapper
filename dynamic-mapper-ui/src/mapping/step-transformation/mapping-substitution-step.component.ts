@@ -29,8 +29,10 @@ import {
   ViewChild,
   OnDestroy,
   OnInit,
-  inject, viewChild, input, effect, untracked } from '@angular/core';
-import { FormGroup } from '@angular/forms';
+  inject, viewChild, input, effect, untracked, Injector } from '@angular/core';
+import { afterNextRenderInZone } from '../../shared/misc/after-render';
+import { stringifyJSONPathCustom } from '../../shared/component/json-editor/util';
+import { FormGroup, PristineChangeEvent } from '@angular/forms';
 import {
   AlertService,
   BottomDrawerService,
@@ -45,7 +47,7 @@ import {
 import { gettext } from '@c8y/ngx-components/gettext';
 import { TranslateService } from '@ngx-translate/core';
 import { FormlyFieldConfig } from '@ngx-formly/core';
-import { debounceTime, distinctUntilChanged, Observable, Subject, takeUntil } from 'rxjs';
+import { debounceTime, filter, Observable, Subject, takeUntil, tap } from 'rxjs';
 import {
   COLOR_HIGHLIGHTED,
   Direction,
@@ -53,7 +55,7 @@ import {
   Mapping,
   StepperConfiguration,
   Feature,
-  isSubstitutionsAsCode,
+  isSmartFunction,
   JsonSchema,
   RepairStrategy,
   Substitution,
@@ -78,6 +80,32 @@ interface RepairStrategyOption {
   disabled: boolean;
 }
 
+/**
+ * Path of the first value in a template: depth first, the keys starting with `_` (helper nodes) last.
+ * Empty objects and arrays hold no value and are skipped. Without any value outside the helper nodes,
+ * the first top-level key is used.
+ */
+export function firstLeafPath(template: unknown): string[] | undefined {
+  if (!template || typeof template !== 'object' || Array.isArray(template)) return undefined;
+  const find = (value: unknown, path: string[]): string[] | undefined => {
+    if (value === null || typeof value !== 'object') return path;
+    const entries: [string, unknown][] = Array.isArray(value)
+      ? value.map((v, i): [string, unknown] => [String(i), v])
+      : Object.entries(value);
+    for (const [key, child] of entries) {
+      const found = find(child, [...path, key]);
+      if (found) return found;
+    }
+    return undefined;
+  };
+  const keys = Object.keys(template);
+  for (const key of keys.filter(k => !k.startsWith('_'))) {
+    const found = find((template as Record<string, unknown>)[key], [key]);
+    if (found) return found;
+  }
+  return keys.length ? [keys[0]] : undefined;
+}
+
 @Component({
   selector: 'd11r-mapping-transformation-step',
   templateUrl: './mapping-substitution-step.component.html',
@@ -93,6 +121,7 @@ interface RepairStrategyOption {
 export class MappingSubstitutionStepComponent implements OnInit, OnDestroy {
   readonly mapping = input<Mapping>();
   readonly stepperConfiguration = input<StepperConfiguration>();
+  private readonly injector = inject(Injector);
   readonly sourceTemplate = input<Template | undefined>();
   readonly targetTemplate = input<Template | undefined>();
   readonly sourceSystem = input<string>();
@@ -149,6 +178,9 @@ export class MappingSubstitutionStepComponent implements OnInit, OnDestroy {
   substitutionModel: SubstitutionModel = {};
   selectedSubstitution: number = -1;
   readonly isExpression = isExpression;
+  expandArrayHelp = gettext(
+    'If the source expression returns an array:<ul class="m-b-0 p-l-16"><li><strong>On:</strong> creates one request per array element, using the same target template for each (for example several measurements in one payload).</li><li><strong>Off:</strong> writes the whole array to the target as it is, or reduces it to one element with the repair strategy <code>Use First Value Of Array</code> or <code>Use Last Value Of Array</code>.</li></ul>'
+  );
   targetTemplateHelp = gettext('The template contains the dummy field <code>_TOPIC_LEVEL_</code>...');
 
   /** Help shown next to the disabled AI button. */
@@ -190,6 +222,10 @@ export class MappingSubstitutionStepComponent implements OnInit, OnDestroy {
       if (!mapping) return;
       untracked(() => this.refreshSubstitutionValidity(mapping));
     });
+    effect(() => {
+      if (!this.sourceTemplate()) return;
+      untracked(() => afterNextRenderInZone(this.injector, () => this.selectFirstSourceNode()));
+    });
   }
 
   ngOnInit(): void {
@@ -202,10 +238,45 @@ export class MappingSubstitutionStepComponent implements OnInit, OnDestroy {
     this.updateEditorPermissions();
   }
 
+  /** Set once the first source node was picked, or when it is not wanted (substitutions exist, code mode). */
+  private firstNodeHandled = false;
+
+  /**
+   * Picks the first value of the source template when the mapping has no substitution yet: it shows how
+   * the template, the substitutions and the source expression belong together. Helper nodes the mapper
+   * adds itself (`_TOPIC_LEVEL_`, `_IDENTITY_`, `_CONTEXT_DATA_`) are skipped, unless nothing else exists.
+   * The template can arrive after the step opened (wizard), so this runs again when it changes, until it
+   * has found a node.
+   */
+  private async selectFirstSourceNode(): Promise<void> {
+    if (this.firstNodeHandled) return;
+    if (!this.stepperConfiguration().showEditorSource || this.stepperConfiguration().showCodeEditor ||
+      this.mapping()?.substitutions?.length || this.selectedSubstitution !== -1) {
+      this.firstNodeHandled = true;
+      return;
+    }
+    const editor = this.editorSourceStepSubstitution();
+    const path = firstLeafPath(this.sourceTemplate());
+    if (!editor || !path) return;
+    this.firstNodeHandled = true;
+    await editor.setSelectionToPath(stringifyJSONPathCustom(path));
+    this.cdr.markForCheck();
+  }
+
   ngOnDestroy(): void {
     this.destroy$.next();
     this.destroy$.complete();
   }
+
+  /**
+   * The expression field mirrors a node picked in a template tree (by click, or by selecting a row). It is
+   * tinted like the node, until the user edits the field by hand.
+   */
+  sourceLinked = false;
+  targetLinked = false;
+
+  /** Last path each field evaluated; reset together with the form so the same node can be picked again. */
+  private lastEvaluatedPath: { source?: string; target?: string } = {};
 
   private initializeSubstitutionModel(): void {
     this.substitutionModel = {
@@ -259,9 +330,17 @@ export class MappingSubstitutionStepComponent implements OnInit, OnDestroy {
           onInit: (field: FormlyFieldConfig) => {
             field.formControl.valueChanges.pipe(
               debounceTime(500),
-              distinctUntilChanged(),
+              // Not distinctUntilChanged(): cancelEditSubstitution() resets the control silently, so the
+              // operator would still remember the old path and swallow picking that same node again.
+              filter(path => path !== this.lastEvaluatedPath.source),
+              tap(path => (this.lastEvaluatedPath.source = path)),
               takeUntil(this.destroy$)
             ).subscribe(path => this.updateSourceExpressionResult(path));
+            // The JSONata input marks the control dirty only for text the user typed; the tree sets it programmatically.
+            field.formControl.events.pipe(
+              filter(event => event instanceof PristineChangeEvent && !event.pristine),
+              takeUntil(this.destroy$)
+            ).subscribe(() => this.onManualEdit('source'));
           }
         }
       }
@@ -286,9 +365,17 @@ export class MappingSubstitutionStepComponent implements OnInit, OnDestroy {
           onInit: (field: FormlyFieldConfig) => {
             field.formControl.valueChanges.pipe(
               debounceTime(500),
-              distinctUntilChanged(),
+              // Not distinctUntilChanged(): cancelEditSubstitution() resets the control silently, so the
+              // operator would still remember the old path and swallow picking that same node again.
+              filter(path => path !== this.lastEvaluatedPath.target),
+              tap(path => (this.lastEvaluatedPath.target = path)),
               takeUntil(this.destroy$)
             ).subscribe(path => this.updateTargetExpressionResult(path));
+            // The JSONata input marks the control dirty only for text the user typed; the tree sets it programmatically.
+            field.formControl.events.pipe(
+              filter(event => event instanceof PristineChangeEvent && !event.pristine),
+              takeUntil(this.destroy$)
+            ).subscribe(() => this.onManualEdit('target'));
           }
         }
       }
@@ -367,14 +454,34 @@ export class MappingSubstitutionStepComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
+  /** Typing in an expression field cuts its link to the tree: the tint and the node highlight go. */
+  onManualEdit(key: 'source' | 'target'): void {
+    if (key === 'source') {
+      if (!this.sourceLinked) return;
+      this.sourceLinked = false;
+      this.editorSourceStepSubstitution()?.clearSelection();
+    } else {
+      if (!this.targetLinked) return;
+      this.targetLinked = false;
+      this.editorTargetStepSubstitution()?.clearSelection();
+    }
+    this.cdr.markForCheck();
+  }
+
   onSelectedPathSourceChanged(path: string): void {
+    this.sourceLinked = true;
     this.substitutionFormly.get('pathSource').setValue(path);
+    this.substitutionFormly.get('pathSource').markAsPristine();
+    this.cdr.markForCheck();
     this.substitutionModel.pathSource = path;
     this.substitutionModel.pathSourceIsExpression = isExpression(path);
   }
 
   onSelectedPathTargetChanged(path: string): void {
+    this.targetLinked = true;
     this.substitutionFormly.get('pathTarget').setValue(path);
+    this.substitutionFormly.get('pathTarget').markAsPristine();
+    this.cdr.markForCheck();
     this.substitutionModel.pathTarget = path;
   }
 
@@ -455,10 +562,8 @@ export class MappingSubstitutionStepComponent implements OnInit, OnDestroy {
   }
 
   onAddSubstitution(): void {
-    if (!this.isSubstitutionValid()) {
-      this.alertService.warning(gettext('Please select nodes in both templates to define a substitution.'));
-      return;
-    }
+    // The button is disabled while the form is invalid, so this only guards a programmatic call.
+    if (!this.isSubstitutionValid()) return;
 
     this.applySubstitutions(
       this.substitutionService.addSubstitution(this.substitutionModel, this.mapping().substitutions)
@@ -523,8 +628,18 @@ export class MappingSubstitutionStepComponent implements OnInit, OnDestroy {
     this.selectedSubstitution = -1;
     this.syncSplitSelection();
     this.initializeSubstitutionModel();
-    this.substitutionFormly.get('pathSource')?.setValue('', { emitEvent: false });
-    this.substitutionFormly.get('pathTarget')?.setValue('', { emitEvent: false });
+    this.lastEvaluatedPath = { source: '', target: '' };
+    this.sourceLinked = false;
+    this.targetLinked = false;
+    // With the event: the JSONata input shows a new control value in its editor only when the control
+    // announces it, so a silent reset left the old text standing in the field. The evaluation behind the
+    // field ignores '' (lastEvaluatedPath above), so the announcement costs nothing.
+    for (const key of ['pathSource', 'pathTarget']) {
+      const control = this.substitutionFormly.get(key);
+      control?.setValue('');
+      control?.markAsPristine();
+      control?.markAsUntouched();
+    }
     this.editorSourceStepSubstitution()?.clearSelection();
     this.editorTargetStepSubstitution()?.clearSelection();
   }
@@ -542,6 +657,23 @@ export class MappingSubstitutionStepComponent implements OnInit, OnDestroy {
     this.syncSplitSelection();
   }
 
+  /** Moves a substitution and keeps the selection on the same substitution, whose index changed. */
+  onReorderSubstitution({ from, to }: { from: number; to: number }): void {
+    const reordered = this.substitutionService.moveSubstitution(from, to, this.mapping().substitutions);
+    if (!reordered) return;
+    this.applySubstitutions(reordered);
+    const sel = this.selectedSubstitution;
+    if (sel === from) {
+      this.selectedSubstitution = to;
+    } else if (from < sel && sel <= to) {
+      this.selectedSubstitution = sel - 1;
+    } else if (to <= sel && sel < from) {
+      this.selectedSubstitution = sel + 1;
+    }
+    this.syncSplitSelection();
+    this.cdr.markForCheck();
+  }
+
   private readonly refreshSubstitutionValidity = (mapping: Mapping = this.mapping()): void => {
     this.stepperService.refreshSubstitutionValidity(
       mapping,
@@ -554,6 +686,9 @@ export class MappingSubstitutionStepComponent implements OnInit, OnDestroy {
     if (selected < 0 || selected >= this.mapping().substitutions.length) return;
 
     this.selectedSubstitution = selected;
+    // Linked again only if the row's path selects a node in the tree (an expression selects none).
+    this.sourceLinked = false;
+    this.targetLinked = false;
     this.syncSplitSelection();
     this.substitutionModel = {
       ...this.mapping().substitutions[selected],
@@ -608,7 +743,7 @@ export class MappingSubstitutionStepComponent implements OnInit, OnDestroy {
     try {
       const resultOf = await drawer.instance.result;
 
-      if (isSubstitutionsAsCode(this.mapping())) {
+      if (isSmartFunction(this.mapping())) {
         if (typeof resultOf === 'string' && resultOf.trim()) {
           this.mappingCodeChange.emit(resultOf);
         } else {
@@ -643,7 +778,21 @@ export class MappingSubstitutionStepComponent implements OnInit, OnDestroy {
   saveSubstitutionDisabled(): boolean {
     return !this.stepperConfiguration().showEditorSource ||
       this.stepperConfiguration().readOnly ||
-      !this.isSubstitutionValid();
+      !this.isSubstitutionValid() ||
+      this.takenTargetNumber() !== undefined;
+  }
+
+  /**
+   * 1-based number of ANOTHER substitution that already writes the target in the form, or undefined.
+   * Saving would silently replace (add) or merge into (edit) that row, so the button is disabled
+   * instead and the footer names the row.
+   */
+  takenTargetNumber(): number | undefined {
+    const target = this.substitutionModel?.pathTarget;
+    if (!target) return undefined;
+    const index = (this.mapping().substitutions ?? [])
+      .findIndex((sub, i) => i !== this.selectedSubstitution && sub.pathTarget === target);
+    return index === -1 ? undefined : index + 1;
   }
 
   private isSubstitutionValid(): boolean {

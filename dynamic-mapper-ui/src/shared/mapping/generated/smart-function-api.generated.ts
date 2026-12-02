@@ -75,8 +75,18 @@ export const SMART_FUNCTION_API: ClassOrEnum[] = [
     "properties": [
       {
         "name": "payload",
-        "type": "Record<string, any> | Uint8Array<ArrayBufferLike>",
-        "documentation": "Message payload — either a plain JSON object or a `Uint8Array` of raw bytes. **JSON object (recommended):** Return a plain JavaScript object and the runtime will serialize it to JSON before publishing. No manual serialization needed. **Uint8Array (binary / legacy):** Use when the broker requires raw bytes or a non-JSON encoding (e.g. SparkPlug B protobuf, custom binary protocol). `TextEncoder` / `TextDecoder` are available (GraalJS is started with `js.text-encoding=true`)."
+        "type": "string | Record<string, any> | Uint8Array<ArrayBufferLike>",
+        "documentation": "Message payload — a plain JSON object, a string (sent as text, see `payloadEncoding`), or a `Uint8Array` of raw bytes. **JSON object (recommended):** Return a plain JavaScript object and the runtime will serialize it to JSON before publishing. No manual serialization needed. **String:** sent as text. For binary data (e.g. Protobuf, a custom binary protocol), return the bytes as a Base64 or hex string and set `payloadEncoding` to `\"base64\"` or `\"hex\"`. **Uint8Array (legacy, JSON only):** the runtime turns a typed array into a list of numbers and reads it as UTF-8 JSON, so it only works for a JSON object encoded with `TextEncoder`. Binary bytes in a `Uint8Array` fail with \"Failed to clone payload\". Do not use it for binary protocols; use `payloadEncoding` instead. `TextEncoder` / `TextDecoder` are available (GraalJS is started with `js.text-encoding=true`)."
+      },
+      {
+        "name": "payloadEncoding",
+        "type": "\"json\" | \"text\" | \"base64\" | \"hex\"",
+        "documentation": "How `payload` is put on the wire. Optional: leave it out and the runtime infers it. - `\"json\"` — an object is serialized to JSON (the default for objects). With a string payload, the string is sent as a JSON string value, i.e. with quotes. - `\"text\"` — the string payload is sent exactly as given: no quotes, no JSON serialization, no enrichment. Requires a string payload. - `\"base64\"` / `\"hex\"` — the string payload is decoded to bytes that are sent as is. Use for binary protocols (e.g. Protobuf, a firmware chunk). Base64 uses the standard alphabet (`+` and `/`), not the URL-safe one (`-` and `_`). Whitespace in the string is ignored; invalid input fails the message. Prefer this over a `Uint8Array`, which the runtime cannot tell from a serialized JSON document. **Inference when omitted:** an object is sent as JSON; a string is sent as text. A string that is valid JSON (e.g. `JSON.stringify(obj)` or `\"[1,2]\"`) is sent unchanged with the connector's default content type. Prefer returning the object itself: only an object gets its device identity and topic levels filled in by the mapper. A text or binary payload is broker-bound only: it is never routed to a Cumulocity API, so `cumulocityType` does not apply, and topic-level tokens in the payload are not processed."
+      },
+      {
+        "name": "contentType",
+        "type": "string",
+        "documentation": "Content type of the payload, e.g. `\"text/plain\"` or `\"application/octet-stream\"`. **Optional.** Defaults to `text/plain` for a text payload and `application/octet-stream` for `\"base64\"` / `\"hex\"`; a JSON payload, or a string that is valid JSON, keeps the connector's default. Used by connectors that can carry one: Webhook (`Content-Type` header), AMQP and AMQP 1.0 (content type), MQTT 5 (content type property) and Kafka (`content-type` record header). Other connectors ignore it."
       },
       {
         "name": "topic",
@@ -271,7 +281,7 @@ export const SMART_FUNCTION_API: ClassOrEnum[] = [
           "assetId"
         ],
         "returnType": "any",
-        "documentation": "Looks up DTM (Digital Twin Manager) Asset properties by asset ID. The optional type parameter `TAsset` lets callers declare the expected asset shape and get full type safety on custom properties without casting. Defaults to {@link C8yManagedObject} so existing code is unaffected. Returns `null` when the asset is not found."
+        "documentation": "Looks up DTM (Digital Twin Manager) Asset properties by asset ID. The optional type parameter `TAsset` lets callers declare the expected asset shape and get full type safety on custom properties without casting. Defaults to {@link C8yManagedObject} so existing code is unaffected. Returns `null` when the asset is not found. DTM lookup is not implemented yet: it always returns `null` and adds a warning."
       },
       {
         "name": "getConfig",
@@ -313,7 +323,16 @@ export const SMART_FUNCTION_API: ClassOrEnum[] = [
         "name": "clearState",
         "parameters": [],
         "returnType": "void",
-        "documentation": "Removes every state entry held for this mapping. Exists on the runtime context (`SmartFunctionContext.clearState`) but was missing here."
+        "documentation": "Removes every state entry held for this mapping. Groups of `collect` are not state and are kept."
+      },
+      {
+        "name": "incrementState",
+        "parameters": [
+          "key",
+          "by"
+        ],
+        "returnType": "number",
+        "documentation": "Adds `by` (default 1) to the number held under `key`, or stores it if there is none, and returns the new value. Unlike `getState` followed by `setState`, the step is atomic: concurrent messages never lose an increment. The new value is visible to the same message at once. Returns `null`, and adds a warning, if `by` is not a finite number or the key holds something other than a number. In a test run it counts on a throw-away state."
       },
       {
         "name": "getTesting",
@@ -329,6 +348,33 @@ export const SMART_FUNCTION_API: ClassOrEnum[] = [
         ],
         "returnType": "boolean",
         "documentation": "Reports whether the same key was seen for this mapping less than `windowSeconds` ago, and records it if not. Use it to drop a message that a broker or gateway delivered twice. Unlike `getState`/`setState`, the check is atomic: of two copies of a message that run at the same time, exactly one gets `false`. Keys expire after the window, and a mapping holds at most 100,000 of them. The store is the one behind the `$isDuplicate` function of the mapping filter, so a key used in both places counts once. Keys live in memory only: they are lost on restart and are not shared between service instances. The window starts at the first message and does not restart when a repeat arrives. The check fails open: it returns `false`, and adds a warning, if the key has no value or the window is not a number of seconds from 1 to 3600. In a test run it always returns `false` and records nothing. Join several fields with a separator, such as `\"|\"`, so that `a` and `bc` differ from `ab` and `c`. Prefer a string key."
+      },
+      {
+        "name": "collect",
+        "parameters": [
+          "groupKey",
+          "itemKey",
+          "value",
+          "completeWhen"
+        ],
+        "returnType": "Record<string, unknown>",
+        "documentation": "Adds one value to a named group and returns the whole group once it is complete; returns `null` until then. Use it to turn several messages into one, for example 100 single-value messages of the same timestamp into one measurement. The group is complete when its number of distinct item keys reaches `count`, when all `keys` are present, or when this call has `last: true`. Pass a number as shorthand for `{ count }`. Unlike `getState`/`setState`, the step is atomic. State is read as a snapshot when a message starts and written back when it ends, so of 100 messages that run at the same time none sees the other 99 and a count made from state never reaches 100. `collect` adds the value and checks the condition in one step: exactly one message receives a given group, and the group is removed when it is handed out. A repeated `itemKey` replaces the earlier value. Groups live in memory only: they are lost on restart, are not shared between service instances, and are dropped when the mapping is deleted or its state expires; `clearState()` leaves them alone. A mapping keeps at most 1,000 incomplete groups; the oldest is dropped when one more opens. It returns `null`, and adds a warning, if an argument is missing or invalid; the value is then not collected. In a test run it returns `null`, adds a warning, and buffers nothing."
+      },
+      {
+        "name": "take",
+        "parameters": [
+          "groupKey"
+        ],
+        "returnType": "Record<string, unknown>",
+        "documentation": "Removes a collected group and returns it as it is, complete or not; `null` if there is none. Atomic with `collect`: a value added at the same moment lands either in the returned group or in a new one, never in both. Use it to flush a partial group, for example when a message with a newer timestamp shows that the previous one will get no more values."
+      },
+      {
+        "name": "openGroups",
+        "parameters": [
+          "prefix"
+        ],
+        "returnType": "string[]",
+        "documentation": "Lists the keys of the incomplete collected groups that start with `prefix`, oldest first. Pair it with `take`. A group that completes while the list is built can still be in it; `take` then returns `null`."
       },
       {
         "name": "getState",

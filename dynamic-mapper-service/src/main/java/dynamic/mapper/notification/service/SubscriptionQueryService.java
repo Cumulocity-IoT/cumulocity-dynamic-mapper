@@ -41,6 +41,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -98,7 +99,7 @@ public class SubscriptionQueryService {
             List<NotificationSubscriptionRepresentation> deviceSubList = new ArrayList<>();
             try {
                 Iterator<NotificationSubscriptionRepresentation> subIt = subscriptionAPI
-                        .getSubscriptionsByFilter(finalFilter).get().allPages().iterator();
+                        .getSubscriptionsByFilter(finalFilter).get(Utils.FULL_SCAN_PAGE_SIZE).allPages().iterator();
 
                 while (subIt.hasNext()) {
                     // L7: byContext("mo") filter already guarantees context; check removed
@@ -136,7 +137,7 @@ public class SubscriptionQueryService {
             List<NotificationSubscriptionRepresentation> managementSubList = new ArrayList<>();
             try {
                 Iterator<NotificationSubscriptionRepresentation> subIt = subscriptionAPI
-                        .getSubscriptionsByFilter(finalFilter).get().allPages().iterator();
+                        .getSubscriptionsByFilter(finalFilter).get(Utils.FULL_SCAN_PAGE_SIZE).allPages().iterator();
 
                 while (subIt.hasNext()) {
                     // L7: byContext("mo") filter already guarantees context; check removed
@@ -164,7 +165,7 @@ public class SubscriptionQueryService {
         return virtualThreadPool.submit(() -> subscriptionsService.callForTenant(tenant, () -> {
             try {
                 Iterator<NotificationSubscriptionRepresentation> subIt = subscriptionAPI
-                        .getSubscriptionsByFilter(filter).get().allPages().iterator();
+                        .getSubscriptionsByFilter(filter).get(Utils.FULL_SCAN_PAGE_SIZE).allPages().iterator();
 
                 // L7: byContext("tenant") filter already guarantees context; return first match
                 if (subIt.hasNext()) {
@@ -208,14 +209,18 @@ public class SubscriptionQueryService {
         subscriptionsService.runForTenant(tenant, () -> {
             try {
                 Iterator<NotificationSubscriptionRepresentation> subIt = subscriptionAPI
-                        .getSubscriptionsByFilter(finalFilter).get().allPages().iterator();
+                        .getSubscriptionsByFilter(finalFilter).get(Utils.FULL_SCAN_PAGE_SIZE).allPages().iterator();
 
                 while (subIt.hasNext()) {
                     // L7: byContext("mo") filter already guarantees context; check removed
                     processDeviceSubscription(tenant, subIt.next(), devices, responseBuilder);
                 }
             } catch (Exception e) {
-                log.error("{} - Error getting device subscriptions: {}", tenant, e.getMessage(), e);
+                // Must propagate: an empty result would be indistinguishable from "nothing
+                // subscribed", and callers that apply desired-state changes would then
+                // unsubscribe devices that other selections still cover.
+                log.error("{} - Error reading device subscriptions: {}", tenant, e.getMessage(), e);
+                throw new IllegalStateException("Failed reading device subscriptions: " + e.getMessage(), e);
             }
         });
 
@@ -239,6 +244,18 @@ public class SubscriptionQueryService {
      */
     public NotificationSubscriptionResponse getSubscriptionsDevices(String tenant, String deviceId,
             String deviceSubscription, int currentPage, int pageSize, boolean withTotalPages, String search) {
+        return getSubscriptionsDevices(tenant, deviceId, deviceSubscription, currentPage, pageSize,
+                withTotalPages, search, null, null);
+    }
+
+    /**
+     * As above, additionally ordered by {@code sortBy} (id, name, type, or groups; {@code sortDir}
+     * "asc"/"desc"). Sorting needs the whole set, so it resolves every subscribed device like a
+     * search does, then sorts before slicing out the page.
+     */
+    public NotificationSubscriptionResponse getSubscriptionsDevices(String tenant, String deviceId,
+            String deviceSubscription, int currentPage, int pageSize, boolean withTotalPages, String search,
+            String sortBy, String sortDir) {
 
         if (tenant == null) {
             throw new IllegalArgumentException("Tenant cannot be null");
@@ -254,8 +271,10 @@ public class SubscriptionQueryService {
         }
         filter = filter.byContext("mo");
 
-        if (search != null && !search.isBlank()) {
-            return searchAndPaginate(tenant, filter, search, currentPage, pageSize);
+        boolean hasSearch = search != null && !search.isBlank();
+        Comparator<Device> comparator = buildDeviceComparator(sortBy, sortDir);
+        if (hasSearch || comparator != null) {
+            return searchAndPaginate(tenant, filter, hasSearch ? search : null, comparator, currentPage, pageSize);
         }
 
         return getSubscriptionsDevicesPaged(tenant, filter, currentPage, pageSize, withTotalPages);
@@ -295,7 +314,11 @@ public class SubscriptionQueryService {
                 }
                 statsRef.set(page.getPageStatistics());
             } catch (Exception e) {
-                log.error("{} - Error getting paged device subscriptions: {}", tenant, e.getMessage(), e);
+                // Must propagate: an empty result would be indistinguishable from "nothing
+                // subscribed", and callers that apply desired-state changes would then
+                // unsubscribe devices that other selections still cover.
+                log.error("{} - Error reading a page of device subscriptions: {}", tenant, e.getMessage(), e);
+                throw new IllegalStateException("Failed reading a page of device subscriptions: " + e.getMessage(), e);
             }
         });
 
@@ -331,11 +354,11 @@ public class SubscriptionQueryService {
      * {@link #buildSearchMatcher}).
      */
     private NotificationSubscriptionResponse searchAndPaginate(String tenant, NotificationSubscriptionFilter filter,
-            String search, int currentPage, int pageSize) {
+            String search, Comparator<Device> comparator, int currentPage, int pageSize) {
 
         int effectivePageSize = pageSize > 0 ? pageSize : 30;
         int requestedPage = Math.max(1, currentPage);
-        Predicate<String> searchMatcher = buildSearchMatcher(search);
+        Predicate<String> searchMatcher = search == null ? null : buildSearchMatcher(search);
 
         NotificationSubscriptionResponse.NotificationSubscriptionResponseBuilder responseBuilder =
                 NotificationSubscriptionResponse.builder();
@@ -344,19 +367,26 @@ public class SubscriptionQueryService {
         subscriptionsService.runForTenant(tenant, () -> {
             try {
                 Iterator<NotificationSubscriptionRepresentation> subIt = subscriptionAPI
-                        .getSubscriptionsByFilter(filter).get().allPages().iterator();
+                        .getSubscriptionsByFilter(filter).get(Utils.FULL_SCAN_PAGE_SIZE).allPages().iterator();
 
                 while (subIt.hasNext()) {
                     processDeviceSubscription(tenant, subIt.next(), allDevices, responseBuilder);
                 }
             } catch (Exception e) {
+                // Must propagate: an empty result would be indistinguishable from "nothing
+                // subscribed", and callers that apply desired-state changes would then
+                // unsubscribe devices that other selections still cover.
                 log.error("{} - Error searching device subscriptions: {}", tenant, e.getMessage(), e);
+                throw new IllegalStateException("Failed searching device subscriptions: " + e.getMessage(), e);
             }
         });
 
         List<Device> matches = allDevices.stream()
-                .filter(d -> matchesSearch(d, searchMatcher))
+                .filter(d -> searchMatcher == null || matchesSearch(d, searchMatcher))
                 .collect(Collectors.toList());
+        if (comparator != null) {
+            matches.sort(comparator);
+        }
 
         int totalElements = matches.size();
         int fromIndex = Math.min((requestedPage - 1) * effectivePageSize, totalElements);
@@ -373,6 +403,38 @@ public class SubscriptionQueryService {
                         .hasNext(toIndex < totalElements)
                         .build())
                 .build();
+    }
+
+    /** Null when no (known) sort column is requested. Case-insensitive, nulls last; id numeric-aware. */
+    private Comparator<Device> buildDeviceComparator(String sortBy, String sortDir) {
+        if (sortBy == null || sortBy.isBlank()) {
+            return null;
+        }
+        Comparator<Device> c;
+        switch (sortBy) {
+            case "id":
+                c = Comparator.comparing(Device::getId, Comparator.nullsLast(
+                        Comparator.comparingLong((String v) -> v.chars().allMatch(Character::isDigit) && v.length() < 19
+                                ? Long.parseLong(v) : Long.MAX_VALUE).thenComparing(Comparator.naturalOrder())));
+                break;
+            case "name":
+                c = Comparator.comparing(Device::getName, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+                break;
+            case "type":
+                c = Comparator.comparing(Device::getType, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+                break;
+            case "groups":
+                c = Comparator.comparing(
+                        (Device d) -> d.getGroups() == null || d.getGroups().isEmpty() ? null
+                                : String.join(", ", d.getGroups()),
+                        Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+                break;
+            default:
+                return null;
+        }
+        // Stable tie-break so paging never shuffles equal rows between pages
+        c = c.thenComparing(Device::getId, Comparator.nullsLast(Comparator.<String>naturalOrder()));
+        return "desc".equalsIgnoreCase(sortDir) ? c.reversed() : c;
     }
 
     private boolean matchesSearch(Device device, Predicate<String> searchMatcher) {
@@ -434,14 +496,18 @@ public class SubscriptionQueryService {
         subscriptionsService.runForTenant(tenant, () -> {
             try {
                 Iterator<NotificationSubscriptionRepresentation> subIt = subscriptionAPI
-                        .getSubscriptionsByFilter(filter).get().allPages().iterator();
+                        .getSubscriptionsByFilter(filter).get(Utils.FULL_SCAN_PAGE_SIZE).allPages().iterator();
 
                 while (subIt.hasNext()) {
                     // L7: byContext("mo") filter already guarantees context; check removed
                     processDeviceSubscription(tenant, subIt.next(), devices, responseBuilder);
                 }
             } catch (Exception e) {
-                log.error("{} - Error getting group subscriptions: {}", tenant, e.getMessage(), e);
+                // Must propagate: an empty result would be indistinguishable from "nothing
+                // subscribed", and callers that apply desired-state changes would then
+                // unsubscribe devices that other selections still cover.
+                log.error("{} - Error reading group subscriptions: {}", tenant, e.getMessage(), e);
+                throw new IllegalStateException("Failed reading group subscriptions: " + e.getMessage(), e);
             }
         });
 
@@ -500,11 +566,11 @@ public class SubscriptionQueryService {
                         .build();
             }
         } catch (Exception e) {
+            // Must propagate (not an empty ERROR response): writers read the configured types to
+            // decide which devices stay covered, and a client re-committing "the full set" after
+            // this read would clear the selection.
             log.error("{} - Error retrieving type subscriptions: {}", tenant, e.getMessage(), e);
-            response = NotificationSubscriptionResponse.builder()
-                    .types(new ArrayList<>())
-                    .status(NotificationSubscriptionResponse.SubscriptionStatus.ERROR)
-                    .build();
+            throw new IllegalStateException("Failed to read type subscriptions: " + e.getMessage(), e);
         }
 
         return response;
@@ -539,23 +605,20 @@ public class SubscriptionQueryService {
                             .map(ref -> ref.getManagedObject().getName())
                             .collect(Collectors.toList());
                     device.setGroups(groups);
+                    device.setGroupIds(mor.getAssetParents().getReferences().stream()
+                            .filter(ref -> ref.getManagedObject() != null
+                                    && ref.getManagedObject().getId() != null)
+                            .map(ref -> ref.getManagedObject().getId().getValue())
+                            .collect(Collectors.toList()));
                 }
             } else {
-                log.warn("{} - Device {} in subscription does not exist; scheduling async cleanup of stale subscription {}",
+                // Read path: never delete here. getManagedObjectForId answers null for ANY SDK
+                // failure (a 503 or a timeout as well as a 404), so deleting on null would let one
+                // flaky lookup remove a live subscription from a GET that needs no write role.
+                // Stale entries are dropped by the write paths (a saved selection removes devices
+                // that no longer exist by id). The device is just left out of this listing.
+                log.warn("{} - Device {} of subscription {} could not be resolved; leaving it out of the listing",
                         tenant, device.getId(), nsr.getId().getValue());
-                // M10: don't mutate state inside a read path — schedule the deletion asynchronously
-                final NotificationSubscriptionRepresentation staleNsr = nsr;
-                final String deviceIdForLog = device.getId();
-                virtualThreadPool.submit(() -> {
-                    try {
-                        subscriptionsService.runForTenant(tenant, () -> subscriptionAPI.delete(staleNsr));
-                        log.info("{} - Deleted stale subscription {} for non-existent device {}",
-                                tenant, staleNsr.getId().getValue(), deviceIdForLog);
-                    } catch (Exception deleteEx) {
-                        log.warn("{} - Failed to delete stale subscription {} for device {}: {}",
-                                tenant, staleNsr.getId().getValue(), deviceIdForLog, deleteEx.getMessage());
-                    }
-                });
                 return;
             }
         } catch (Exception e) {

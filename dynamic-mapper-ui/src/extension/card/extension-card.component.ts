@@ -22,7 +22,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { IManagedObject } from '@c8y/client';
 import { AlertService, CoreModule } from '@c8y/ngx-components';
 import { ConfirmationModalComponent, ExtensionStatus, Feature, SharedService } from '../../shared';
-import { ExtensionService } from '../extension.service';
+import { ExtensionInUseError, ExtensionService } from '../extension.service';
 import { BsModalRef, BsModalService } from 'ngx-bootstrap/modal';
 import { PopoverModule } from 'ngx-bootstrap/popover';
 import { BsDropdownModule } from 'ngx-bootstrap/dropdown';
@@ -78,6 +78,34 @@ export class ExtensionCardComponent implements OnInit {
       await this.extensionService.deleteProcessorExtension(this.app());
       this.appDeleted.emit();
     } catch (error) {
+      if (error instanceof ExtensionInUseError) {
+        await this.deleteAnyway(error);
+        return;
+      }
+      this.alertService.warning(gettext('Failed to delete Java Extension'), error?.message);
+    }
+  }
+
+  /** Mappings still use the extension: show which ones and delete only if the user insists. */
+  private async deleteAnyway(inUse: ExtensionInUseError): Promise<void> {
+    const confirmed = await this.showConfirmationModal({
+      title: gettext('Extension is still in use'),
+      message: inUse.mappings.length === 0
+        ? inUse.message // a backend that sends no list
+        : inUse.mappings.length === 1
+        ? gettext('1 mapping still uses this extension:')
+        : `${inUse.mappings.length} ${gettext('mappings still use this extension:')}`,
+      items: inUse.mappings.map(
+        (m) => `${m.name} (${String(m.direction).toLowerCase()}, ${m.identifier}${m.active === false ? ', inactive' : ''})`
+      ),
+      footer: gettext('If you delete the extension anyway, these mappings fail until they use another extension. Delete anyway?'),
+      labels: { ok: 'Delete anyway', cancel: 'Cancel' }
+    });
+    if (!confirmed) return;
+    try {
+      await this.extensionService.deleteProcessorExtension(this.app(), true);
+      this.appDeleted.emit();
+    } catch (error) {
       this.alertService.warning(gettext('Failed to delete Java Extension'), error?.message);
     }
   }
@@ -85,6 +113,8 @@ export class ExtensionCardComponent implements OnInit {
   private async showConfirmationModal(config: {
     title: string;
     message: string;
+    items?: string[];
+    footer?: string;
     labels: { ok: string; cancel: string };
   }): Promise<boolean> {
     return new Promise((resolve) => {

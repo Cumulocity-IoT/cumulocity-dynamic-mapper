@@ -69,8 +69,41 @@ context.getState(key, defaultValue)  // retrieve with default
 context.setState(key, value)         // store value
 context.getStateAll()                // retrieve all state as object
 context.getStateKeySet()             // retrieve all state keys as string[]
-context.clearState()                 // drop all state for this mapping
+context.clearState()                 // drop all state for this mapping (open `collect` groups are kept)
+context.incrementState(key, by?)   // atomic add (default 1) on a numeric key, returns the new value; concurrent messages never lose a count
 ```
+
+What a state value can hold: strings, numbers, booleans, arrays, and objects (key order is kept). A `Date` is stored as
+its ISO-8601 text. A function is replaced by `null` with a warning, and an object that refers to itself fails with an
+error. A key stored as `null` counts as absent, so `getState(key, default)` returns the default. State expires when a
+mapping has neither written nor read it for the retention period (default 1440 minutes).
+
+Limits per mapping: 1,000 state keys, about 8 MB for state and open `collect` groups together, 10,000 items per group,
+500 warnings and 500 log messages per message. A write over a limit adds a warning and stores nothing. State lives in the
+memory of a single service instance: it is lost on a restart, and several instances would each hold their own.
+
+### De-duplication
+
+```ts
+context.isDuplicate(key, windowSeconds)  // true if the same key was seen for this mapping within the window (1 to 3600 s), else false and the key is recorded
+```
+
+Atomic, and it shares its store with the `$isDuplicate` filter function; see
+[message-deduplication.md](feature/message-deduplication.md). It always returns `false` in a test run.
+
+### N:1 collection (many messages into one)
+
+```ts
+context.collect(groupKey, itemKey, value, completeWhen)  // → object of itemKey→value once complete, else null
+//   completeWhen: n  |  { count?, keys?, last?, maxAgeSeconds? }   (first condition that holds completes the group)
+context.take(groupKey)           // remove a group as it is (partial allowed), or null
+context.openGroups(prefix)       // keys of the open groups starting with prefix, oldest first
+```
+
+Atomic, unlike `getState`/`setState`: state is a snapshot loaded when a message starts and committed when it ends,
+so concurrent messages never see each other's writes. Use `collect` when one output depends on several inputs, for
+example a UNS publisher that sends one MQTT message per value. A complete sample is
+`resources/samples/uns/uns-group-by-timestamp.js`. Memory only; limits are in the in-app Smart Function reference.
 
 ### Mapping config (read-only, reset each message)
 
@@ -113,8 +146,10 @@ return [{
 ```ts
 return {
   topic: `measurements/${externalId}`,  // omit to use the mapping's fixed publish topic
-  payload: { temperature: 23.5 },       // object (serialized to JSON) or Uint8Array (binary)
+  payload: { temperature: 23.5 },       // object (serialized to JSON) or string (sent as text); binary: Base64/hex string + payloadEncoding
   // optional:
+  payloadEncoding: "json",             // "json" | "text" | "base64" | "hex"; omit to infer (object → json, string → text)
+  contentType: "application/json",     // optional; defaults to text/plain (text) or application/octet-stream (binary), none for JSON
   transportFields: { key: "device-123" },
   retain: false,
   clientId: "...",
@@ -170,10 +205,21 @@ A shipped code template starts with a JSDoc header. Besides `@name`, `@descripti
 - `@samplePayload` is JSON. It may span several lines; each continuation line is indented by at least two
   spaces after the `*`, and a blank ` *` line ends it. A value that is not valid JSON is ignored with a warning.
 - `@sampleTopic` is a topic that matches the payload (the publish topic for an outbound template).
+- `@targetAPI` (optional) is the Cumulocity API the template works with: `MEASUREMENT`, `EVENT`, `ALARM`,
+  `INVENTORY`, or `OPERATION`. A new mapping created from the template starts with it as its **Target API**
+  (inbound) or **Source API** (outbound). Without it the mapping starts with `MEASUREMENT`.
+- `@mappingTopic` (inbound only, optional) is the topic pattern the template subscribes to, for example
+  `testSmartInbound/+`. A new inbound mapping created from the template takes it as its **Mapping topic**.
+- `@filterMapping` (outbound only, optional) is the execution filter the template is written for, a JSONata
+  expression such as `$exists(c8y_Command)` or `true`. A new outbound mapping created from the template starts
+  with it, so the required **Execution filter** is already filled in; the user can still change it.
+- `@publishTopic` (outbound only, optional) is the topic pattern the template publishes to, for example `command/+`.
+  A new outbound mapping created from the template takes it as its **Publish topic**; `@sampleTopic` fills
+  **Publish topic sample**.
 - When a new **JSON** mapping is created from the template, they become the mapping's sample message, so the
   first dry run exercises the template's own fields. Without them the generic per-target sample is used, which
   usually lacks the fields the template reads. Templates for raw bytes (`ANY_PAYLOAD`) do not declare a payload.
-- The values are read when the template is loaded and stored on the template (`samplePayload`, `sampleTopic`
+- The values are read when the template is loaded and stored on the template (`samplePayload`, `sampleTopic`, `publishTopic`, `mappingTopic`, `filterMapping`, `targetAPI`
   in the `/configuration/code` API). On startup, a stored template that has none receives them from the
   packaged version; a value the tenant already has is never overwritten. "Reset System Templates" also reloads them.
 
