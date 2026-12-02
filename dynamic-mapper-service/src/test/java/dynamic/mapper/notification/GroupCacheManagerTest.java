@@ -75,6 +75,20 @@ class GroupCacheManagerTest {
         }
     }
 
+    @Test
+    void lockForGivesTheSameLockToTheSameGroup() {
+        assertTrue(cacheManager.lockFor("g1") == cacheManager.lockFor("g1"));
+    }
+
+    @Test
+    void lockRegistryStaysBoundedForManyDistinctGroups() {
+        Set<Object> distinct = new HashSet<>();
+        for (int i = 0; i < 100_000; i++) {
+            distinct.add(cacheManager.lockFor("group-" + i));
+        }
+        assertTrue(distinct.size() <= 64, "locks are striped, not one per group: " + distinct.size());
+    }
+
     private static ManagedObjectRepresentation group(String id) {
         ManagedObjectRepresentation mo = new ManagedObjectRepresentation();
         mo.setId(new GId(id));

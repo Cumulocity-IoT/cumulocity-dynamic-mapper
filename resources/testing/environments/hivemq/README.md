@@ -8,6 +8,7 @@ connector is created **disabled**, the service is started locally, then the conn
 The broker has no authentication and is for local testing only.
 
 ```bash
+./hivemq-conf/generate-keystore.sh   # once: creates hivemq-conf/keystore.jks (not in the repository)
 docker compose up -d      # plain MQTT on localhost:1883, MQTT over TLS on localhost:8883
 docker compose ps         # wait for "healthy"
 ```
@@ -38,7 +39,7 @@ local UI must send its REST calls to it. Follow the "Local setup" section of the
 |------|---------|
 | [docker-compose.yaml](docker-compose.yaml) | HiveMQ CE with the configuration below |
 | [hivemq-conf/config.xml](hivemq-conf/config.xml) | Listeners: plain TCP 1883 and TLS 8883, no auth |
-| [hivemq-conf/keystore.jks](hivemq-conf/keystore.jks) | Self-signed server certificate for the TLS listener (password `changeme`) |
+| [hivemq-conf/generate-keystore.sh](hivemq-conf/generate-keystore.sh) | Creates `hivemq-conf/keystore.jks`, the self-signed server certificate for the TLS listener (password `changeme`). The keystore is not committed |
 | [connector/mqtt-connector.json](connector/mqtt-connector.json) | Connector configuration (disabled), `POST /configuration/connector/instance` |
 | [mappings/sample-mappings.json](mappings/sample-mappings.json) | Two Smart Function mappings (inbound + outbound), import via the UI |
 
@@ -102,5 +103,6 @@ To check that outbound messages survive a broker outage, see
 | Symptom | Cause and fix |
 |---------|---------------|
 | The connector cannot connect although HiveMQ is healthy | `localhost:1883` reaches another process (see the port note above). Use `HIVEMQ_MQTT_PORT` and the same port in the connector. |
+| HiveMQ does not start, `hivemq-conf/keystore.jks` is a directory | The keystore was missing when Compose started. Run `./hivemq-conf/generate-keystore.sh` (it removes the directory) and start again. |
 | `docker compose up` fails with "port is already allocated" | Same cause. Free the port or set `HIVEMQ_MQTT_PORT` and `HIVEMQ_MQTTS_PORT`. |
 | TLS connection is rejected | The certificate is self-signed for `CN=localhost`. Enable "trust custom certificate" on the connector, or use plain `mqtt://`. |

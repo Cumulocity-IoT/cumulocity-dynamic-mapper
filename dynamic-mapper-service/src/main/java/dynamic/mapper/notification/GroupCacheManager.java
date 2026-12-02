@@ -50,7 +50,17 @@ public class GroupCacheManager {
     private final String tenant;
     private final Map<String, CachedGroup> groupCache = new ConcurrentHashMap<>();
     private final ScheduledExecutorService cacheCleanupExecutor;
-    private final Map<String, java.util.concurrent.locks.ReentrantLock> groupLocks = new ConcurrentHashMap<>();
+    /** Fixed set of locks shared by all groups: memory stays bounded however many distinct group ids are seen. */
+    private static final int LOCK_STRIPES = 64;
+    private final java.util.concurrent.locks.ReentrantLock[] groupLocks = newLockStripes();
+
+    private static java.util.concurrent.locks.ReentrantLock[] newLockStripes() {
+        java.util.concurrent.locks.ReentrantLock[] locks = new java.util.concurrent.locks.ReentrantLock[LOCK_STRIPES];
+        for (int i = 0; i < locks.length; i++) {
+            locks[i] = new java.util.concurrent.locks.ReentrantLock();
+        }
+        return locks;
+    }
 
     public GroupCacheManager(String tenant) {
         this.tenant = tenant;
@@ -72,9 +82,12 @@ public class GroupCacheManager {
      * Lock for the read-modify-write of one group's membership. Notifications are processed on
      * separate threads, so two quick updates of the same group could both read the same cached
      * set and the older one could overwrite the newer one's result, losing a delta.
+     *
+     * <p>Striped: the same group always gets the same lock, and two groups may share one, which only means
+     * they wait for each other briefly. A caller must hold at most one of these locks at a time.</p>
      */
     public java.util.concurrent.locks.ReentrantLock lockFor(String groupId) {
-        return groupLocks.computeIfAbsent(groupId, id -> new java.util.concurrent.locks.ReentrantLock());
+        return groupLocks[Math.floorMod(groupId.hashCode(), LOCK_STRIPES)];
     }
 
     public Map<String, CachedGroup> getCache() {
