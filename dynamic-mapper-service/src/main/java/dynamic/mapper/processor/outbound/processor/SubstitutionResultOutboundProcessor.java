@@ -151,6 +151,17 @@ public class SubstitutionResultOutboundProcessor extends BaseProcessor {
             // if (!mapping.getTargetAPI().equals(API.INVENTORY)) {
             List<String> topicLevels = payloadTarget.read(Mapping.TOKEN_TOPIC_LEVEL);
             if (topicLevels != null && topicLevels.size() > 0) {
+                // A level without a value would be appended as the text "null" and the message published
+                // to e.g. 'evt/outbound/null'. Fail instead, naming the level, so nothing reaches a wrong topic.
+                for (int level = 0; level < topicLevels.size(); level++) {
+                    if (topicLevels.get(level) == null) {
+                        throw new ProcessingException(String.format(
+                                "Cannot resolve the publish topic '%s': topic level %d has no value."
+                                        + " Check the source of the '_TOPIC_LEVEL_' substitution (for example a missing"
+                                        + " device identity).",
+                                mapping.getPublishTopic(), level));
+                    }
+                }
                 // now merge the replaced topic levels
                 MutableInt c = new MutableInt(0);
                 // MutableInt index = new MutableInt(0);

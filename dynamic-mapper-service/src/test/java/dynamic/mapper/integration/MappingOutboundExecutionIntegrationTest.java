@@ -291,6 +291,28 @@ class MappingOutboundExecutionIntegrationTest {
         assertEquals("c8y_BusEvent", body.path("eventType").asText());
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void aTopicLevelWithoutValueFailsInsteadOfPublishingToATopicEndingInNull() throws Exception {
+        // Mapping 51 takes its topic level from _IDENTITY_.c8ySourceId. Without it the level extracts to
+        // null; appending that would publish to the literal topic 'evt/outbound/null'.
+        Mapping mapping = findMapping("Mapping - 51");
+        ProcessingContext<Object> context = newContext(mapping, eventPayload("c8y_BusEvent"), API.EVENT);
+        context.setTopic(mapping.getPublishTopic());
+        ((Map<String, Object>) ((Map<String, Object>) context.getPayload()).get(Mapping.TOKEN_IDENTITY))
+                .remove("c8ySourceId");
+
+        jsonataProcessor.extractFromSource(context);
+        substitutionProcessor.process(context);
+
+        assertTrue(context.getRequests().isEmpty(),
+                "no request may be created for an unresolvable topic, got: " + context.getRequests());
+        assertEquals(1, context.getErrors().size(), "errors: " + context.getErrors());
+        assertTrue(context.getErrors().get(0).getMessage().contains("topic level"),
+                "the error must say which part of the topic has no value: " + context.getErrors().get(0).getMessage());
+        assertEquals(null, context.getResolvedPublishTopic(), "no topic may be resolved");
+    }
+
     // ========== NOTIFICATION FILTER ==========
 
     @Test
