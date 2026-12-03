@@ -548,9 +548,11 @@
                         <exclude>**/*IntegrationTest.java</exclude>
                         <exclude>**/integration/*ValidationTest.java</exclude>
                     </excludes>
-                    <!-- Parallel execution for faster unit tests -->
-                    <parallel>classes</parallel>
-                    <threadCount>4</threadCount>
+                    <!-- No <parallel>/<threadCount> here on purpose: Surefire's JUnit Platform provider ignores
+                         them (every test, including all log lines, runs on the "main" thread), so they only
+                         suggested a parallelism that does not exist. Real parallelism needs
+                         junit.jupiter.execution.parallel.* and tests free of global state (logback appenders,
+                         SecurityContextHolder, MDC, Metrics.globalRegistry), which they are not today. -->
                     <!-- Report configuration -->
                     <useFile>false</useFile>
                     <reportFormat>plain</reportFormat>
