@@ -90,46 +90,46 @@ class TokenManagerTest {
         tokenManager.cleanup();
     }
 
-    // -------------------------------------------------------------------------
-    // H6: startTokenRefreshScheduler concurrent invocations create duplicate schedulers
+    // startTokenRefreshScheduler is synchronized, so concurrent calls share one scheduler
     // -------------------------------------------------------------------------
 
     /**
-     * H6: 10 threads calling startTokenRefreshScheduler() simultaneously must
-     * result in only one ScheduledExecutorService (one "token-refresh" thread).
-     * The current volatile check-then-create is not atomic — multiple schedulers
-     * are created and all but one are leaked.
+     * 10 threads calling startTokenRefreshScheduler() at once must leave exactly one
+     * ScheduledExecutorService behind. Counts only the "token-refresh" threads this test caused
+     * (before/after delta), so a scheduler started by another test class in the same JVM cannot
+     * change the result, and no sleep is needed: a scheduled executor starts its worker thread
+     * inside scheduleAtFixedRate, before startTokenRefreshScheduler returns.
      */
     @Test
     void startTokenRefreshScheduler_concurrentInvocations_createsSingleScheduler() throws Exception {
+        java.util.Set<Thread> before = tokenRefreshThreads();
         int threadCount = 10;
         CyclicBarrier barrier = new CyclicBarrier(threadCount);
         ExecutorService pool = Executors.newFixedThreadPool(threadCount);
+        java.util.List<java.util.concurrent.Future<?>> calls = new java.util.ArrayList<>();
 
         for (int i = 0; i < threadCount; i++) {
-            pool.submit(() -> {
-                try {
-                    barrier.await();
-                    tokenManager.startTokenRefreshScheduler("t1");
-                } catch (Exception e) {
-                    Thread.currentThread().interrupt();
-                }
-            });
+            calls.add(pool.submit(() -> {
+                barrier.await();
+                tokenManager.startTokenRefreshScheduler("t1");
+                return null;
+            }));
         }
-
+        for (java.util.concurrent.Future<?> call : calls) {
+            call.get(5, TimeUnit.SECONDS); // surfaces a failure in any caller instead of swallowing it
+        }
         pool.shutdown();
-        pool.awaitTermination(5, TimeUnit.SECONDS);
-        Thread.sleep(100); // let thread names settle
 
-        long liveTokenRefreshThreads = Thread.getAllStackTraces().keySet().stream()
-                .filter(t -> t.getName().contains("token-refresh"))
-                .count();
+        java.util.Set<Thread> created = tokenRefreshThreads();
+        created.removeAll(before);
+        assertEquals(1, created.size(),
+                "concurrent starts must share one scheduler, but created " + created.size() + " 'token-refresh' threads");
+    }
 
-        // Contract: exactly one scheduler thread
-        // Currently FAILS — H6 bug produces >= 2 "token-refresh" threads
-        assertEquals(1, liveTokenRefreshThreads,
-                "H6 bug: volatile check-then-create allows concurrent threads to each create a scheduler. " +
-                "Found " + liveTokenRefreshThreads + " 'token-refresh' threads instead of 1.");
+    private static java.util.Set<Thread> tokenRefreshThreads() {
+        return Thread.getAllStackTraces().keySet().stream()
+                .filter(t -> t.getName().equals("token-refresh") && t.isAlive())
+                .collect(java.util.stream.Collectors.toCollection(java.util.HashSet::new));
     }
 
     // -------------------------------------------------------------------------
