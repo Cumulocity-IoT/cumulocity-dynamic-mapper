@@ -253,14 +253,19 @@ class ConnectorSslSupportTest {
     }
 
     @Test
-    void initializeWithUnparseablePemSilentlyFallsBackToSystemTrustOnly() throws Exception {
-        // BUG: an unparseable PEM is not rejected. Certificate.getX509Certificates() swallows the parse
-        // error, so the connector gets an SSLContext that trusts only the JDK CAs although the user asked
-        // to trust a custom certificate (the connection then fails later with an opaque handshake error).
-        ConnectorSslSupport.SslInitResult result = support.initializeSsl(config("trustCustomCertificate", true,
-                "certificateChainInPemFormat", "this is not a certificate"));
+    void initializeWithUnparseablePemFailsInsteadOfSilentlyTrustingOnlySystemCAs() {
+        ConnectorException ex = assertThrows(ConnectorException.class,
+                () -> support.initializeSsl(config("trustCustomCertificate", true,
+                        "certificateChainInPemFormat", "this is not a certificate")));
 
-        assertEquals(0, result.cert().getX509Certificates().size());
+        assertTrue(ex.getMessage().contains("could not be parsed"), ex.getMessage());
+    }
+
+    @Test
+    void initializeWithPemWithOnlyMarkersAndNoCertificateFails() {
+        assertThrows(ConnectorException.class,
+                () -> support.initializeSsl(config("trustCustomCertificate", true,
+                        "certificateChainInPemFormat", "-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----")));
     }
 
     @Test
