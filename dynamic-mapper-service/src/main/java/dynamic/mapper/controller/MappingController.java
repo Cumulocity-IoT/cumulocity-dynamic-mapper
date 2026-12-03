@@ -164,7 +164,6 @@ public class MappingController {
         ),
         @ApiResponse(responseCode = "500", description = "Internal server error", content = @Content)
     })
-    @PreAuthorize("hasAnyRole('ROLE_DYNAMIC_MAPPER_ADMIN', 'ROLE_DYNAMIC_MAPPER_CREATE')")
     @GetMapping(value = "/version-counts", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<List<MappingVersionCount>> getVersionCounts(
             @RequestParam(required = false) Direction direction) {
@@ -459,7 +458,7 @@ public class MappingController {
         Returns the unpublished draft for a mapping line, if one exists. Editing a mapping saves to
         this draft and never changes the running/active configuration. Returns 204 when there is no draft.
 
-        **Security:** Requires ROLE_DYNAMIC_MAPPER_ADMIN or ROLE_DYNAMIC_MAPPER_CREATE role.
+        **Security:** Readable by any authenticated user, read-only viewers included; changing mappings requires ROLE_DYNAMIC_MAPPER_ADMIN or ROLE_DYNAMIC_MAPPER_CREATE.
         """
     )
     @ApiResponses(value = {
@@ -468,7 +467,6 @@ public class MappingController {
         @ApiResponse(responseCode = "204", description = "No draft exists for this mapping", content = @Content),
         @ApiResponse(responseCode = "404", description = "Mapping not found", content = @Content)
     })
-    @PreAuthorize("hasAnyRole('ROLE_DYNAMIC_MAPPER_ADMIN', 'ROLE_DYNAMIC_MAPPER_CREATE')")
     @GetMapping(value = "/{id}/draft", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Mapping> getDraft(@PathVariable String id) {
         String tenant = getTenant();
@@ -606,14 +604,13 @@ public class MappingController {
         Returns all published versions of a mapping line. The active version is the one whose
         `version` field matches the mapping's current `version`.
 
-        **Security:** Requires ROLE_DYNAMIC_MAPPER_ADMIN or ROLE_DYNAMIC_MAPPER_CREATE role.
+        **Security:** Readable by any authenticated user, read-only viewers included; changing mappings requires ROLE_DYNAMIC_MAPPER_ADMIN or ROLE_DYNAMIC_MAPPER_CREATE.
         """
     )
     @ApiResponses(value = {
         @ApiResponse(responseCode = "200", description = "Versions returned"),
         @ApiResponse(responseCode = "404", description = "Mapping not found", content = @Content)
     })
-    @PreAuthorize("hasAnyRole('ROLE_DYNAMIC_MAPPER_ADMIN', 'ROLE_DYNAMIC_MAPPER_CREATE')")
     @GetMapping(value = "/{id}/version", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<List<MappingVersion>> getVersions(@PathVariable String id) {
         String tenant = getTenant();
@@ -658,7 +655,7 @@ public class MappingController {
         description = """
         Returns the full configuration of a single published version.
 
-        **Security:** Requires ROLE_DYNAMIC_MAPPER_ADMIN or ROLE_DYNAMIC_MAPPER_CREATE role.
+        **Security:** Readable by any authenticated user, read-only viewers included; changing mappings requires ROLE_DYNAMIC_MAPPER_ADMIN or ROLE_DYNAMIC_MAPPER_CREATE.
         """
     )
     @ApiResponses(value = {
@@ -666,7 +663,6 @@ public class MappingController {
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = MappingVersion.class))),
         @ApiResponse(responseCode = "404", description = "Mapping or version not found", content = @Content)
     })
-    @PreAuthorize("hasAnyRole('ROLE_DYNAMIC_MAPPER_ADMIN', 'ROLE_DYNAMIC_MAPPER_CREATE')")
     @GetMapping(value = "/{id}/version/{version:.+}", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<MappingVersion> getVersion(@PathVariable String id, @PathVariable String version) {
         String tenant = getTenant();

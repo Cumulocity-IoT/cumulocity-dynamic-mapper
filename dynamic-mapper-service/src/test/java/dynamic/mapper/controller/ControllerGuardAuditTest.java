@@ -87,10 +87,17 @@ class ControllerGuardAuditTest {
     private static final String ADMIN_IN_CODE = "guarded in code: Utils.userHasMappingAdminRole() -> 403 (ServiceLogsControllerTest)";
     private static final String ECHO = "intentionally open: scratch target for outbound webhook mappings; the service user holds "
             + "no mapper role, so a role guard would break it. Side-effect-free echo";
-    private static final String OPEN_READ = "open read: any authenticated tenant user may read. ASSUMED to be by design because "
-            + "read-only users hold none of the three mapper roles - confirm";
+    private static final String OPEN_READ = "open read, by policy: the UI supports read-only viewers who hold none of the mapper "
+            + "roles (mapping grid, mapping editor in read-only mode, version drawer, extension selector). Reads are open, "
+            + "writes are guarded";
 
     private static final Map<String, String> ALLOWED_UNGUARDED = Map.ofEntries(
+            Map.entry("MappingController#getDraft(String)", OPEN_READ),
+            Map.entry("MappingController#getVersion(String,String)", OPEN_READ),
+            Map.entry("MappingController#getVersions(String)", OPEN_READ),
+            Map.entry("MappingController#getVersionCounts(Direction)", OPEN_READ),
+            Map.entry("ExtensionController#getProcessorExtension(String)", OPEN_READ),
+            Map.entry("ExtensionController#getProcessorExtensions()", OPEN_READ),
             Map.entry("AgentDefinitionController#getJsonataAgent()", STATIC),
             Map.entry("AgentDefinitionController#getSmartFunctionAgent()", STATIC),
             Map.entry("CacheController#getCacheSize(String)", OPEN_READ),
@@ -145,6 +152,39 @@ class ControllerGuardAuditTest {
         assertTrue(unguarded.isEmpty(),
                 "Handlers without @PreAuthorize (add a guard, or list them in ALLOWED_UNGUARDED with a reason): "
                         + unguarded);
+    }
+
+    /**
+     * Reads are open by policy (see OPEN_READ), so a GET that is guarded is the exception and has to
+     * be listed here with the reason. This keeps the policy consistent: a new GET either follows the
+     * rule or is a conscious exception, instead of one more inconsistent guard.
+     */
+    private static final Map<String, String> GUARDED_READS = Map.of(
+            "ExplorerController#getMessages(String)",
+            "message explorer: returns live broker messages of a session, which the editors started",
+            "MappingController#suggestNextVersions(String)",
+            "publish helper: only meaningful when publishing, which is an editor action");
+
+    @Test
+    void guardedReadsAreExplicitExceptionsToTheOpenReadPolicy() {
+        List<String> unexpected = discoverHandlers().stream()
+                .filter(h -> h.httpMethods().equals("GET") && h.expression() != null)
+                .map(Handler::id)
+                .filter(id -> !GUARDED_READS.containsKey(id))
+                .toList();
+
+        assertTrue(unexpected.isEmpty(),
+                "Reads are open by policy; these GET handlers are guarded without being listed in GUARDED_READS: " + unexpected);
+    }
+
+    @Test
+    void guardedReadsEntriesStillExist() {
+        Set<String> guardedGetsNow = discoverHandlers().stream()
+                .filter(h -> h.httpMethods().equals("GET") && h.expression() != null)
+                .map(Handler::id).collect(Collectors.toSet());
+        List<String> stale = GUARDED_READS.keySet().stream().filter(id -> !guardedGetsNow.contains(id)).toList();
+
+        assertTrue(stale.isEmpty(), "GUARDED_READS lists handlers that no longer exist or are no longer guarded GETs: " + stale);
     }
 
     @Test
