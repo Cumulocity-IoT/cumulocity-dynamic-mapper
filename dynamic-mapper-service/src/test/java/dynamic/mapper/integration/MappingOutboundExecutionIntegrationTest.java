@@ -313,6 +313,43 @@ class MappingOutboundExecutionIntegrationTest {
         assertEquals(null, context.getResolvedPublishTopic(), "no topic may be resolved");
     }
 
+    @Test
+    void aTopicLevelTargetWithNoCachedValueFailsInsteadOfPublishingToNotDefined() throws Exception {
+        // A repair strategy that drops the value can leave the topic-level target with an empty cache list.
+        // The generic fallback 'NOT_DEFINED' is useful in a request body, but in a topic it would publish
+        // to 'evt/outbound/NOT_DEFINED'.
+        Mapping mapping = findMapping("Mapping - 51");
+        ProcessingContext<Object> context = newContext(mapping, eventPayload("c8y_BusEvent"), API.EVENT);
+        context.setTopic(mapping.getPublishTopic());
+        jsonataProcessor.extractFromSource(context);
+        context.getProcessingCache().put("_TOPIC_LEVEL_[2]", new java.util.ArrayList<>());
+
+        substitutionProcessor.process(context);
+
+        assertTrue(context.getRequests().isEmpty(),
+                "no request may be created for an unresolvable topic, got: " + context.getRequests());
+        assertEquals(1, context.getErrors().size(), "errors: " + context.getErrors());
+        assertTrue(context.getErrors().get(0).getMessage().contains("_TOPIC_LEVEL_[2]"),
+                "the error must name the target: " + context.getErrors().get(0).getMessage());
+    }
+
+    @Test
+    void aBodyFieldWithNoCachedValueStillGetsTheVisibleNotDefinedMarker() throws Exception {
+        // Unchanged, deliberate behavior for ordinary targets: the gap stays visible in the request.
+        Mapping mapping = findMapping("Mapping - 51");
+        ProcessingContext<Object> context = newContext(mapping, eventPayload("c8y_BusEvent"), API.EVENT);
+        context.setTopic(mapping.getPublishTopic());
+        jsonataProcessor.extractFromSource(context);
+        context.getProcessingCache().put("bus_event", new java.util.ArrayList<>());
+
+        substitutionProcessor.process(context);
+
+        assertTrue(context.getErrors().isEmpty(), "errors: " + context.getErrors());
+        assertEquals(1, context.getRequests().size());
+        assertEquals("NOT_DEFINED",
+                objectMapper.readTree(context.getRequests().get(0).getRequest()).path("bus_event").asText());
+    }
+
     // ========== NOTIFICATION FILTER ==========
 
     @Test

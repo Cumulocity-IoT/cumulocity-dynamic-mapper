@@ -138,6 +138,13 @@ public class SubstitutionResultOutboundProcessor extends BaseProcessor {
                     RepairStrategy.DEFAULT, false);
             if (processingCache.get(pathTarget).size() > 0) {
                 substitute = processingCache.get(pathTarget).get(0).clone();
+            } else if (pathTarget.startsWith(Mapping.TOKEN_TOPIC_LEVEL)) {
+                // The 'NOT_DEFINED' marker keeps a gap visible in a request body, but in a topic it would
+                // publish to e.g. 'evt/outbound/NOT_DEFINED'. Fail instead.
+                throw new ProcessingException(String.format(
+                        "Cannot resolve the publish topic '%s': the substitution for %s produced no value."
+                                + " Check its source expression and repair strategy.",
+                        mapping.getPublishTopic(), pathTarget));
             }
             if (pathTarget.startsWith("["))
                 pathTarget = "$.TempArray" + pathTarget;
