@@ -521,22 +521,28 @@ class PulsarConnectorClientTest {
         java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
         List<java.util.concurrent.Future<?>> done = new java.util.ArrayList<>();
         List<Thread> workers = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        // counted AFTER the start gate: a worker still blocked in start.await() also reports WAITING, which
+        // must not be mistaken for "parked behind the topic lock"
+        java.util.concurrent.atomic.AtomicInteger passedGate = new java.util.concurrent.atomic.AtomicInteger();
         for (int i = 0; i < threads; i++) {
             done.add(pool.submit(() -> {
                 workers.add(Thread.currentThread());
                 start.await();
+                passedGate.incrementAndGet();
                 client.publishMEAO(contextFor("device/commands"));
                 return null;
             }));
         }
         start.countDown();
-        // Correct: one thread is inside create() and the other 15 are parked behind the topic lock, so all 16
-        // are parked. Broken: a second create() starts.
+        // Correct: one thread is inside create() and the other 15, which have all passed the start gate, are
+        // parked behind the topic lock. Broken: a second create() starts. A publisher must have entered
+        // create() before the parked-thread condition counts.
         dynamic.mapper.util.TestWait.until(() -> {
             synchronized (workers) {
-                return creates.get() > 1 || (workers.size() == threads && workers.stream()
-                        .allMatch(t -> t.getState() == Thread.State.WAITING
-                                || t.getState() == Thread.State.TIMED_WAITING));
+                return creates.get() > 1 || (creates.get() == 1 && passedGate.get() == threads
+                        && workers.size() == threads && workers.stream()
+                                .allMatch(t -> t.getState() == Thread.State.WAITING
+                                        || t.getState() == Thread.State.TIMED_WAITING));
             }
         }, "every thread is inside the race window");
         releaseCreate.countDown();

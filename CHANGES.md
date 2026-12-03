@@ -124,10 +124,12 @@ The service now exports logs, traces, and metrics over OTLP (`http/protobuf`). T
   versions, and the extension list, which the UI already calls for them. Changing anything still needs the Admin or
   Create role (Admin only for connectors, service configuration, code templates and extension upload). The role of every
   endpoint is pinned by `ControllerGuardAuditTest`.
-- An outbound mapping whose topic level (`_TOPIC_LEVEL_`) has no value, for example because the device identity is
-  missing, or whose repair strategy leaves it without a value, now fails with an error naming the level. Before, the
-  message was published to a topic ending in the text `null` or `NOT_DEFINED`, such as `evt/outbound/null`. Ordinary
-  body fields keep the visible `NOT_DEFINED` marker.
+- An outbound mapping whose topic level (`_TOPIC_LEVEL_`) has no usable value, for example because the device identity is
+  missing, now fails with an error naming the level. Before, the message was published to a topic ending in the text
+  `null` or `NOT_DEFINED` (such as `evt/outbound/null`), or, with the repair strategy `REMOVE_IF_MISSING_OR_NULL` or
+  `IGNORE`, to a shifted topic or one still containing the wildcard. These two strategies therefore cannot be used for a
+  topic level. An explicit `_CONTEXT_DATA_.publishTopic` still decides the destination, and a missing topic level does
+  not fail the message then. Ordinary body fields keep the visible `NOT_DEFINED` marker.
 - An unparseable custom SSL certificate (`trustCustomCertificate`) now fails the connector with a clear message instead of
   silently trusting only the default CAs.
 

@@ -21,12 +21,14 @@
 
 package dynamic.mapper.connector.core.client;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.HashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -98,16 +100,24 @@ class AConnectorClientStopWaitsForHousekeepingTest {
         });
         assertTrue(connector.started.await(5, TimeUnit.SECONDS), "housekeeping cycle did not start");
 
-        Thread stop = new Thread(connector::stopHousekeepingAndClose);
+        // A FutureTask, not a bare Thread: a failure of stop surfaces here as an ExecutionException, and a
+        // stop that hangs fails the bounded get() instead of passing silently.
+        FutureTask<Void> stopTask = new FutureTask<>(connector::stopHousekeepingAndClose, null);
+        Thread stop = new Thread(stopTask, "stop-housekeeping");
         stop.start();
-        // stop must now be parked waiting for the running cycle (or, if broken, already finished)
-        dynamic.mapper.util.TestWait.until(() -> !stop.isAlive() || stop.getState() == Thread.State.WAITING
-                || stop.getState() == Thread.State.TIMED_WAITING || stop.getState() == Thread.State.BLOCKED,
-                "stop waiting for the housekeeping cycle");
-        assertTrue(stop.isAlive(), "stop returned while the housekeeping cycle was still running");
+        try {
+            // stop must now be parked waiting for the running cycle (or, if broken, already finished)
+            dynamic.mapper.util.TestWait.until(() -> stopTask.isDone() || stop.getState() == Thread.State.WAITING
+                    || stop.getState() == Thread.State.TIMED_WAITING || stop.getState() == Thread.State.BLOCKED,
+                    "stop waiting for the housekeeping cycle");
+            assertFalse(stopTask.isDone(), "stop returned while the housekeeping cycle was still running");
 
-        connector.release.countDown();
-        stop.join(10_000);
+            connector.release.countDown();
+            stopTask.get(10, TimeUnit.SECONDS); // TimeoutException if stop hangs, ExecutionException if it throws
+        } finally {
+            connector.release.countDown(); // never leave the cycle (and so stop) blocked if an assertion failed
+            stop.join(5_000);
+        }
 
         assertTrue(connector.finished.get(), "stop returned while the housekeeping cycle was still running");
     }

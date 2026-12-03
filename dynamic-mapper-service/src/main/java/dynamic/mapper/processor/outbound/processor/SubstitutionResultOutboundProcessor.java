@@ -132,23 +132,34 @@ public class SubstitutionResultOutboundProcessor extends BaseProcessor {
 
         String deviceSource = context.getSourceId();
 
+        // A topic level that has no usable value must never end up in the destination: 'NOT_DEFINED' or
+        // 'null' would be published to, REMOVE_IF_MISSING_OR_NULL would delete the level and shift the rest
+        // of the topic, and IGNORE would leave the wildcard in place. The problem is recorded here and only
+        // raised below if no explicit _CONTEXT_DATA_.publishTopic override supplies the destination.
+        String topicProblem = null;
+
         for (String pathTarget : pathTargets) {
             SubstituteValue substitute = new SubstituteValue(
                     "NOT_DEFINED", TYPE.TEXTUAL,
                     RepairStrategy.DEFAULT, false);
+            boolean isTopicLevel = pathTarget.startsWith(Mapping.TOKEN_TOPIC_LEVEL);
             if (processingCache.get(pathTarget).size() > 0) {
                 substitute = processingCache.get(pathTarget).get(0).clone();
-            } else if (pathTarget.startsWith(Mapping.TOKEN_TOPIC_LEVEL)) {
-                // The 'NOT_DEFINED' marker keeps a gap visible in a request body, but in a topic it would
-                // publish to e.g. 'evt/outbound/NOT_DEFINED'. Fail instead.
-                throw new ProcessingException(String.format(
-                        "Cannot resolve the publish topic '%s': the substitution for %s produced no value."
-                                + " Check its source expression and repair strategy.",
-                        mapping.getPublishTopic(), pathTarget));
+                if (isTopicLevel && substitute.getValue() == null && topicProblem == null) {
+                    topicProblem = topicLevelProblem(mapping, pathTarget, "has no value (missing or null in the message)");
+                }
+            } else if (isTopicLevel && topicProblem == null) {
+                topicProblem = topicLevelProblem(mapping, pathTarget, "produced no value");
             }
             if (pathTarget.startsWith("["))
                 pathTarget = "$.TempArray" + pathTarget;
             SubstituteValue.substituteValueInPayload(substitute, payloadTarget, pathTarget);
+        }
+
+        // An explicit publishTopic override decides the destination; topic levels are then not used.
+        String publishTopicOverride = readPublishTopicOverride(payloadTarget);
+        if (topicProblem != null && publishTopicOverride.isEmpty()) {
+            throw new ProcessingException(topicProblem);
         }
 
         /*
@@ -159,14 +170,14 @@ public class SubstitutionResultOutboundProcessor extends BaseProcessor {
             List<String> topicLevels = payloadTarget.read(Mapping.TOKEN_TOPIC_LEVEL);
             if (topicLevels != null && topicLevels.size() > 0) {
                 // A level without a value would be appended as the text "null" and the message published
-                // to e.g. 'evt/outbound/null'. Fail instead, naming the level, so nothing reaches a wrong topic.
-                for (int level = 0; level < topicLevels.size(); level++) {
-                    if (topicLevels.get(level) == null) {
-                        throw new ProcessingException(String.format(
-                                "Cannot resolve the publish topic '%s': topic level %d has no value."
-                                        + " Check the source of the '_TOPIC_LEVEL_' substitution (for example a missing"
-                                        + " device identity).",
-                                mapping.getPublishTopic(), level));
+                // to e.g. 'evt/outbound/null'. Fail instead, naming the level, so nothing reaches a wrong
+                // topic, unless an explicit publishTopic override supplies the destination anyway.
+                if (publishTopicOverride.isEmpty()) {
+                    for (int level = 0; level < topicLevels.size(); level++) {
+                        if (topicLevels.get(level) == null) {
+                            throw new ProcessingException(topicLevelProblem(mapping,
+                                    Mapping.TOKEN_TOPIC_LEVEL + "[" + level + "]", "has no value"));
+                        }
                     }
                 }
                 // now merge the replaced topic levels
@@ -287,4 +298,20 @@ public class SubstitutionResultOutboundProcessor extends BaseProcessor {
 
     }
 
+    private static String topicLevelProblem(Mapping mapping, String target, String what) {
+        return String.format("Cannot resolve the publish topic '%s': the substitution for %s %s."
+                + " Check its source expression and repair strategy (REMOVE_IF_MISSING_OR_NULL and IGNORE"
+                + " cannot be used for a topic level).", mapping.getPublishTopic(), target, what);
+    }
+
+    /** The effective _CONTEXT_DATA_.publishTopic after substitution, or "" when none is set. */
+    private static String readPublishTopicOverride(DocumentContext payloadTarget) {
+        try {
+            String publishTopic = payloadTarget
+                    .read(String.format("$.%s.%s", Mapping.TOKEN_CONTEXT_DATA, "publishTopic"));
+            return publishTopic == null ? "" : publishTopic;
+        } catch (Exception e) {
+            return "";
+        }
+    }
 }

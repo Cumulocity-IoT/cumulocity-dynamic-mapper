@@ -47,6 +47,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
@@ -70,6 +71,8 @@ import dynamic.mapper.mapping.resolver.MappingResolverService;
 import dynamic.mapper.model.API;
 import dynamic.mapper.model.DynamicMapperRequest;
 import dynamic.mapper.model.Mapping;
+import dynamic.mapper.model.Substitution;
+import dynamic.mapper.model.RepairStrategy;
 import dynamic.mapper.processor.model.C8YMessage;
 import dynamic.mapper.processor.model.SubstituteValue;
 import dynamic.mapper.processor.outbound.processor.JSONataOutboundProcessor;
@@ -348,6 +351,63 @@ class MappingOutboundExecutionIntegrationTest {
         assertEquals(1, context.getRequests().size());
         assertEquals("NOT_DEFINED",
                 objectMapper.readTree(context.getRequests().get(0).getRequest()).path("bus_event").asText());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = RepairStrategy.class, names = { "REMOVE_IF_MISSING_OR_NULL", "IGNORE" })
+    @SuppressWarnings("unchecked")
+    void aMissingTopicLevelFailsWhateverTheRepairStrategyIs(RepairStrategy strategy) throws Exception {
+        // REMOVE_IF_MISSING_OR_NULL would delete the level and shift the rest of the topic (out/+/cmd ->
+        // out/cmd/cmd); IGNORE would leave the wildcard '#' in the published topic. Neither may reach a broker.
+        Mapping mapping = findMapping("Mapping - 51");
+        for (Substitution sub : mapping.getSubstitutions()) {
+            if (sub.getPathTarget().startsWith(Mapping.TOKEN_TOPIC_LEVEL)) {
+                sub.setRepairStrategy(strategy);
+            }
+        }
+        ProcessingContext<Object> context = newContext(mapping, eventPayload("c8y_BusEvent"), API.EVENT);
+        context.setTopic(mapping.getPublishTopic());
+        ((Map<String, Object>) ((Map<String, Object>) context.getPayload()).get(Mapping.TOKEN_IDENTITY))
+                .remove("c8ySourceId");
+
+        jsonataProcessor.extractFromSource(context);
+        substitutionProcessor.process(context);
+
+        assertTrue(context.getRequests().isEmpty(),
+                strategy + ": no request may be created, got: " + context.getRequests());
+        assertEquals(1, context.getErrors().size(), "errors: " + context.getErrors());
+        assertTrue(context.getErrors().get(0).getMessage().contains("_TOPIC_LEVEL_[2]"),
+                context.getErrors().get(0).getMessage());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void anExplicitPublishTopicOverrideWinsOverAMissingTopicLevel() throws Exception {
+        // The topic levels are not used when _CONTEXT_DATA_.publishTopic names the destination, so a
+        // missing level must not fail the message.
+        Mapping mapping = findMapping("Mapping - 51");
+        Substitution override = Substitution.builder()
+                .pathSource("'override/topic'")
+                .pathTarget(Mapping.TOKEN_CONTEXT_DATA + ".publishTopic")
+                .repairStrategy(RepairStrategy.DEFAULT)
+                .expandArray(false)
+                .build();
+        Substitution[] withOverride = java.util.Arrays.copyOf(mapping.getSubstitutions(),
+                mapping.getSubstitutions().length + 1);
+        withOverride[withOverride.length - 1] = override;
+        mapping.setSubstitutions(withOverride);
+        ProcessingContext<Object> context = newContext(mapping, eventPayload("c8y_BusEvent"), API.EVENT);
+        context.setTopic(mapping.getPublishTopic());
+        ((Map<String, Object>) ((Map<String, Object>) context.getPayload()).get(Mapping.TOKEN_IDENTITY))
+                .remove("c8ySourceId");
+
+        jsonataProcessor.extractFromSource(context);
+        substitutionProcessor.process(context);
+
+        assertTrue(context.getErrors().isEmpty(), "errors: " + context.getErrors());
+        assertEquals(1, context.getRequests().size());
+        assertEquals("override/topic", context.getResolvedPublishTopic());
+        assertEquals("override/topic", context.getRequests().get(0).getPublishTopic());
     }
 
     // ========== NOTIFICATION FILTER ==========
