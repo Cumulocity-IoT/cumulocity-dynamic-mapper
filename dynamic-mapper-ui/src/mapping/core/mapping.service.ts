@@ -38,7 +38,6 @@ import {
   debounceTime,
   merge,
   of,
-  skip,
   timeout,
   firstValueFrom
 } from 'rxjs';
@@ -551,15 +550,20 @@ export class MappingService {
    * navigation.
    */
   async reloadMappings(direction: Direction): Promise<void> {
-    // The stream replays its cached value first, then emits the reload; skip(1) waits for the latter.
+    // The stream is shareReplay(1): a cached value, if there is one, is replayed synchronously during
+    // subscribe. Ignore everything up to the moment the reload is triggered and take the first
+    // emission after it. Counting emissions instead (skip(1)) would swallow the real reload result
+    // whenever no cached value exists yet, and then wait out the timeout.
+    let reloadTriggered = false;
     const fresh = firstValueFrom(
       this.getMappingsObservable(direction).pipe(
-        skip(1),
+        filter(() => reloadTriggered),
         take(1),
         timeout({ first: 5000, with: () => of(null) })
       ),
       { defaultValue: null }
     );
+    reloadTriggered = true;
     this.refreshMappings(direction);
     await fresh;
   }

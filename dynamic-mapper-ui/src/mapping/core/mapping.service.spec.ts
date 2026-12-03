@@ -1,4 +1,4 @@
-import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { fakeAsync, flush, TestBed, tick } from '@angular/core/testing';
 import { FetchClient } from '@c8y/client';
 import { AlertService, RealtimeSubjectService } from '@c8y/ngx-components';
 import { TranslateService } from '@ngx-translate/core';
@@ -449,6 +449,18 @@ describe('MappingService', () => {
       expect(shared.reloadMappings).toHaveBeenCalledWith(Direction.INBOUND);
       expect(done).toBeTrue();
       sub.unsubscribe();
+    }));
+
+    it('reloadMappings resolves when there is no cached list yet instead of waiting out the timeout', fakeAsync(() => {
+      stubLoad([], {});
+      // Nobody has subscribed before, so nothing is replayed: the first emission IS the reload result.
+      shared.reloadMappings.and.callFake(() => shared.reloadInbound$.next());
+      let done = false;
+      service.reloadMappings(Direction.INBOUND).then(() => (done = true));
+      tick(0);
+      expect(done).toBeTrue();
+      // no pending 5 s timeout left behind
+      flush();
     }));
 
     it('reloadMappings gives up after 5 seconds when no refreshed list arrives', fakeAsync(() => {

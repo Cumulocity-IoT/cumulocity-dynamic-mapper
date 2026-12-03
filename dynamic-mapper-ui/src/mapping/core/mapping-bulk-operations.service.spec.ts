@@ -197,6 +197,97 @@ describe('MappingBulkOperationsService', () => {
     });
   });
 
+  describe('loading state spans the whole operation', () => {
+    /** A promise the test resolves by hand, to hold the per-mapping request open. */
+    function deferred() {
+      let resolve!: () => void;
+      let reject!: (e: unknown) => void;
+      const promise = new Promise<never>((res, rej) => {
+        resolve = () => res(undefined as never);
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    }
+
+    it('activateBulk keeps loading on until the activation request has finished', fakeAsync(() => {
+      const request = deferred();
+      mappingService.changeActivationMapping.and.returnValue(request.promise);
+
+      service.activateBulk(['1'], mappings$, Direction.INBOUND, grid, destroy$, setLoading);
+      flushMicrotasks();
+      expect(mappingService.changeActivationMapping).toHaveBeenCalled();
+      expect(setLoading.calls.allArgs()).toEqual([[true]]); // request still pending: not done yet
+
+      request.resolve();
+      flushMicrotasks();
+      expect(setLoading.calls.allArgs()).toEqual([[true], [false]]);
+    }));
+
+    it('deactivateBulk keeps loading on until the request has finished', fakeAsync(() => {
+      const request = deferred();
+      mappingService.changeActivationMapping.and.returnValue(request.promise);
+
+      service.deactivateBulk(['2'], mappings$, Direction.INBOUND, grid, destroy$, setLoading);
+      flushMicrotasks();
+      expect(setLoading.calls.allArgs()).toEqual([[true]]);
+
+      request.resolve();
+      flushMicrotasks();
+      expect(setLoading.calls.allArgs()).toEqual([[true], [false]]);
+    }));
+
+    it('debugBulk keeps loading on until the request has finished', fakeAsync(() => {
+      const request = deferred();
+      mappingService.changeDebuggingMapping.and.returnValue(request.promise);
+
+      service.debugBulk(['1'], true, mappings$, Direction.INBOUND, grid, destroy$, setLoading);
+      flushMicrotasks();
+      expect(setLoading.calls.allArgs()).toEqual([[true]]);
+
+      request.resolve();
+      flushMicrotasks();
+      expect(setLoading.calls.allArgs()).toEqual([[true], [false]]);
+    }));
+
+    it('deleteBulkWithConfirmation keeps loading on until the delete request has finished', async () => {
+      confirmation.confirmDeletion.and.resolveTo(true);
+      const request = deferred();
+      mappingService.deleteMapping.and.returnValue(request.promise);
+
+      await service.deleteBulkWithConfirmation(['1'], mappings$, Direction.INBOUND, grid, destroy$, setLoading);
+      await Promise.resolve();
+      expect(mappingService.deleteMapping).toHaveBeenCalled();
+      expect(setLoading.calls.allArgs()).toEqual([[true]]);
+
+      request.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(setLoading.calls.allArgs()).toEqual([[true], [false]]);
+    });
+
+    it('turns loading off again when every request fails', fakeAsync(() => {
+      mappingService.changeActivationMapping.and.rejectWith(new Error('boom'));
+
+      service.activateBulk(['1', '2'], mappings$, Direction.INBOUND, grid, destroy$, setLoading);
+      flushMicrotasks();
+
+      expect(alert.warning).toHaveBeenCalled();
+      expect(setLoading.calls.allArgs()).toEqual([[true], [false]]);
+    }));
+
+    it('turns loading off again when the stream is torn down before it emits', () => {
+      const silent = new Subject<MappingEnriched[]>() as unknown as BehaviorSubject<MappingEnriched[]>;
+
+      service.activateBulk(['1'], silent, Direction.INBOUND, grid, destroy$, setLoading);
+      expect(setLoading.calls.allArgs()).toEqual([[true]]);
+
+      destroy$.next();
+      expect(setLoading.calls.allArgs()).toEqual([[true], [false]]);
+      expect(mappingService.changeActivationMapping).not.toHaveBeenCalled();
+    });
+  });
+
   describe('exportBulk', () => {
     it('downloads only the selected mappings as mappings-<DIRECTION>.json', fakeAsync(() => {
       const downloads: string[] = [];
