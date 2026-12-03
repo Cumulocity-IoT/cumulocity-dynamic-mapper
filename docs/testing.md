@@ -120,9 +120,6 @@ These start at the dispatcher entry point (`InboundMessageDispatcher.onMessage()
 | `testDispatcherOnMessage_NoMatchingMapping` | Unmatched topic produces no output |
 | `testDispatcherOnMessage_MultipleMappings` | Multiple mappings on same topic all fire |
 | `testDispatcherOnTestMessage` | Test-mode message runs transformation without C8Y write |
-| `testPayloadProcessing_JSONWithTopicLevelExtraction` | `_TOPIC_LEVEL_` used to resolve device ID |
-| `testPayloadProcessing_FlatFileFormat` | CSV delimiter / field extraction |
-| `testPayloadProcessing_ArrayExpansion` | Multi-value array → multiple C8Y requests |
 | `MappingInboundExecutionIntegrationTest` | |
 | `testMapping01_ExecuteTopicLevelExtraction` | Topic level → device ID end-to-end |
 | `testMapping02_ExecuteArrayExpansion` | Array expansion |
@@ -146,11 +143,6 @@ These start at the dispatcher entry point (`InboundMessageDispatcher.onMessage()
 | `testDispatcherOnNotification_DisconnectedConnectorIgnored` | Disconnected connector skipped |
 | `testDispatcherOnTestNotification` | Test-mode notification |
 | `testDispatcherOnNotification_MultipleMappings` | Multiple outbound mappings fire |
-| `testResolvedPublishTopic_WithWildcardSubstitution` | Wildcard topic resolved from device external ID |
-| `testResolvedPublishTopic_StaticTopic` | Static publish topic |
-| `testPayloadTransformation_EventToMQTT` | Event payload → custom MQTT payload |
-| `testPayloadTransformation_MeasurementToMQTT` | Measurement payload → custom MQTT payload |
-| `testCompleteTransformationPipeline_EndToEnd` | Full pipeline including filter mapping |
 | `MappingOutboundExecutionIntegrationTest` | |
 | `testMapping51_ExecuteTopicResolution` | Dynamic topic resolution |
 | `testMapping52_ExecuteMeasurementTransformation` | Measurement end-to-end |

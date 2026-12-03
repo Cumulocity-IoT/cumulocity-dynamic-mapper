@@ -22,6 +22,9 @@
 package dynamic.mapper.integration;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -29,7 +32,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import java.io.File;
@@ -38,6 +43,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -45,6 +52,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -63,6 +74,9 @@ import dynamic.mapper.core.C8YAgent;
 import dynamic.mapper.core.ServiceRegistry;
 import dynamic.mapper.model.Mapping;
 import dynamic.mapper.model.MappingType;
+import dynamic.mapper.model.Direction;
+import dynamic.mapper.model.Qos;
+import dynamic.mapper.model.status.MappingStatus;
 import dynamic.mapper.model.TransformationType;
 import dynamic.mapper.processor.inbound.InboundMessageDispatcher;
 import dynamic.mapper.processor.inbound.InboundMessageRouter;
@@ -71,15 +85,14 @@ import dynamic.mapper.mapping.MappingService;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Integration tests that start from InboundMessageDispatcher.onMessage() entry point.
- * Tests the inbound dispatcher's own behavior (mapping resolution, QoS/pipeline-timeout
- * determination, system-topic/null-payload short-circuiting) with the downstream
- * {@link InboundMessageRouter} mocked out, since router processing happens asynchronously
- * on a virtual thread after the dispatcher already returned.
+ * Tests of the inbound dispatcher entry point, {@link InboundMessageDispatcher#onMessage} and
+ * {@code onTestMessage}, with the downstream {@link InboundMessageRouter} mocked out: what the
+ * dispatcher hands to the router (message, resolved mappings, testing flag), the QoS and timeout it
+ * reports, and the cases where it must not call the router at all.
  *
- * This test complements:
- * - MappingScenarioIntegrationTest: Configuration validation only
- * - MappingExecutionIntegrationTest: Direct processor execution
+ * <p>No payload is transformed here. The transformation of the sample mappings is asserted, with exact
+ * extracted values and request bodies, in MappingInboundExecutionIntegrationTest. Fast dispatcher unit
+ * tests live in InboundMessageDispatcherTest; this class runs them against the sample mappings.
  */
 @Slf4j
 @ExtendWith(MockitoExtension.class)
@@ -120,6 +133,7 @@ class InboundPipelineIntegrationTest {
 
         // Load sample mappings
         inboundMappings = loadMappingsFromFile(INBOUND_MAPPINGS_PATH);
+        assertFalse(inboundMappings.isEmpty(), "Fixture " + INBOUND_MAPPINGS_PATH + " must contain mappings");
         log.info("Loaded {} inbound mappings for Camel pipeline tests", inboundMappings.size());
 
         virtualThreadPool = Executors.newVirtualThreadPerTaskExecutor();
@@ -165,7 +179,7 @@ class InboundPipelineIntegrationTest {
         inboundMappings = null;
     }
 
-    // ========== CAMEL DISPATCHER ENTRY POINT TESTS ==========
+    // ========== METRICS ==========
 
     @Test
     void testDispatcherCountsLiveTrafficButNotTestTraffic() throws Exception {
@@ -174,17 +188,18 @@ class InboundPipelineIntegrationTest {
                 new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
         io.micrometer.core.instrument.Metrics.addRegistry(registry);
         try {
-            Mapping mapping = findMappingByName(inboundMappings, "Mapping - 01");
+            Mapping mapping = findMapping("Mapping - 01");
             when(mappingService.resolveMappingInbound(TEST_TENANT, "fleet/bus_amsterdam"))
                     .thenReturn(List.of(mapping));
             when(connectorClient.determineMaxQos(any())).thenReturn(mapping.getQos());
             byte[] payload = "{\"fuel\":365,\"mea\":\"c8y_FuelMeasurement\"}".getBytes();
 
             dispatcher.onTestMessage(createConnectorMessage("fleet/bus_amsterdam", payload), mapping)
-                    .getProcessingResult().get();
+                    .getProcessingResult().get(10, TimeUnit.SECONDS);
             assertEquals(0.0, inboundMessageCount(registry), "test traffic is not operational traffic");
 
-            dispatcher.onMessage(createConnectorMessage("fleet/bus_amsterdam", payload)).getProcessingResult().get();
+            dispatcher.onMessage(createConnectorMessage("fleet/bus_amsterdam", payload)).getProcessingResult()
+                    .get(10, TimeUnit.SECONDS);
             assertEquals(1.0, inboundMessageCount(registry), "a regular message is counted");
         } finally {
             io.micrometer.core.instrument.Metrics.removeRegistry(registry);
@@ -196,639 +211,193 @@ class InboundPipelineIntegrationTest {
                 .mapToDouble(io.micrometer.core.instrument.Counter::count).sum();
     }
 
-    @Test
-    void testDispatcherOnMessage_SimpleJSON() throws Exception {
-        // Given - Simple JSON mapping (Mapping - 01)
-        Mapping mapping = findMappingByName(inboundMappings, "Mapping - 01");
-        assertNotNull(mapping, "Mapping - 01 should exist");
+    // ========== ROUTING OF A RESOLVED MESSAGE ==========
 
-        // Setup mapping resolution
+    @Test
+    void onMessage_handsMessageAndResolvedMappingToTheRouter() throws Exception {
+        Mapping mapping = findMapping("Mapping - 01");
         when(mappingService.resolveMappingInbound(TEST_TENANT, "fleet/bus_amsterdam"))
                 .thenReturn(List.of(mapping));
+        // EXACTLY_ONCE differs from the dispatcher's default (AT_LEAST_ONCE), so the assertion below proves
+        // the consolidated QoS comes from the connector, not from the default
+        when(connectorClient.determineMaxQos(List.of(mapping))).thenReturn(Qos.EXACTLY_ONCE);
+        byte[] payload = "{\"fuel\":365,\"mea\":\"c8y_FuelMeasurement\"}".getBytes();
+        ConnectorMessage message = createConnectorMessage("fleet/bus_amsterdam", payload);
 
-        // Setup QoS determination
-        when(connectorClient.determineMaxQos(any())).thenReturn(mapping.getQos());
-
-        // Create connector message
-        String payload = "{\"fuel\":365,\"mea\":\"c8y_FuelMeasurement\"}";
-        ConnectorMessage message = createConnectorMessage(
-                "fleet/bus_amsterdam",
-                payload.getBytes()
-        );
-
-        // When - Process message through dispatcher
         ProcessingResultWrapper<?> result = dispatcher.onMessage(message);
+        result.getProcessingResult().get(10, TimeUnit.SECONDS);
 
-        // Then - Verify dispatcher handled message
-        assertNotNull(result, "Should return processing result");
-        assertNotNull(result.getConsolidatedQos(), "Should have consolidated QoS");
-
-        // Note: Full pipeline verification would require Camel routes to be registered
-        // This test validates the dispatcher entry point and message creation
-        log.info("✅ Dispatcher onMessage - Simple JSON processed");
+        assertEquals(Qos.EXACTLY_ONCE, result.getConsolidatedQos(), "QoS determined by the connector for the resolved mappings");
+        assertEquals(0, result.getPipelineTimeoutMS(), "no code-based mapping -> no extended pipeline timeout");
+        ArgumentCaptor<List<Mapping>> mappings = ArgumentCaptor.forClass(List.class);
+        ArgumentCaptor<Boolean> testing = ArgumentCaptor.forClass(Boolean.class);
+        ArgumentCaptor<ConnectorMessage> routed = ArgumentCaptor.forClass(ConnectorMessage.class);
+        verify(inboundMessageRouter, times(1)).processInboundMessage(routed.capture(), mappings.capture(),
+                testing.capture(), eq(serviceConfiguration), same(result));
+        assertSame(message, routed.getValue(), "the unchanged connector message is routed");
+        assertArrayEquals(payload, routed.getValue().getPayload(), "payload bytes are forwarded unchanged");
+        assertEquals("fleet/bus_amsterdam", routed.getValue().getTopic());
+        assertEquals(TEST_TENANT, routed.getValue().getTenant());
+        assertEquals(List.of(mapping), mappings.getValue(), "exactly the resolved mapping");
+        assertFalse(testing.getValue(), "regular traffic is not a test run");
     }
 
     @Test
-    void testDispatcherOnMessage_FlatFile() throws Exception {
-        // Given - FLAT_FILE mapping (Mapping - 04)
-        Mapping mapping = findMappingByName(inboundMappings, "Mapping - 04");
-        if (mapping == null) {
-            log.warn("⚠️ Mapping 04 not found, skipping test");
-            return;
-        }
-
-        // Setup mapping resolution
-        when(mappingService.resolveMappingInbound(TEST_TENANT, "flat/berlin_01"))
-                .thenReturn(List.of(mapping));
-
-        // Create flat file payload
-        String payload = "165, 14.5, \"2022-08-06T00:14:50.000+02:00\",\"c8y_FuelMeasurement\"";
-        ConnectorMessage message = createConnectorMessage(
-                "flat/berlin_01",
-                payload.getBytes()
-        );
-
-        // When - Process message through dispatcher
-        ProcessingResultWrapper<?> result = dispatcher.onMessage(message);
-
-        // Then - Verify dispatcher handled message
-        assertNotNull(result, "Should return processing result");
-
-        // Log mapping type (Mapping-04 uses FLAT_FILE format but may be JSON type)
-        log.info("Mapping-04 type: {}, format uses CSV-like structure", mapping.getMappingType());
-
-        log.info("✅ Dispatcher onMessage - FLAT_FILE format processed");
-    }
-
-    @Test
-    void testDispatcherOnMessage_SmartFunction() throws Exception {
-        // Given - SMART_FUNCTION mapping
-        Mapping mapping = findMappingByName(inboundMappings, "Smart Function Flat File");
-        if (mapping == null) {
-            log.warn("⚠️ Smart Function mapping not found, skipping test");
-            return;
-        }
-
-        // Verify it's a SMART_FUNCTION
-        assertEquals(TransformationType.SMART_FUNCTION, mapping.getTransformationType(),
-                "Should be SMART_FUNCTION transformation");
-        assertNotNull(mapping.getCode(), "Should have JavaScript code");
-
-        // Setup mapping resolution
-        when(mappingService.resolveMappingInbound(TEST_TENANT, "ADS-300/351144440855493"))
-                .thenReturn(List.of(mapping));
-
-        // Create payload matching smart function example
-        String payload = "{\"payload\":\"351144440855493\\n01/12/2025 15:49:38,0,+021.63,+00002045,+000139.3,-088.7,+000.2,00\"}";
-        ConnectorMessage message = createConnectorMessage(
-                "ADS-300/351144440855493",
-                payload.getBytes()
-        );
-
-        // When - Process message through dispatcher
-        ProcessingResultWrapper<?> result = dispatcher.onMessage(message);
-
-        // Then - Verify dispatcher handled message
-        assertNotNull(result, "Should return processing result");
-
-        // Verify maxCPUTime is set for code-based mappings
-        assertTrue(result.getPipelineTimeoutMS() > 0,
-                "Should set max CPU time for SMART_FUNCTION");
-
-        log.info("✅ Dispatcher onMessage - SMART_FUNCTION processed (maxCPUTime: {}ms)",
-                result.getPipelineTimeoutMS());
-    }
-
-    @Test
-    void testDispatcherOnMessage_SystemTopicIgnored() throws Exception {
-        // Given - System topic
-        ConnectorMessage message = createConnectorMessage(
-                "$SYS/broker/stats",
-                "test".getBytes()
-        );
-
-        // When - Process message through dispatcher
-        ProcessingResultWrapper<?> result = dispatcher.onMessage(message);
-
-        // Then - Verify message was ignored (early return)
-        assertNotNull(result, "Should return processing result");
-
-        // Verify mapping service was never called
-        verify(mappingService, never()).resolveMappingInbound(any(), any());
-
-        log.info("✅ Dispatcher onMessage - System topic ignored");
-    }
-
-    @Test
-    void testDispatcherOnMessage_NullPayloadIgnored() throws Exception {
-        // Given - Message with null payload
-        ConnectorMessage message = createConnectorMessage(
-                "test/topic",
-                null
-        );
-
-        // When - Process message through dispatcher
-        ProcessingResultWrapper<?> result = dispatcher.onMessage(message);
-
-        // Then - Verify message was ignored (early return)
-        assertNotNull(result, "Should return processing result");
-
-        // Verify mapping service was never called
-        verify(mappingService, never()).resolveMappingInbound(any(), any());
-
-        log.info("✅ Dispatcher onMessage - Null payload ignored");
-    }
-
-    @Test
-    void testDispatcherOnMessage_NoMatchingMapping() throws Exception {
-        // Given - Topic with no matching mapping
-        when(mappingService.resolveMappingInbound(TEST_TENANT, "unknown/topic"))
-                .thenReturn(List.of());
-
-        ConnectorMessage message = createConnectorMessage(
-                "unknown/topic",
-                "test".getBytes()
-        );
-
-        // When - Process message through dispatcher
-        ProcessingResultWrapper<?> result = dispatcher.onMessage(message);
-
-        // Then - Verify dispatcher handled gracefully
-        assertNotNull(result, "Should return processing result");
-
-        log.info("✅ Dispatcher onMessage - No matching mapping handled");
-    }
-
-    @Test
-    void testDispatcherOnMessage_MultipleMappings() throws Exception {
-        // Given - Multiple mappings for same topic
-        Mapping mapping1 = findMappingByName(inboundMappings, "Mapping - 01");
-        Mapping mapping2 = findMappingByName(inboundMappings, "Mapping - 03");
-
-        assertNotNull(mapping1, "Mapping - 01 should exist");
-        assertNotNull(mapping2, "Mapping - 03 should exist");
-
-        // Setup mapping resolution with multiple mappings
+    void onMessage_routesAllMappingsResolvedForTheTopicInOrder() throws Exception {
+        Mapping mapping1 = findMapping("Mapping - 01");
+        Mapping mapping2 = findMapping("Mapping - 03");
         when(mappingService.resolveMappingInbound(TEST_TENANT, "test/topic"))
                 .thenReturn(List.of(mapping1, mapping2));
+        when(connectorClient.determineMaxQos(any())).thenReturn(Qos.AT_MOST_ONCE);
 
-        ConnectorMessage message = createConnectorMessage(
-                "test/topic",
-                "{\"test\":\"data\"}".getBytes()
-        );
+        ProcessingResultWrapper<?> result = dispatcher.onMessage(
+                createConnectorMessage("test/topic", "{\"test\":\"data\"}".getBytes()));
+        result.getProcessingResult().get(10, TimeUnit.SECONDS);
 
-        // When - Process message through dispatcher
-        ProcessingResultWrapper<?> result = dispatcher.onMessage(message);
-
-        // Then - Verify dispatcher handled multiple mappings
-        assertNotNull(result, "Should return processing result");
-
-        log.info("✅ Dispatcher onMessage - Multiple mappings processed");
+        ArgumentCaptor<List<Mapping>> mappings = ArgumentCaptor.forClass(List.class);
+        verify(inboundMessageRouter, times(1)).processInboundMessage(any(), mappings.capture(), eq(false),
+                eq(serviceConfiguration), same(result));
+        assertEquals(List.of(mapping1, mapping2), mappings.getValue(), "both mappings, in resolution order");
+        assertEquals(Qos.AT_MOST_ONCE, result.getConsolidatedQos());
     }
 
-    @Test
-    void testDispatcherOnTestMessage() throws Exception {
-        // Given - Test mapping (bypass mapping resolution)
-        Mapping mapping = findMappingByName(inboundMappings, "Mapping - 01");
-        assertNotNull(mapping, "Mapping - 01 should exist");
-
-        String payload = "{\"fuel\":365,\"mea\":\"c8y_FuelMeasurement\"}";
-        ConnectorMessage message = createConnectorMessage(
-                "fleet/bus_amsterdam",
-                payload.getBytes()
-        );
-
-        // When - Process test message (uses testMapping parameter)
-        ProcessingResultWrapper<?> result = dispatcher.onTestMessage(message, mapping);
-
-        // Then - Verify test message processed
-        assertNotNull(result, "Should return processing result");
-
-        // Verify mapping service was NOT called (testMapping bypasses resolution)
-        verify(mappingService, never()).resolveMappingInbound(any(), any());
-
-        log.info("✅ Dispatcher onTestMessage - Test mapping processed");
-    }
-
-    @Test
-    void testConnectorMessageCreation() {
-        // Given - Test connector message creation
-        String topic = "test/topic";
-        byte[] payload = "{\"test\":\"data\"}".getBytes();
-
-        // When - Create connector message
-        ConnectorMessage message = createConnectorMessage(topic, payload);
-
-        // Then - Verify message structure
-        assertNotNull(message, "Should create connector message");
-        assertEquals(TEST_TENANT, message.getTenant(), "Should have correct tenant");
-        assertEquals(TEST_CONNECTOR, message.getConnectorIdentifier(),
-                "Should have correct connector");
-        assertEquals(topic, message.getTopic(), "Should have correct topic");
-        assertArrayEquals(payload, message.getPayload(), "Should have correct payload");
-        assertNotNull(message.getClientId(), "Should have client ID");
-
-        log.info("✅ ConnectorMessage creation validated");
-    }
-
-    @Test
-    void testMappingTypeDistribution() {
-        // Given - All loaded mappings
-
-        // When - Count mapping types
-        long jsonMappings = inboundMappings.stream()
-                .filter(m -> m.getMappingType() == MappingType.JSON)
-                .count();
-
-        long flatFileMappings = inboundMappings.stream()
-                .filter(m -> m.getMappingType() == MappingType.FLAT_FILE)
-                .count();
-
-        long smartFunctions = inboundMappings.stream()
-                .filter(m -> m.getTransformationType() == TransformationType.SMART_FUNCTION)
-                .count();
-
-        // Then - Verify coverage
-        assertTrue(jsonMappings > 0, "Should have JSON mappings");
-        log.info("✅ Mapping type distribution - JSON: {}, FLAT_FILE: {}, SMART_FUNCTION: {}",
-                jsonMappings, flatFileMappings, smartFunctions);
-    }
-
-    // ========== TRANSFORMATION TYPE COVERAGE ==========
-
-    @Test
-    void testTransformationTypeValidation() {
-        // Given - All mappings
-
-        // When - Count transformation types. DEFAULT is deprecated: MappingRepository migrates
-        // it (and a null transformationType) to JSONATA on load, so no loaded mapping should
-        // ever carry it.
-        long jsonataTransforms = inboundMappings.stream()
-                .filter(m -> m.getTransformationType() == TransformationType.JSONATA)
-                .count();
-
-        long smartFunctions = inboundMappings.stream()
-                .filter(m -> m.getTransformationType() == TransformationType.SMART_FUNCTION)
-                .count();
-
-        // Then - Log coverage
-        log.info("✅ Transformation types - JSONATA: {}, SMART_FUNCTION: {}",
-                jsonataTransforms, smartFunctions);
-
-        assertTrue(jsonataTransforms > 0, "Should have JSONATA transformations");
-    }
-
-    // ========== PAYLOAD PROCESSING AND TRANSFORMATION TESTS ==========
-
-    @Test
-    void testPayloadProcessing_JSONWithTopicLevelExtraction() throws Exception {
-        // Given - Mapping with topic level extraction
-        Mapping mapping = findMappingByName(inboundMappings, "Mapping - 01");
-        assertNotNull(mapping, "Mapping - 01 should exist");
-
-        log.info("Testing payload processing for mapping: {}", mapping.getName());
-
-        // Mock mapping resolution
-        when(mappingService.resolveMappingInbound(eq(TEST_TENANT), eq("fleet/bus_amsterdam")))
-                .thenReturn(List.of(mapping));
-
-        // Mock QoS determination
+    @ParameterizedTest(name = "[{index}] {0}")
+    @MethodSource("payloadVariants")
+    void onMessage_forwardsAnyPayloadBytesUnchanged(String description, byte[] payload) throws Exception {
+        Mapping mapping = findMapping("Mapping - 01");
+        when(mappingService.resolveMappingInbound(eq(TEST_TENANT), anyString())).thenReturn(List.of(mapping));
         when(connectorClient.determineMaxQos(any())).thenReturn(mapping.getQos());
 
-        // Create message with realistic payload from sample
-        String payload = """
-                {
-                    "fuel": 365,
-                    "type": "c8y_FuelMeasurement",
-                    "time": "2022-08-05T00:14:49.389+02:00"
-                }
-                """;
+        ProcessingResultWrapper<?> result = dispatcher.onMessage(createConnectorMessage("test/payload", payload));
+        result.getProcessingResult().get(10, TimeUnit.SECONDS);
 
-        ConnectorMessage message = createConnectorMessage("fleet/bus_amsterdam", payload.getBytes());
-
-        // When - Process through dispatcher
-        ProcessingResultWrapper<?> result = dispatcher.onMessage(message);
-
-        // Then - Verify processing occurred
-        assertNotNull(result, "Processing result should not be null");
-        assertNotNull(result.getConsolidatedQos(), "Should have consolidated QoS");
-
-        log.info("✅ Payload processing with topic level extraction completed");
-        log.info("  - Topic: fleet/bus_amsterdam");
-        log.info("  - Mapping: {}", mapping.getName());
-        log.info("  - QoS: {}", result.getConsolidatedQos());
+        ArgumentCaptor<ConnectorMessage> routed = ArgumentCaptor.forClass(ConnectorMessage.class);
+        verify(inboundMessageRouter, times(1)).processInboundMessage(routed.capture(), eq(List.of(mapping)), eq(false),
+                eq(serviceConfiguration), same(result));
+        assertArrayEquals(payload, routed.getValue().getPayload(), description + ": payload bytes");
     }
 
-    @Test
-    void testPayloadProcessing_FlatFileFormat() throws Exception {
-        // Given - FLAT_FILE mapping
-        Mapping mapping = findMappingByName(inboundMappings, "Mapping - 04");
-        if (mapping == null) {
-            log.warn("⚠️ Mapping - 04 not found, skipping flat file test");
-            return;
-        }
-
-        log.info("Testing flat file payload processing for mapping: {}", mapping.getName());
-
-        // Mock mapping resolution
-        when(mappingService.resolveMappingInbound(eq(TEST_TENANT), eq("flat/berlin_01")))
-                .thenReturn(List.of(mapping));
-
-        // Mock QoS determination
-        when(connectorClient.determineMaxQos(any())).thenReturn(mapping.getQos());
-
-        // Create flat file message (CSV-like format)
-        String payload = "365,c8y_FuelMeasurement,2022-08-05T00:14:49.389+02:00";
-
-        ConnectorMessage message = createConnectorMessage("flat/berlin_01", payload.getBytes());
-
-        // When - Process through dispatcher
-        ProcessingResultWrapper<?> result = dispatcher.onMessage(message);
-
-        // Then - Verify processing occurred
-        assertNotNull(result, "Processing result should not be null");
-        assertNotNull(result.getConsolidatedQos(), "Should have consolidated QoS");
-
-        log.info("✅ Flat file payload processing completed");
-        log.info("  - Topic: flat/berlin_01");
-        log.info("  - Mapping: {}", mapping.getName());
-        log.info("  - Format: FLAT_FILE (CSV-like)");
-    }
-
-    @Test
-    void testPayloadProcessing_ArrayExpansion() throws Exception {
-        // Given - Mapping with array expansion
-        Mapping mapping = findMappingByName(inboundMappings, "Mapping - 02");
-        if (mapping == null) {
-            log.warn("⚠️ Mapping - 02 not found, skipping array expansion test");
-            return;
-        }
-
-        log.info("Testing array expansion payload processing for mapping: {}", mapping.getName());
-
-        // Mock mapping resolution
-        when(mappingService.resolveMappingInbound(eq(TEST_TENANT), anyString()))
-                .thenReturn(List.of(mapping));
-
-        // Mock QoS determination
-        when(connectorClient.determineMaxQos(any())).thenReturn(mapping.getQos());
-
-        // Create message with array that should be expanded
-        String payload = """
-                {
-                    "values": [
-                        {"temp": 23.5, "time": "2025-01-19T10:00:00Z"},
-                        {"temp": 24.1, "time": "2025-01-19T10:01:00Z"},
-                        {"temp": 23.8, "time": "2025-01-19T10:02:00Z"}
-                    ]
-                }
-                """;
-
-        ConnectorMessage message = createConnectorMessage("sensor/temp/array", payload.getBytes());
-
-        // When - Process through dispatcher
-        ProcessingResultWrapper<?> result = dispatcher.onMessage(message);
-
-        // Then - Verify processing occurred
-        assertNotNull(result, "Processing result should not be null");
-        assertNotNull(result.getConsolidatedQos(), "Should have consolidated QoS");
-
-        log.info("✅ Array expansion payload processing completed");
-        log.info("  - Mapping: {}", mapping.getName());
-        log.info("  - Input: Array with 3 elements");
-        log.info("  - Expected: 3 separate measurements created");
-    }
-
-    @Test
-    void testPayloadProcessing_WithFilterExpression() throws Exception {
-        // Given - Mapping with filter expression
-        Mapping mapping = findMappingByName(inboundMappings, "Mapping - 03");
-        if (mapping == null) {
-            log.warn("⚠️ Mapping - 03 not found, skipping filter expression test");
-            return;
-        }
-
-        log.info("Testing payload with filter expression for mapping: {}", mapping.getName());
-
-        // Mock mapping resolution
-        when(mappingService.resolveMappingInbound(eq(TEST_TENANT), eq("/hobart/freshway/scale")))
-                .thenReturn(List.of(mapping));
-
-        // Mock QoS determination
-        when(connectorClient.determineMaxQos(any())).thenReturn(mapping.getQos());
-
-        // Create message with weight measurements
-        String payload = """
-                {
-                    "telemetry": {
-                        "GrossWeight": 1250.5,
-                        "TareWeight": 150.0,
-                        "NetWeight": 1100.5
-                    },
-                    "timestamp": "2025-01-19T10:30:00Z"
-                }
-                """;
-
-        ConnectorMessage message = createConnectorMessage("/hobart/freshway/scale", payload.getBytes());
-
-        // When - Process through dispatcher
-        ProcessingResultWrapper<?> result = dispatcher.onMessage(message);
-
-        // Then - Verify processing occurred
-        assertNotNull(result, "Processing result should not be null");
-        assertNotNull(result.getConsolidatedQos(), "Should have consolidated QoS");
-
-        log.info("✅ Filter expression payload processing completed");
-        log.info("  - Topic: /hobart/freshway/scale");
-        log.info("  - Mapping: {}", mapping.getName());
-        log.info("  - Filter applied: {}", mapping.getFilterMapping() != null ? "Yes" : "No");
-    }
-
-    @Test
-    void testPayloadProcessing_MultipleValues() throws Exception {
-        // Given - Mapping for measurements
-        Mapping mapping = findMappingByName(inboundMappings, "Mapping - 01");
-        assertNotNull(mapping, "Mapping - 01 should exist");
-
-        // Mock mapping resolution
-        when(mappingService.resolveMappingInbound(eq(TEST_TENANT), anyString()))
-                .thenReturn(List.of(mapping));
-
-        // Mock QoS determination
-        when(connectorClient.determineMaxQos(any())).thenReturn(mapping.getQos());
-
-        // Create message with multiple measurement values
-        String payload = """
-                {
-                    "fuel": 365,
-                    "speed": 85,
-                    "rpm": 2500,
-                    "temperature": 92.5,
-                    "type": "c8y_VehicleMetrics",
-                    "time": "2025-01-19T10:30:00Z"
-                }
-                """;
-
-        ConnectorMessage message = createConnectorMessage("fleet/bus_amsterdam", payload.getBytes());
-
-        // When - Process through dispatcher
-        ProcessingResultWrapper<?> result = dispatcher.onMessage(message);
-
-        // Then - Verify processing occurred
-        assertNotNull(result, "Processing result should not be null");
-        assertNotNull(result.getConsolidatedQos(), "Should have consolidated QoS");
-
-        log.info("✅ Multiple values payload processing completed");
-        log.info("  - Values processed: fuel, speed, rpm, temperature");
-        log.info("  - Measurement type: c8y_VehicleMetrics");
-    }
-
-    @Test
-    void testPayloadProcessing_NestedJSONStructure() throws Exception {
-        // Given - Any mapping that handles JSON
-        Mapping mapping = inboundMappings.stream()
-                .filter(m -> m.getMappingType() == MappingType.JSON)
-                .findFirst()
-                .orElse(null);
-
-        if (mapping == null) {
-            log.warn("⚠️ No JSON mapping found, skipping nested structure test");
-            return;
-        }
-
-        log.info("Testing nested JSON payload for mapping: {}", mapping.getName());
-
-        // Mock mapping resolution
-        when(mappingService.resolveMappingInbound(eq(TEST_TENANT), anyString()))
-                .thenReturn(List.of(mapping));
-
-        // Mock QoS determination
-        when(connectorClient.determineMaxQos(any())).thenReturn(mapping.getQos());
-
-        // Create message with deeply nested structure
-        String payload = """
-                {
-                    "device": {
-                        "id": "sensor_001",
-                        "location": {
-                            "lat": 51.5074,
-                            "lng": -0.1278,
-                            "alt": 11
-                        }
-                    },
-                    "readings": {
-                        "temperature": {
-                            "value": 23.5,
-                            "unit": "C"
-                        },
-                        "humidity": {
-                            "value": 65.2,
-                            "unit": "%"
-                        }
-                    },
-                    "timestamp": "2025-01-19T10:30:00Z"
-                }
-                """;
-
-        ConnectorMessage message = createConnectorMessage("sensor/nested/data", payload.getBytes());
-
-        // When - Process through dispatcher
-        ProcessingResultWrapper<?> result = dispatcher.onMessage(message);
-
-        // Then - Verify processing occurred
-        assertNotNull(result, "Processing result should not be null");
-        assertNotNull(result.getConsolidatedQos(), "Should have consolidated QoS");
-
-        log.info("✅ Nested JSON structure payload processing completed");
-        log.info("  - Structure depth: 3 levels");
-        log.info("  - Fields: device.location, readings.temperature, readings.humidity");
-    }
-
-    @Test
-    void testPayloadProcessing_EdgeCases() throws Exception {
-        // Given - Simple JSON mapping
-        Mapping mapping = findMappingByName(inboundMappings, "Mapping - 01");
-        assertNotNull(mapping, "Mapping - 01 should exist");
-
-        // Mock mapping resolution
-        when(mappingService.resolveMappingInbound(eq(TEST_TENANT), anyString()))
-                .thenReturn(List.of(mapping));
-
-        // Mock QoS determination
-        when(connectorClient.determineMaxQos(any())).thenReturn(mapping.getQos());
-
-        // Test 1: Empty JSON object
-        String emptyPayload = "{}";
-        ConnectorMessage emptyMessage = createConnectorMessage("test/empty", emptyPayload.getBytes());
-        ProcessingResultWrapper<?> emptyResult = dispatcher.onMessage(emptyMessage);
-        assertNotNull(emptyResult, "Should handle empty JSON");
-        log.info("  ✓ Empty JSON handled");
-
-        // Test 2: Minimal valid payload
-        String minimalPayload = "{\"value\":1}";
-        ConnectorMessage minimalMessage = createConnectorMessage("test/minimal", minimalPayload.getBytes());
-        ProcessingResultWrapper<?> minimalResult = dispatcher.onMessage(minimalMessage);
-        assertNotNull(minimalResult, "Should handle minimal JSON");
-        log.info("  ✓ Minimal JSON handled");
-
-        // Test 3: Special characters in values
-        String specialPayload = """
-                {
-                    "description": "Test with special chars: äöü, €, @, #",
-                    "value": 42
-                }
-                """;
-        ConnectorMessage specialMessage = createConnectorMessage("test/special", specialPayload.getBytes());
-        ProcessingResultWrapper<?> specialResult = dispatcher.onMessage(specialMessage);
-        assertNotNull(specialResult, "Should handle special characters");
-        log.info("  ✓ Special characters handled");
-
-        log.info("✅ Edge case payload processing completed");
-    }
-
-    @Test
-    void testPayloadProcessing_LargePayload() throws Exception {
-        // Given - Any JSON mapping
-        Mapping mapping = findMappingByName(inboundMappings, "Mapping - 01");
-        assertNotNull(mapping, "Mapping - 01 should exist");
-
-        // Mock mapping resolution
-        when(mappingService.resolveMappingInbound(eq(TEST_TENANT), anyString()))
-                .thenReturn(List.of(mapping));
-
-        // Mock QoS determination
-        when(connectorClient.determineMaxQos(any())).thenReturn(mapping.getQos());
-
-        // Create large payload with many fields
-        StringBuilder largePayloadBuilder = new StringBuilder("{");
-        largePayloadBuilder.append("\"timestamp\":\"2025-01-19T10:30:00Z\",");
-        largePayloadBuilder.append("\"type\":\"c8y_BulkMeasurement\",");
-
-        // Add 100 measurement fields
+    static Stream<Arguments> payloadVariants() {
+        StringBuilder large = new StringBuilder("{\"timestamp\":\"2025-01-19T10:30:00Z\",\"type\":\"c8y_BulkMeasurement\"");
         for (int i = 0; i < 100; i++) {
-            largePayloadBuilder.append(String.format("\"sensor_%d\":%d", i, i * 10));
-            if (i < 99) {
-                largePayloadBuilder.append(",");
-            }
+            large.append(String.format(",\"sensor_%d\":%d", i, i * 10));
         }
-        largePayloadBuilder.append("}");
+        large.append('}');
+        return Stream.of(
+                Arguments.of("empty JSON object", "{}".getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                Arguments.of("minimal JSON", "{\"value\":1}".getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                Arguments.of("non-ASCII characters",
+                        "{\"description\":\"Test with special chars: äöü, €, @, #\",\"value\":42}"
+                                .getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                Arguments.of("array root", "[{\"a\":1},{\"a\":2}]".getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                Arguments.of("nested structure",
+                        "{\"device\":{\"id\":\"s1\",\"location\":{\"lat\":51.5,\"lng\":-0.12}},\"readings\":{\"t\":{\"value\":23.5}}}"
+                                .getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                Arguments.of("102 fields", large.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                Arguments.of("flat file (not JSON)",
+                        "165, 14.5, \"2022-08-06T00:14:50.000+02:00\",\"c8y_FuelMeasurement\""
+                                .getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                Arguments.of("binary bytes", new byte[] { 0, 1, 2, (byte) 0xff, (byte) 0xfe }));
+    }
 
-        String largePayload = largePayloadBuilder.toString();
-        ConnectorMessage message = createConnectorMessage("test/large", largePayload.getBytes());
+    // ========== MESSAGES THE DISPATCHER MUST NOT ROUTE ==========
 
-        // When - Process through dispatcher
-        long startTime = System.currentTimeMillis();
-        ProcessingResultWrapper<?> result = dispatcher.onMessage(message);
-        long processingTime = System.currentTimeMillis() - startTime;
+    @Test
+    void onMessage_systemTopicIsNotResolvedNorRouted() throws Exception {
+        ProcessingResultWrapper<?> result = dispatcher.onMessage(createConnectorMessage("$SYS/broker/stats", "test".getBytes()));
 
-        // Then - Verify processing occurred
-        assertNotNull(result, "Processing result should not be null");
-        assertNotNull(result.getConsolidatedQos(), "Should have consolidated QoS");
+        assertNull(result.getProcessingResult(), "an ignored message has no asynchronous result to wait for");
+        assertEquals(Qos.AT_LEAST_ONCE, result.getConsolidatedQos(), "default QoS of an ignored message");
+        verify(mappingService, never()).resolveMappingInbound(any(), any());
+        verify(inboundMessageRouter, never()).processInboundMessage(any(), any(), anyBoolean(), any(), any());
+    }
 
-        log.info("✅ Large payload processing completed");
-        log.info("  - Payload size: {} bytes", largePayload.length());
-        log.info("  - Fields: 102 (timestamp, type, + 100 sensors)");
-        log.info("  - Processing time: {} ms", processingTime);
+    @Test
+    void onMessage_nullPayloadIsNotResolvedNorRouted() throws Exception {
+        ProcessingResultWrapper<?> result = dispatcher.onMessage(createConnectorMessage("test/topic", null));
+
+        assertNull(result.getProcessingResult(), "an ignored message has no asynchronous result to wait for");
+        assertEquals(Qos.AT_LEAST_ONCE, result.getConsolidatedQos(), "default QoS of an ignored message");
+        verify(mappingService, never()).resolveMappingInbound(any(), any());
+        verify(inboundMessageRouter, never()).processInboundMessage(any(), any(), anyBoolean(), any(), any());
+    }
+
+    @Test
+    void onMessage_noMatchingMappingIsCountedOnTheCatchAllStatusAndRoutedWithoutMappings() throws Exception {
+        MappingStatus catchAll = new MappingStatus(Mapping.UNSPECIFIED_MAPPING.getId(), "unspecified", "unspecified",
+                Direction.INBOUND, "", "", 0L, 0L, 0L, null);
+        when(mappingService.getMappingStatus(TEST_TENANT, Mapping.UNSPECIFIED_MAPPING)).thenReturn(catchAll);
+        when(mappingService.resolveMappingInbound(TEST_TENANT, "unknown/topic")).thenReturn(List.of());
+        when(connectorClient.determineMaxQos(List.of())).thenReturn(Qos.AT_LEAST_ONCE);
+
+        ProcessingResultWrapper<?> result = dispatcher.onMessage(createConnectorMessage("unknown/topic", "test".getBytes()));
+        result.getProcessingResult().get(10, TimeUnit.SECONDS);
+
+        assertEquals(1L, catchAll.getMessagesReceived(), "the message must be counted as received on the catch-all status");
+        assertEquals(0L, catchAll.getErrors(), "no mapping is not an error");
+        ArgumentCaptor<List<Mapping>> mappings = ArgumentCaptor.forClass(List.class);
+        verify(inboundMessageRouter, times(1)).processInboundMessage(any(), mappings.capture(), eq(false),
+                eq(serviceConfiguration), same(result));
+        assertTrue(mappings.getValue().isEmpty(), "the router receives no mapping to process");
+    }
+
+    // ========== TEST MESSAGES ==========
+
+    @Test
+    void onTestMessage_routesTheGivenMappingWithoutResolution() throws Exception {
+        Mapping mapping = findMapping("Mapping - 01");
+        when(connectorClient.determineMaxQos(List.of(mapping))).thenReturn(mapping.getQos());
+        byte[] payload = "{\"fuel\":365,\"mea\":\"c8y_FuelMeasurement\"}".getBytes();
+        // sendPayload=false: a dry run that must use mocked identity/inventory lookups
+        ConnectorMessage message = ConnectorMessage.builder().tenant(TEST_TENANT).connectorIdentifier(TEST_CONNECTOR)
+                .topic("fleet/bus_amsterdam").payload(payload).clientId("test-client").sendPayload(false).build();
+
+        ProcessingResultWrapper<?> result = dispatcher.onTestMessage(message, mapping);
+        result.getProcessingResult().get(10, TimeUnit.SECONDS);
+
+        verify(mappingService, never()).resolveMappingInbound(any(), any());
+        ArgumentCaptor<List<Mapping>> mappings = ArgumentCaptor.forClass(List.class);
+        verify(inboundMessageRouter, times(1)).processInboundMessage(same(message), mappings.capture(), eq(true),
+                eq(serviceConfiguration), same(result));
+        assertEquals(List.of(mapping), mappings.getValue(), "only the mapping under test is routed");
+    }
+
+    @Test
+    void onTestMessage_withSendPayloadUsesRealIdentityResolution() throws Exception {
+        Mapping mapping = findMapping("Mapping - 01");
+        when(connectorClient.determineMaxQos(any())).thenReturn(mapping.getQos());
+        // createConnectorMessage sets sendPayload=true: the test device really exists, so testing=false
+        ConnectorMessage message = createConnectorMessage("fleet/bus_amsterdam", "{\"fuel\":1}".getBytes());
+
+        ProcessingResultWrapper<?> result = dispatcher.onTestMessage(message, mapping);
+        result.getProcessingResult().get(10, TimeUnit.SECONDS);
+
+        verify(inboundMessageRouter, times(1)).processInboundMessage(same(message), eq(List.of(mapping)), eq(false),
+                eq(serviceConfiguration), same(result));
+    }
+
+    // ========== SAMPLE FIXTURE ==========
+
+    @Test
+    void fixtureContainsTheExpectedMappingTypes() {
+        // guards the data the other tests depend on: a changed fixture should fail here, with a clear message
+        assertEquals(26, inboundMappings.size(), "number of sample inbound mappings");
+        assertEquals(19, countType(MappingType.JSON));
+        assertEquals(2, countType(MappingType.HEX));
+        assertEquals(1, countType(MappingType.FLAT_FILE));
+        assertEquals(1, countType(MappingType.PROTOBUF_INTERNAL));
+        assertEquals(3, countType(MappingType.EXTENSION_JAVA));
+        // DEFAULT is deprecated: MappingRepository migrates it (and a null transformationType) to JSONATA
+        // on load, so no loaded mapping may carry it
+        assertEquals(0, inboundMappings.stream()
+                .filter(m -> m.getTransformationType() == TransformationType.DEFAULT).count());
+        assertEquals(0, inboundMappings.stream()
+                .filter(m -> m.getTransformationType() == TransformationType.SMART_FUNCTION).count(),
+                "the sample file contains no Smart Function mapping");
+    }
+
+    private long countType(MappingType type) {
+        return inboundMappings.stream().filter(m -> m.getMappingType() == type).count();
     }
 
     // ========== HELPER METHODS ==========
@@ -865,10 +434,10 @@ class InboundPipelineIntegrationTest {
         });
     }
 
-    private Mapping findMappingByName(List<Mapping> mappings, String name) {
-        return mappings.stream()
+    private Mapping findMapping(String name) {
+        return inboundMappings.stream()
                 .filter(m -> name.equals(m.getName()))
                 .findFirst()
-                .orElse(null);
+                .orElseThrow(() -> new AssertionError("Mapping '" + name + "' missing in " + INBOUND_MAPPINGS_PATH));
     }
 }
