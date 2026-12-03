@@ -91,7 +91,7 @@ describe('SubscriptionService', () => {
       expect(init.method).toBe('POST');
     });
 
-    it('deleteSubscriptionDevice DELETEs by device id and subscription', async () => {
+    it('deleteSubscriptionDevice sends a DELETE by device id and subscription', async () => {
       fetchSpy.and.resolveTo(res(undefined, 204));
       await service.deleteSubscriptionDevice({ id: '42' }, 'Sub');
       const [url, init] = fetchSpy.calls.mostRecent().args;
@@ -106,7 +106,7 @@ describe('SubscriptionService', () => {
       expect(fetchSpy).not.toHaveBeenCalled();
     });
 
-    it('deleteSubscriptionDeviceGroup validates the id and DELETEs the group path', async () => {
+    it('deleteSubscriptionDeviceGroup validates the id and sends a DELETE to the group path', async () => {
       await expectAsync(service.deleteSubscriptionDeviceGroup(undefined as never)).toBeRejectedWith(
         jasmine.any(ValidationError)
       );

@@ -109,7 +109,7 @@ describe('MappingService', () => {
   });
 
   describe('deleteMapping', () => {
-    it('DELETEs, reloads the given direction only and returns the response text', async () => {
+    it('sends a DELETE, reloads the given direction only and returns the response text', async () => {
       fetchSpy.and.resolveTo(res('deleted'));
       expect(await service.deleteMapping('5', Direction.INBOUND)).toBe('deleted');
       expect(fetchSpy.calls.mostRecent().args).toEqual([
