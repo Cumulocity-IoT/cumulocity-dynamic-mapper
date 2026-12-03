@@ -568,8 +568,10 @@ class MappingScenarioIntegrationTest {
                     mapping.getName() + " must not define a real filter expression, was: " + filter);
         }
         assertEquals("true", findMappingByName(inboundMappings, "Mapping - 03").getFilterMapping());
-        // outbound: the notification filters are bare paths that select the matching notification
-        assertEquals(List.of("bus_event", "bus_event", "bus_opp", "bus_event"),
+        // outbound: JSONata filters, the same form as the shipped sample mappings, that select the
+        // notification carrying the mapping's own sample value
+        assertEquals(List.of("bus_event = \"stop_event\"", "bus_event = \"stop_event\"", "$exists(bus_opp)",
+                "bus_event = \"stop_event\""),
                 outboundMappings.stream().map(Mapping::getFilterMapping).toList());
     }
 

@@ -300,28 +300,27 @@ class MappingOutboundExecutionIntegrationTest {
         MappingResolverService resolver = new MappingResolverService(cacheManager, mock(InventoryFilterEvaluator.class));
         outboundMappings.forEach(m -> m.setActive(true));
 
-        // The fixture filters are the bare path 'bus_event' / 'bus_opp'. A filter passes only when it
-        // evaluates to boolean true (or the strings "true"/"1"/"yes"), so a notification carrying
-        // bus_event=true selects the three EVENT mappings; the OPERATION mapping (52) is excluded by API.
-        Map<String, Object> flagged = eventPayload("c8y_BusEvent");
-        flagged.put("bus_event", true);
+        // The fixture filters match the shipped sample mappings: 'bus_event = "stop_event"' for the three
+        // EVENT mappings and '$exists(bus_opp)' for the OPERATION mapping, so each sample mapping fires
+        // for the notification in its own sample. The OPERATION mapping (52) is excluded by API.
         assertEquals(List.of("Mapping - 51", "Mapping - 54", "Mapping - 53"),
-                resolveNames(resolver, API.EVENT, flagged), "filter 'bus_event' is true");
+                resolveNames(resolver, API.EVENT, eventPayload("c8y_BusEvent")),
+                "the mappings' own sample notification (bus_event = stop_event) selects the three EVENT mappings");
 
-        // BUG?: with bus_event="stop_event" (the value in the mappings' own sample) the bare-path filter
-        // is not truthy, so none of the sample mappings would ever fire for that notification.
-        assertEquals(List.of(), resolveNames(resolver, API.EVENT, eventPayload("c8y_BusEvent")),
-                "current behavior: a non-boolean string value does not satisfy the filter");
+        Map<String, Object> otherValue = eventPayload("c8y_BusEvent");
+        otherValue.put("bus_event", "start_event");
+        assertEquals(List.of(), resolveNames(resolver, API.EVENT, otherValue),
+                "a different bus_event value does not satisfy the filter");
 
         // bus_event missing -> filter result is undefined -> filtered out
         Map<String, Object> noBusEvent = eventPayload("c8y_BusEvent");
         noBusEvent.remove("bus_event");
         assertEquals(List.of(), resolveNames(resolver, API.EVENT, noBusEvent),
-                "filter 'bus_event' is not satisfied without the field");
+                "filter is not satisfied without the field");
 
-        // OPERATION notification: bus_opp=true -> mapping 52 only; missing -> none
-        assertEquals(List.of("Mapping - 52"),
-                resolveNames(resolver, API.OPERATION, new HashMap<>(Map.of("bus_opp", true))));
+        // OPERATION notification: bus_opp present (the sample carries a text) -> mapping 52 only; missing -> none
+        assertEquals(List.of("Mapping - 52"), resolveNames(resolver, API.OPERATION,
+                new HashMap<>(Map.of("bus_opp", "New engine restart operation!"))));
         assertEquals(List.of(), resolveNames(resolver, API.OPERATION, new HashMap<>(Map.of("other", "x"))));
     }
 
