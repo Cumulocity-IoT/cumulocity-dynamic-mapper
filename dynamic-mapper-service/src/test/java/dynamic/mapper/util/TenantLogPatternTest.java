@@ -84,7 +84,7 @@ class TenantLogPatternTest {
                 LOG.info("after-sdk-scope-line");
             }
             LOG.info("after-line");
-            Thread.sleep(300); // AsyncAppender
+            TestWait.until(() -> out.getAll().contains(": after-line"), "async appender flushed the last line");
         }
         String o = out.getAll();
         assertFalse(o.contains("PARSER_ERROR"), o);
@@ -115,7 +115,7 @@ class TenantLogPatternTest {
                 }
                 LOG.info("after-line");
             }
-            Thread.sleep(300); // AsyncAppender
+            TestWait.until(() -> out.getAll().contains(": after-line"), "async appender flushed the last line");
         }
         String o = out.getAll();
         assertFalse(o.contains("PARSER_ERROR"), o);

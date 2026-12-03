@@ -134,8 +134,13 @@ class SubscriptionManagerTest {
         ManagedObjectRepresentation mor = morWithId("device-1");
 
         AtomicInteger subscribeCount = new AtomicInteger();
+        AtomicInteger subscribeEntered = new AtomicInteger();
+        AtomicInteger callsReturned = new AtomicInteger();
+        CountDownLatch releaseSubscribe = new CountDownLatch(1);
         when(subscriptionAPI.subscribe(any())).thenAnswer(inv -> {
-            Thread.sleep(100); // keep processingKey in set until all callers have checked add()
+            // keep processingKey in set until the test has seen every other caller get past add()
+            subscribeEntered.incrementAndGet();
+            releaseSubscribe.await(10, TimeUnit.SECONDS);
             subscribeCount.incrementAndGet();
             return stubNsr("device-1");
         });
@@ -157,13 +162,22 @@ class SubscriptionManagerTest {
                     subscriptionManager
                             .subscribeDeviceAndConnect("t1", mor, API.ALL, Utils.DYNAMIC_DEVICE_SUBSCRIPTION)
                             .get(5, TimeUnit.SECONDS);
-                } catch (Exception ignored) {}
+                } catch (Exception ignored) {
+                } finally {
+                    callsReturned.incrementAndGet();
+                }
                 return null;
             }));
         }
 
         ready.await();
         start.countDown();
+        // Correct guard: one caller is parked inside subscribe() and the other 19 return as duplicates.
+        // Broken guard: a second caller enters subscribe() too.
+        dynamic.mapper.util.TestWait.until(
+                () -> callsReturned.get() == threadCount - 1 || subscribeEntered.get() > 1,
+                "all other callers passed the processing guard");
+        releaseSubscribe.countDown();
         for (Future<?> f : futures) f.get(10, TimeUnit.SECONDS);
 
         // Contract: exactly one real C8Y subscription must be created
@@ -187,8 +201,11 @@ class SubscriptionManagerTest {
         ManagedObjectRepresentation morB = morWithId("device-1");
 
         AtomicInteger subscribeCount = new AtomicInteger();
+        CountDownLatch bothEntered = new CountDownLatch(2);
         when(subscriptionAPI.subscribe(any())).thenAnswer(inv -> {
-            Thread.sleep(50); // keep entry in processingDevices while second thread arrives
+            // keep entry in processingDevices until the other request is inside subscribe() too
+            bothEntered.countDown();
+            bothEntered.await(5, TimeUnit.SECONDS);
             subscribeCount.incrementAndGet();
             return stubNsr("device-1");
         });
@@ -901,21 +918,43 @@ class SubscriptionManagerTest {
     void subscribeDeviceAndConnect_differentBucketsSameDevice_neitherIsDropped() throws Exception {
         ManagedObjectRepresentation mor = morWithId("device-1");
         AtomicInteger subscribeCount = new AtomicInteger();
+        CountDownLatch firstEntered = new CountDownLatch(1);
+        CountDownLatch releaseFirst = new CountDownLatch(1);
         when(subscriptionAPI.subscribe(any())).thenAnswer(inv -> {
-            Thread.sleep(100); // first request is still in flight when the second arrives
+            // the first request stays in flight until the test has made the second one arrive
+            firstEntered.countDown();
+            releaseFirst.await(10, TimeUnit.SECONDS);
             subscribeCount.incrementAndGet();
             return stubNsr("device-1");
         });
         NotificationSubscriptionCollection empty = emptyCollection();
         lenient().when(subscriptionAPI.getSubscriptionsByFilter(any())).thenReturn(empty);
 
-        Future<?> dynamic = subscriptionManager
-                .subscribeDeviceAndConnect("t1", mor, API.ALL, Utils.DYNAMIC_DEVICE_SUBSCRIPTION);
-        Future<?> explorer = subscriptionManager
-                .subscribeDeviceAndConnect("t1", mor, API.ALL, Utils.EXPLORER_DEVICE_SUBSCRIPTION);
+        Future<?> dynamicRequest = virtualThreadPool.submit(() -> subscriptionManager
+                .subscribeDeviceAndConnect("t1", mor, API.ALL, Utils.DYNAMIC_DEVICE_SUBSCRIPTION)
+                .get(10, TimeUnit.SECONDS));
+        org.junit.jupiter.api.Assertions.assertTrue(firstEntered.await(5, TimeUnit.SECONDS), "first request must be in flight");
 
-        assertNotNull(dynamic.get(5, TimeUnit.SECONDS));
-        assertNotNull(explorer.get(5, TimeUnit.SECONDS), "explorer request was dropped as a duplicate");
+        java.util.concurrent.CompletableFuture<Object> explorer = new java.util.concurrent.CompletableFuture<>();
+        Thread second = new Thread(() -> {
+            try {
+                explorer.complete(subscriptionManager
+                        .subscribeDeviceAndConnect("t1", mor, API.ALL, Utils.EXPLORER_DEVICE_SUBSCRIPTION)
+                        .get(10, TimeUnit.SECONDS));
+            } catch (Exception e) {
+                explorer.completeExceptionally(e);
+            }
+        });
+        second.start();
+        // The second request has arrived once it is either finished (dropped as a duplicate) or parked behind
+        // / inside the first one's work.
+        dynamic.mapper.util.TestWait.until(() -> explorer.isDone() || second.getState() == Thread.State.WAITING
+                || second.getState() == Thread.State.TIMED_WAITING || second.getState() == Thread.State.BLOCKED,
+                "second request arrived");
+        releaseFirst.countDown();
+
+        assertNotNull(dynamicRequest.get(10, TimeUnit.SECONDS));
+        assertNotNull(explorer.get(10, TimeUnit.SECONDS), "explorer request was dropped as a duplicate");
         assertEquals(2, subscribeCount.get());
     }
 

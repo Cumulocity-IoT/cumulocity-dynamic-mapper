@@ -32,7 +32,11 @@ class MetricLRUCacheTest {
 
     private static class TestCache extends MetricLRUCache<String, String> {
         TestCache(int size, long ttl, String tenant) {
-            super(size, tenant, "test_cache_size", ttl);
+            this(size, ttl, tenant, System::currentTimeMillis);
+        }
+
+        TestCache(int size, long ttl, String tenant, java.util.function.LongSupplier clock) {
+            super(size, tenant, "test_cache_size", ttl, clock);
         }
 
         String get(String k) { return getEntry(k); }
@@ -54,14 +58,15 @@ class MetricLRUCacheTest {
     }
 
     @Test
-    void expiredEntryIsMissingAndReportedToListener() throws InterruptedException {
-        try (TestCache c = new TestCache(10, 20, "ttl")) {
+    void expiredEntryIsMissingAndReportedToListener() {
+        java.util.concurrent.atomic.AtomicLong now = new java.util.concurrent.atomic.AtomicLong(1_000);
+        try (TestCache c = new TestCache(10, 20, "ttl", now::get)) {
             List<String> evicted = new ArrayList<>();
             c.setEvictionListener(evicted::add);
             c.put("a", "1");
             assertEquals("1", c.get("a"));
 
-            Thread.sleep(40);
+            now.addAndGet(40);
 
             assertNull(c.get("a"));
             assertEquals(List.of("a"), evicted);
@@ -70,10 +75,11 @@ class MetricLRUCacheTest {
     }
 
     @Test
-    void ttlZeroDisablesExpiry() throws InterruptedException {
-        try (TestCache c = new TestCache(10, 0, "nottl")) {
+    void ttlZeroDisablesExpiry() {
+        java.util.concurrent.atomic.AtomicLong now = new java.util.concurrent.atomic.AtomicLong(1_000);
+        try (TestCache c = new TestCache(10, 0, "nottl", now::get)) {
             c.put("a", "1");
-            Thread.sleep(20);
+            now.addAndGet(1_000_000);
             assertEquals("1", c.get("a"));
         }
     }

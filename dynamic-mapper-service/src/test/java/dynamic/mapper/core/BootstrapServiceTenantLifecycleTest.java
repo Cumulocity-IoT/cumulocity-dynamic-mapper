@@ -182,11 +182,7 @@ class BootstrapServiceTenantLifecycleTest {
     }
 
     private static void await(BooleanSupplier condition) throws InterruptedException {
-        long deadline = System.currentTimeMillis() + 5_000;
-        while (!condition.getAsBoolean() && System.currentTimeMillis() < deadline) {
-            Thread.sleep(10);
-        }
-        assertTrue(condition.getAsBoolean(), "condition not reached within 5s");
+        dynamic.mapper.util.TestWait.until(condition, "bootstrap condition");
     }
 
     @Test
@@ -238,7 +234,8 @@ class BootstrapServiceTenantLifecycleTest {
 
         Thread unsubscribe = new Thread(() -> service.onTenantUnsubscribed(removedEvent()));
         unsubscribe.start();
-        Thread.sleep(200);
+        // unsubscribe must now be parked on the tenant lock held by the initialization
+        dynamic.mapper.util.TestWait.untilBlocked(unsubscribe, "unsubscribe waiting for initialization");
         assertTrue(calls.isEmpty(), "removal must wait while initialization is still building state");
 
         service.releaseInit.countDown();

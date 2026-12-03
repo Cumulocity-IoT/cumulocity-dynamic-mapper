@@ -49,15 +49,20 @@ class AConnectorClientStopWaitsForHousekeepingTest {
 
     static class SlowHousekeepingConnector extends AConnectorClientSubscriptionInitRetryTest.TestableConnector {
         final CountDownLatch started = new CountDownLatch(1);
+        final CountDownLatch release = new CountDownLatch(1);
         final AtomicBoolean finished = new AtomicBoolean();
 
         @Override
         protected void connectorSpecificHousekeeping(String tenant) {
             started.countDown();
-            long end = System.currentTimeMillis() + 500;
-            while (System.currentTimeMillis() < end) {
+            // The cycle stays "in the middle of its work" until the test releases it.
+            boolean released = false;
+            while (!released) {
                 try {
-                    Thread.sleep(20);
+                    released = release.await(30, TimeUnit.SECONDS);
+                    if (!released) {
+                        break; // safety net, never reached in a passing run
+                    }
                 } catch (InterruptedException e) {
                     // a cycle in the middle of its work does not stop on interrupt (blocking I/O, SDK calls)
                 }
@@ -93,7 +98,16 @@ class AConnectorClientStopWaitsForHousekeepingTest {
         });
         assertTrue(connector.started.await(5, TimeUnit.SECONDS), "housekeeping cycle did not start");
 
-        connector.stopHousekeepingAndClose();
+        Thread stop = new Thread(connector::stopHousekeepingAndClose);
+        stop.start();
+        // stop must now be parked waiting for the running cycle (or, if broken, already finished)
+        dynamic.mapper.util.TestWait.until(() -> !stop.isAlive() || stop.getState() == Thread.State.WAITING
+                || stop.getState() == Thread.State.TIMED_WAITING || stop.getState() == Thread.State.BLOCKED,
+                "stop waiting for the housekeeping cycle");
+        assertTrue(stop.isAlive(), "stop returned while the housekeeping cycle was still running");
+
+        connector.release.countDown();
+        stop.join(10_000);
 
         assertTrue(connector.finished.get(), "stop returned while the housekeeping cycle was still running");
     }

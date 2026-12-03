@@ -30,6 +30,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 
 /**
  * Thread-safe, per-tenant LRU cache with a Micrometer size gauge.
@@ -64,6 +65,9 @@ public abstract class MetricLRUCache<K, V> implements AutoCloseable {
 
     private final long ttlMillis;
 
+    // Time source for TTL checks; replaceable so tests need not sleep.
+    private final LongSupplier clockMillis;
+
     // Write time per key; only touched while holding the monitor of {@link #cache}.
     private final Map<K, Long> writeTimes = new HashMap<>();
 
@@ -84,7 +88,14 @@ public abstract class MetricLRUCache<K, V> implements AutoCloseable {
     }
 
     protected MetricLRUCache(int cacheSize, String tenant, String metricName, long ttlMillis) {
+        this(cacheSize, tenant, metricName, ttlMillis, System::currentTimeMillis);
+    }
+
+    /** Test seam: like the 4-argument constructor with an injectable millisecond clock. */
+    protected MetricLRUCache(int cacheSize, String tenant, String metricName, long ttlMillis,
+                             LongSupplier clockMillis) {
         this.ttlMillis = ttlMillis;
+        this.clockMillis = clockMillis;
         // Making it thread-safe; accessOrder=true makes eviction least-recently-used
         this.cache = Collections.synchronizedMap(new LinkedHashMap<K, V>(16, 0.75f, true) {
             // Removing oldest entries once the capacity is exceeded
@@ -122,7 +133,7 @@ public abstract class MetricLRUCache<K, V> implements AutoCloseable {
         V previous;
         synchronized (cache) {
             previous = cache.put(key, value);
-            writeTimes.put(key, System.currentTimeMillis());
+            writeTimes.put(key, clockMillis.getAsLong());
         }
         K evicted = pendingEviction.get();
         if (evicted != null) {
@@ -150,7 +161,7 @@ public abstract class MetricLRUCache<K, V> implements AutoCloseable {
                 return null;
             }
             Long written = writeTimes.get(key);
-            if (ttlMillis > 0 && written != null && System.currentTimeMillis() - written > ttlMillis) {
+            if (ttlMillis > 0 && written != null && clockMillis.getAsLong() - written > ttlMillis) {
                 cache.remove(key);
                 writeTimes.remove(key);
                 expired = true;

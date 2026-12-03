@@ -23,6 +23,7 @@ package dynamic.mapper.util;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -115,15 +116,23 @@ class TenantLogContextTest {
         ExecutorService pool = new MdcPropagatingExecutorService(
                 Executors.newThreadPerTaskExecutor(Thread.ofVirtual().factory()));
         try {
+            java.util.concurrent.CountDownLatch entered = new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.CountDownLatch interrupted = new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.CountDownLatch never = new java.util.concurrent.CountDownLatch(1);
             Future<?> f = pool.submit(() -> {
+                entered.countDown();
                 try {
-                    Thread.sleep(60_000);
+                    never.await(60, java.util.concurrent.TimeUnit.SECONDS); // blocks until interrupted
                 } catch (InterruptedException e) {
+                    interrupted.countDown();
                     Thread.currentThread().interrupt();
                 }
             });
+            assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS));
             f.cancel(true);
             assertEquals(true, f.isCancelled());
+            assertTrue(interrupted.await(5, java.util.concurrent.TimeUnit.SECONDS),
+                    "cancel(true) must interrupt the running task");
         } finally {
             pool.shutdownNow();
         }
