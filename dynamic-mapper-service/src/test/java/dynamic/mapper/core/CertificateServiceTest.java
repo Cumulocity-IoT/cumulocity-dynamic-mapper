@@ -163,11 +163,19 @@ class CertificateServiceTest {
     }
 
     @Test
-    void trustedCertificateWithoutNameAbortsTheSearchAndHidesLaterMatches() {
-        // BUG: certificateIterate.getName().equals(..) throws an NPE for a name-less trusted certificate;
-        // the surrounding catch swallows it, so a valid certificate listed after it is reported as not found.
-        serve(URL, page(null, cert(null, "11", BODY), cert("ca", "22", BODY)));
+    void trustedCertificateWithoutNameIsSkippedAndLaterMatchesAreStillFound() {
+        serve(URL, page(null, cert(null, "11", BODY), cert("ca", "22", "VALIDBODY")));
 
-        assertNull(service.loadCertificateByName("ca", "22", TENANT, "conn"));
+        var found = service.loadCertificateByName("ca", "22", TENANT, "conn");
+
+        assertTrue(found != null, "a name-less certificate must not hide the valid one listed after it");
+        assertTrue(found.getCertInPemFormat().contains("VALIDBODY"), found.getCertInPemFormat());
+    }
+
+    @Test
+    void trustedCertificateWithoutNameIsNeverReturnedForANamedLookup() {
+        serve(URL, page(null, cert(null, "11", BODY)));
+
+        assertNull(service.loadCertificateByName("ca", "11", TENANT, "conn"));
     }
 }

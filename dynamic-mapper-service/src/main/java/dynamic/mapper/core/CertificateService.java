@@ -106,7 +106,8 @@ public class CertificateService {
                     String normalizedStoredFingerprint = normalizeFingerprint(certificateIterate.getFingerprint());
                     String normalizedInputFingerprint = normalizeFingerprint(fingerprint);
 
-                    boolean nameMatches = certificateIterate.getName().equals(certificateName);
+                    // null-safe: a trusted certificate without a name must be skipped, not abort the search
+                    boolean nameMatches = java.util.Objects.equals(certificateIterate.getName(), certificateName);
                     boolean fingerprintMatches = normalizedStoredFingerprint.equals(normalizedInputFingerprint);
 
                     if (nameMatches && fingerprintMatches) {
