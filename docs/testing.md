@@ -120,23 +120,6 @@ These start at the dispatcher entry point (`InboundMessageDispatcher.onMessage()
 | `testDispatcherOnMessage_NoMatchingMapping` | Unmatched topic produces no output |
 | `testDispatcherOnMessage_MultipleMappings` | Multiple mappings on same topic all fire |
 | `testDispatcherOnTestMessage` | Test-mode message runs transformation without C8Y write |
-| `testPayloadProcessing_JSONWithTopicLevelExtraction` | `_TOPIC_LEVEL_` used to resolve device ID |
-| `testPayloadProcessing_FlatFileFormat` | CSV delimiter / field extraction |
-| `testPayloadProcessing_ArrayExpansion` | Multi-value array → multiple C8Y requests |
-| `InboundTransformationValidationTest` | |
-| `testActualTransformation_SimpleMeasurement` | Full substitution pipeline, validates C8Y payload |
-| `testActualTransformation_MinimalPayload` | Minimal required fields only |
-| `testActualTransformation_FieldExtraction` | Nested field access |
-| `testActualTransformation_Event` | Event API target |
-| `testActualTransformation_Alarm` | Alarm API target |
-| `testActualTransformation_NestedJSON` | Deep nesting, dot-path access |
-| `testActualTransformation_ArrayPayload` | Array root payload |
-| `testActualTransformation_TopicLevelExtraction` | `_TOPIC_LEVEL_` device ID |
-| `testActualTransformation_SpecialCharacters` | Backtick-escaped property names |
-| `testActualTransformation_EmptyJSON` | Empty `{}` input |
-| `testActualTransformation_LargePayload` | 100-field payload |
-| `testActualTransformation_InventoryCreation` | Implicit device creation |
-| `testActualTransformation_MultipleMeasurements` | Multi-measurement batch |
 | `MappingInboundExecutionIntegrationTest` | |
 | `testMapping01_ExecuteTopicLevelExtraction` | Topic level → device ID end-to-end |
 | `testMapping02_ExecuteArrayExpansion` | Array expansion |
@@ -160,24 +143,6 @@ These start at the dispatcher entry point (`InboundMessageDispatcher.onMessage()
 | `testDispatcherOnNotification_DisconnectedConnectorIgnored` | Disconnected connector skipped |
 | `testDispatcherOnTestNotification` | Test-mode notification |
 | `testDispatcherOnNotification_MultipleMappings` | Multiple outbound mappings fire |
-| `testResolvedPublishTopic_WithWildcardSubstitution` | Wildcard topic resolved from device external ID |
-| `testResolvedPublishTopic_StaticTopic` | Static publish topic |
-| `testPayloadTransformation_EventToMQTT` | Event payload → custom MQTT payload |
-| `testPayloadTransformation_MeasurementToMQTT` | Measurement payload → custom MQTT payload |
-| `testCompleteTransformationPipeline_EndToEnd` | Full pipeline including filter mapping |
-| `OutboundTransformationValidationTest` | |
-| `testActualTransformation_MeasurementToMQTT` | Validates published JSON structure |
-| `testActualTransformation_EventToMQTT` | Event → MQTT payload shape |
-| `testActualTransformation_AlarmToMQTT` | Alarm → MQTT payload shape |
-| `testActualTransformation_ResolvedPublishTopicWithWildcard` | Topic resolution with wildcard |
-| `testActualTransformation_StaticPublishTopic` | Static topic passthrough |
-| `testActualTransformation_MultiLevelTopicResolution` | Multi-level topic with substitutions |
-| `testActualTransformation_InternalFieldsRemoved` | `_IDENTITY_`, `_CONTEXT_DATA_` stripped from output |
-| `testActualTransformation_NestedC8YPayload` | Nested C8Y structures |
-| `testActualTransformation_OperationFiltering` | `filterMapping` expression on operation |
-| `testActualTransformation_LargeC8YMeasurement` | Large measurement with many fragments |
-| `testActualTransformation_SpecialCharactersInC8Y` | Special chars in C8Y payload |
-| `testActualTransformation_DeviceIdentifierExtraction` | External ID extraction |
 | `MappingOutboundExecutionIntegrationTest` | |
 | `testMapping51_ExecuteTopicResolution` | Dynamic topic resolution |
 | `testMapping52_ExecuteMeasurementTransformation` | Measurement end-to-end |
@@ -218,7 +183,7 @@ All under `connector/`.
 | `MappingSubscriptionManagerTest` (`core/client/`) | Reference-counted topic subscriptions, max-QoS-per-topic, QoS upgrade on add and on reconcile |
 | `ConnectorRetryReconnectTest` (`core/client/`) | Disconnect → retry → reconnect cycle |
 | `AConnectorClientSubscriptionInitRetryTest` (`core/client/`) | Retry of the initial subscription set-up |
-| `KafkaTestClientTest` (`client/`) | Kafka producer configuration: SASL/plaintext, bootstrap servers, record shape |
+| `KafkaTestClientTest` (`client/`, tests the manual `KafkaTestClient` tool in `src/tools/java`) | Kafka producer configuration: SASL/plaintext, bootstrap servers, record shape |
 
 ### 1.5a Reliability — QoS, Timeouts, Failure Handling, Status
 

@@ -50,6 +50,16 @@ jobs:
           files: |
             **/target/surefire-reports/*.xml
 
+      # Written by jacoco:report at the end of the test phase (surefire + failsafe data); report only, no threshold yet.
+      - name: Upload backend coverage report
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: backend-coverage
+          path: dynamic-mapper-service/target/site/jacoco
+          retention-days: 7
+          if-no-files-found: ignore
+
   # Job 2: Fast dispatcher integration tests
   dispatcher-tests:
     name: Dispatcher Integration Tests
@@ -72,7 +82,7 @@ jobs:
 
 
       - name: Run Dispatcher Integration Tests
-        run: mvn -B clean verify -Pquick --file pom.xml
+        run: mvn -B clean verify --file pom.xml
 
       - name: Publish Dispatcher Test Results
         uses: EnricoMi/publish-unit-test-result-action@v2
@@ -158,11 +168,20 @@ jobs:
         run: npm run build
         working-directory: ./dynamic-mapper-ui
 
-      # TODO: make this blocking (drop continue-on-error) once the pre-existing failing specs are fixed.
-      - name: Unit tests (non-blocking)
-        continue-on-error: true
+      # Blocking: the suite is green, so a failing spec must fail the build. Coverage is enabled in
+      # angular.json (codeCoverage) and written to dynamic-mapper-ui/coverage; report only, no threshold yet.
+      - name: Unit tests
         run: npm test -- --watch=false --browsers=ChromeHeadless
         working-directory: ./dynamic-mapper-ui
+
+      - name: Upload UI coverage report
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ui-coverage
+          path: dynamic-mapper-ui/coverage
+          retention-days: 7
+          if-no-files-found: ignore
 
   # Job 4: Build verification
   build:

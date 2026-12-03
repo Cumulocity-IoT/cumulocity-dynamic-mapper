@@ -27,6 +27,8 @@ import lombok.Value;
 
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -88,6 +90,25 @@ public class DeviceContext {
      */
     @Singular
     Set<String> alarms;
+
+    /**
+     * Lombok fills in the rest of the builder. These two setters take a copy, so the "immutable"
+     * snapshot does not change when the caller later modifies the collection it passed in (the
+     * values inside the copy are not copied deeply).
+     */
+    public static class DeviceContextBuilder {
+        public DeviceContextBuilder deviceFragments(Map<String, Object> deviceFragments) {
+            this.deviceFragments = deviceFragments == null ? null
+                    : Collections.unmodifiableMap(new LinkedHashMap<>(deviceFragments));
+            return this;
+        }
+
+        public DeviceContextBuilder deviceGroups(List<String> deviceGroups) {
+            this.deviceGroups = deviceGroups == null ? null
+                    : Collections.unmodifiableList(new ArrayList<>(deviceGroups));
+            return this;
+        }
+    }
 
     /**
      * Creates a copy of this context with an additional alarm.

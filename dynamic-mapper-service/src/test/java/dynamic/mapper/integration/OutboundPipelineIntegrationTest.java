@@ -23,13 +23,16 @@ package dynamic.mapper.integration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import java.io.File;
@@ -39,13 +42,20 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -56,32 +66,35 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import dynamic.mapper.configuration.ServiceConfiguration;
 import dynamic.mapper.connector.core.client.AConnectorClient;
+import dynamic.mapper.connector.core.client.ConnectorType;
 import dynamic.mapper.core.ServiceRegistry;
 import dynamic.mapper.model.API;
 import dynamic.mapper.model.Mapping;
+import dynamic.mapper.model.MappingType;
+import dynamic.mapper.model.Qos;
+import dynamic.mapper.model.TransformationType;
 import dynamic.mapper.notification.NotificationSubscriber;
 import dynamic.mapper.notification.websocket.Notification;
-import dynamic.mapper.processor.util.APITopicUtil;
-import dynamic.mapper.model.MappingType;
-import dynamic.mapper.processor.runtime.ProcessingContext;
-import dynamic.mapper.processor.runtime.ProcessingResultWrapper;
-import dynamic.mapper.model.TransformationType;
+import dynamic.mapper.processor.ConnectorNotConnectedException;
 import dynamic.mapper.processor.model.C8YMessage;
 import dynamic.mapper.processor.outbound.OutboundMessageDispatcher;
 import dynamic.mapper.processor.outbound.OutboundMessageRouter;
+import dynamic.mapper.processor.runtime.ProcessingContext;
+import dynamic.mapper.processor.runtime.ProcessingResultWrapper;
+import dynamic.mapper.processor.util.APITopicUtil;
 import dynamic.mapper.mapping.MappingService;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Integration tests that start from OutboundMessageDispatcher.onNotification() entry point.
- * Tests the outbound dispatcher's own behavior (mapping resolution, QoS determination,
- * C8Y message conversion) with the downstream {@link OutboundMessageRouter} mocked out,
- * since router processing happens asynchronously on a virtual thread after the dispatcher
- * already returned.
+ * Tests of the outbound dispatcher entry point, {@link OutboundMessageDispatcher#onNotification} and
+ * {@code onTestNotification}, with the downstream {@link OutboundMessageRouter} mocked out: how the
+ * dispatcher converts a Notification 2.0 message into a {@link C8YMessage}, what it hands to the router
+ * (connector, resolved mappings, testing flag), the QoS it reports, and the cases where it must not call
+ * the router at all.
  *
- * This test complements:
- * - MappingScenarioIntegrationTest: Configuration validation only
- * - InboundPipelineIntegrationTest: Inbound message flow
+ * <p>No payload is transformed here. The transformation of the outbound sample mappings (request body,
+ * resolved publish topic, notification filter) is asserted with exact values in
+ * MappingOutboundExecutionIntegrationTest.
  */
 @Slf4j
 @ExtendWith(MockitoExtension.class)
@@ -122,6 +135,7 @@ class OutboundPipelineIntegrationTest {
 
         // Load sample mappings
         outboundMappings = loadMappingsFromFile(OUTBOUND_MAPPINGS_PATH);
+        assertFalse(outboundMappings.isEmpty(), "Fixture " + OUTBOUND_MAPPINGS_PATH + " must contain mappings");
         log.info("Loaded {} outbound mappings for Camel pipeline tests", outboundMappings.size());
 
         virtualThreadPool = Executors.newVirtualThreadPerTaskExecutor();
@@ -157,319 +171,209 @@ class OutboundPipelineIntegrationTest {
         outboundMappings = null;
     }
 
-    // ========== CAMEL DISPATCHER ENTRY POINT TESTS ==========
+    // ========== NOTIFICATION -> C8Y MESSAGE -> ROUTER ==========
+
+    @ParameterizedTest(name = "[{index}] {0}")
+    @MethodSource("notificationsPerApi")
+    void onNotification_convertsTheNotificationAndHandsItToTheRouter(API api, String operation, String payload,
+            String expectedMessageId, String expectedSourceId) throws Exception {
+        Mapping mapping = findMapping("Mapping - 51");
+        when(mappingService.resolveMappingOutbound(eq(TEST_TENANT), any(), any())).thenReturn(List.of(mapping));
+        // EXACTLY_ONCE differs from the dispatcher's default (AT_LEAST_ONCE): it must come from the connector
+        when(connectorClient.determineMaxQos(List.of(mapping))).thenReturn(Qos.EXACTLY_ONCE);
+        Notification notification = createNotification(api, operation, payload);
+
+        ProcessingResultWrapper<?> result = dispatcher.onNotification(notification);
+        result.getProcessingResult().get(10, TimeUnit.SECONDS);
+
+        assertEquals(Qos.EXACTLY_ONCE, result.getConsolidatedQos());
+        assertEquals(0, result.getPipelineTimeoutMS(), "no code-based mapping -> no extended pipeline timeout");
+        ArgumentCaptor<C8YMessage> routed = ArgumentCaptor.forClass(C8YMessage.class);
+        ArgumentCaptor<List<Mapping>> mappings = ArgumentCaptor.forClass(List.class);
+        verify(outboundMessageRouter, times(1)).processOutboundMessage(routed.capture(), eq(TEST_CONNECTOR),
+                mappings.capture(), eq(false), eq(serviceConfiguration), same(result));
+        assertEquals(List.of(mapping), mappings.getValue());
+        C8YMessage message = routed.getValue();
+        assertEquals(api, message.getApi(), "API");
+        assertEquals(operation, message.getOperation(), "operation");
+        assertEquals(TEST_TENANT, message.getTenant(), "tenant");
+        assertEquals(expectedMessageId, message.getMessageId(), "message id is taken from the payload's id");
+        assertEquals(expectedSourceId, message.getSourceId(), "source id is taken from the API's identifier path");
+        assertEquals(Boolean.TRUE, message.getSendPayload(), "a real notification is sent");
+        assertNull(message.getTestExternalIdPrefix(), "no test prefix on regular traffic");
+        assertEquals(notification.getMessage(), message.getPayload(), "raw payload is forwarded unchanged");
+        assertEquals(expectedMessageId, String.valueOf(message.getParsedPayload().get("id")),
+                "parsed payload is the parsed notification body");
+    }
+
+    static Stream<Arguments> notificationsPerApi() {
+        return Stream.of(
+                Arguments.of(API.MEASUREMENT, "CREATE",
+                        "{\"id\":\"12345\",\"source\":{\"id\":\"67890\"},\"type\":\"c8y_TemperatureMeasurement\","
+                                + "\"time\":\"2024-01-19T10:00:00.000Z\",\"c8y_TemperatureMeasurement\":{\"T\":{\"value\":25.5,\"unit\":\"C\"}}}",
+                        "12345", "67890"),
+                Arguments.of(API.EVENT, "CREATE",
+                        "{\"id\":\"54321\",\"source\":{\"id\":\"67891\"},\"type\":\"c8y_LocationUpdate\",\"text\":\"moved\"}",
+                        "54321", "67891"),
+                Arguments.of(API.ALARM, "CREATE",
+                        "{\"id\":\"99999\",\"source\":{\"id\":\"67892\"},\"type\":\"c8y_HighTemperatureAlarm\",\"severity\":\"CRITICAL\"}",
+                        "99999", "67892"),
+                // operations carry the device in deviceId, not in source.id
+                Arguments.of(API.OPERATION, "CREATE",
+                        "{\"id\":\"11111\",\"deviceId\":\"67893\",\"status\":\"PENDING\",\"c8y_Restart\":{}}",
+                        "11111", "67893"),
+                // an UPDATE of an event is processed like a CREATE
+                Arguments.of(API.EVENT, "UPDATE",
+                        "{\"id\":\"54322\",\"source\":{\"id\":\"67894\"},\"type\":\"c8y_LocationUpdate\"}",
+                        "54322", "67894"));
+    }
 
     @Test
-    void testDispatcherOnNotification_MeasurementCreate() throws Exception {
-        // Given - Measurement CREATE notification
-        Mapping mapping = findMappingByName(outboundMappings, "Mapping - 51");
-        if (mapping == null) {
-            log.warn("⚠️ Mapping 51 not found, skipping test");
-            return;
-        }
-
-        // Setup mapping resolution
+    void onNotification_routesAllMappingsResolvedForTheNotificationInOrder() throws Exception {
+        Mapping mapping1 = findMapping("Mapping - 51");
+        Mapping mapping2 = findMapping("Mapping - 53");
         when(mappingService.resolveMappingOutbound(eq(TEST_TENANT), any(), any()))
-                .thenReturn(List.of(mapping));
+                .thenReturn(List.of(mapping1, mapping2));
+        when(connectorClient.determineMaxQos(any())).thenReturn(Qos.AT_MOST_ONCE);
 
-        // Setup QoS determination
-        when(connectorClient.determineMaxQos(any())).thenReturn(mapping.getQos());
+        ProcessingResultWrapper<?> result = dispatcher.onNotification(createNotification(API.EVENT, "CREATE",
+                "{\"id\":\"12345\",\"source\":{\"id\":\"67890\"},\"type\":\"c8y_Event\"}"));
+        result.getProcessingResult().get(10, TimeUnit.SECONDS);
 
-        // Create measurement notification
-        String payload = """
-                {
-                    "id": "12345",
-                    "source": {
-                        "id": "67890",
-                        "self": "https://test.cumulocity.com/inventory/managedObjects/67890"
-                    },
-                    "type": "c8y_TemperatureMeasurement",
-                    "time": "2024-01-19T10:00:00.000Z",
-                    "c8y_TemperatureMeasurement": {
-                        "T": {
-                            "value": 25.5,
-                            "unit": "C"
-                        }
-                    }
-                }
-                """;
-
-        Notification notification = createNotification(
-                API.MEASUREMENT,
-                "CREATE",
-                payload
-        );
-
-        // When - Process notification through dispatcher
-        ProcessingResultWrapper<?> result = dispatcher.onNotification(notification);
-
-        // Then - Verify dispatcher handled message
-        assertNotNull(result, "Should return processing result");
-        assertNotNull(result.getConsolidatedQos(), "Should have consolidated QoS");
-
-        log.info("✅ Dispatcher onNotification - MEASUREMENT CREATE processed");
+        ArgumentCaptor<List<Mapping>> mappings = ArgumentCaptor.forClass(List.class);
+        verify(outboundMessageRouter, times(1)).processOutboundMessage(any(), eq(TEST_CONNECTOR), mappings.capture(),
+                eq(false), eq(serviceConfiguration), same(result));
+        assertEquals(List.of(mapping1, mapping2), mappings.getValue(), "both mappings, in resolution order");
+        assertEquals(Qos.AT_MOST_ONCE, result.getConsolidatedQos());
     }
 
     @Test
-    void testDispatcherOnNotification_EventCreate() throws Exception {
-        // Given - Event CREATE notification
-        Mapping mapping = findMappingByName(outboundMappings, "Mapping - 52");
-        if (mapping == null) {
-            log.warn("⚠️ Mapping 52 not found, using first available");
-            mapping = outboundMappings.get(0);
-        }
+    void onNotification_noMappingResolvedStillRoutesAnEmptyList() throws Exception {
+        when(mappingService.resolveMappingOutbound(eq(TEST_TENANT), any(), any())).thenReturn(List.of());
+        when(connectorClient.determineMaxQos(List.of())).thenReturn(Qos.AT_LEAST_ONCE);
 
-        // Setup mapping resolution
-        when(mappingService.resolveMappingOutbound(eq(TEST_TENANT), any(), any()))
-                .thenReturn(List.of(mapping));
+        ProcessingResultWrapper<?> result = dispatcher.onNotification(createNotification(API.EVENT, "CREATE",
+                "{\"id\":\"12345\",\"source\":{\"id\":\"67890\"}}"));
+        result.getProcessingResult().get(10, TimeUnit.SECONDS);
 
-        // Setup QoS determination
-        when(connectorClient.determineMaxQos(any())).thenReturn(mapping.getQos());
+        ArgumentCaptor<List<Mapping>> mappings = ArgumentCaptor.forClass(List.class);
+        verify(outboundMessageRouter, times(1)).processOutboundMessage(any(), eq(TEST_CONNECTOR), mappings.capture(),
+                eq(false), eq(serviceConfiguration), same(result));
+        assertTrue(mappings.getValue().isEmpty(), "the router receives no mapping to process");
+    }
 
-        // Create event notification
-        String payload = """
-                {
-                    "id": "54321",
-                    "source": {
-                        "id": "67890"
-                    },
-                    "type": "c8y_LocationUpdate",
-                    "text": "Device location updated",
-                    "time": "2024-01-19T10:00:00.000Z"
-                }
-                """;
+    // ========== NOTIFICATIONS THE DISPATCHER MUST NOT ROUTE ==========
 
-        Notification notification = createNotification(
-                API.EVENT,
-                "CREATE",
-                payload
-        );
+    @Test
+    void onNotification_updateOfAnOperationIsIgnored() throws Exception {
+        ProcessingResultWrapper<?> result = dispatcher.onNotification(createNotification(API.OPERATION, "UPDATE",
+                "{\"id\":\"11111\",\"deviceId\":\"67890\",\"status\":\"SUCCESSFUL\",\"c8y_Restart\":{}}"));
 
-        // When - Process notification through dispatcher
-        ProcessingResultWrapper<?> result = dispatcher.onNotification(notification);
-
-        // Then - Verify dispatcher handled message
-        assertNotNull(result, "Should return processing result");
-
-        log.info("✅ Dispatcher onNotification - EVENT CREATE processed");
+        assertIgnored(result);
     }
 
     @Test
-    void testDispatcherOnNotification_AlarmCreate() throws Exception {
-        // Given - Alarm CREATE notification
-        Mapping mapping = outboundMappings.stream()
-                .filter(m -> m.getTargetAPI() == API.ALARM)
-                .findFirst()
-                .orElse(outboundMappings.get(0));
+    void onNotification_deleteIsIgnored() throws Exception {
+        ProcessingResultWrapper<?> result = dispatcher.onNotification(createNotification(API.MEASUREMENT, "DELETE",
+                "{\"id\":\"12345\",\"source\":{\"id\":\"67890\"}}"));
 
-        // Setup mapping resolution
-        when(mappingService.resolveMappingOutbound(eq(TEST_TENANT), any(), any()))
-                .thenReturn(List.of(mapping));
-
-        // Setup QoS determination
-        when(connectorClient.determineMaxQos(any())).thenReturn(mapping.getQos());
-
-        // Create alarm notification
-        String payload = """
-                {
-                    "id": "99999",
-                    "source": {
-                        "id": "67890"
-                    },
-                    "type": "c8y_HighTemperatureAlarm",
-                    "text": "Temperature exceeds threshold",
-                    "severity": "CRITICAL",
-                    "status": "ACTIVE",
-                    "time": "2024-01-19T10:00:00.000Z"
-                }
-                """;
-
-        Notification notification = createNotification(
-                API.ALARM,
-                "CREATE",
-                payload
-        );
-
-        // When - Process notification through dispatcher
-        ProcessingResultWrapper<?> result = dispatcher.onNotification(notification);
-
-        // Then - Verify dispatcher handled message
-        assertNotNull(result, "Should return processing result");
-
-        log.info("✅ Dispatcher onNotification - ALARM CREATE processed");
+        assertIgnored(result);
     }
 
     @Test
-    void testDispatcherOnNotification_OperationCreate() throws Exception {
-        // Given - Operation CREATE notification
-        Mapping mapping = outboundMappings.stream()
-                .filter(m -> m.getTargetAPI() == API.OPERATION)
-                .findFirst()
-                .orElse(outboundMappings.get(0));
-
-        // Setup mapping resolution
-        when(mappingService.resolveMappingOutbound(eq(TEST_TENANT), any(), any()))
-                .thenReturn(List.of(mapping));
-
-        // Setup QoS determination
-        when(connectorClient.determineMaxQos(any())).thenReturn(mapping.getQos());
-
-        // Create operation notification
-        String payload = """
-                {
-                    "id": "11111",
-                    "deviceId": "67890",
-                    "status": "PENDING",
-                    "c8y_Restart": {}
-                }
-                """;
-
-        Notification notification = createNotification(
-                API.OPERATION,
-                "CREATE",
-                payload
-        );
-
-        // When - Process notification through dispatcher
-        ProcessingResultWrapper<?> result = dispatcher.onNotification(notification);
-
-        // Then - Verify dispatcher handled message
-        assertNotNull(result, "Should return processing result");
-
-        log.info("✅ Dispatcher onNotification - OPERATION CREATE processed");
-    }
-
-    @Test
-    void testDispatcherOnNotification_UpdateOperationIgnored() throws Exception {
-        // Given - Operation UPDATE notification (should be ignored)
-        String payload = """
-                {
-                    "id": "11111",
-                    "deviceId": "67890",
-                    "status": "SUCCESSFUL",
-                    "c8y_Restart": {}
-                }
-                """;
-
-        Notification notification = createNotification(
-                API.OPERATION,
-                "UPDATE",
-                payload
-        );
-
-        // When - Process notification through dispatcher
-        ProcessingResultWrapper<?> result = dispatcher.onNotification(notification);
-
-        // Then - Verify message was ignored (early return)
-        assertNotNull(result, "Should return processing result");
-
-        // Verify mapping service was never called
-        verify(mappingService, never()).resolveMappingOutbound(any(), any(), any());
-
-        log.info("✅ Dispatcher onNotification - Operation UPDATE ignored");
-    }
-
-    @Test
-    void testDispatcherOnNotification_DeleteOperationIgnored() throws Exception {
-        // Given - DELETE operation (should be ignored)
-        String payload = """
-                {
-                    "id": "12345",
-                    "source": {"id": "67890"}
-                }
-                """;
-
-        Notification notification = createNotification(
-                API.MEASUREMENT,
-                "DELETE",
-                payload
-        );
-
-        // When - Process notification through dispatcher
-        ProcessingResultWrapper<?> result = dispatcher.onNotification(notification);
-
-        // Then - Verify message was ignored
-        assertNotNull(result, "Should return processing result");
-        verify(mappingService, never()).resolveMappingOutbound(any(), any(), any());
-
-        log.info("✅ Dispatcher onNotification - DELETE operation ignored");
-    }
-
-    @Test
-    void testDispatcherOnNotification_DisconnectedConnectorIgnored() throws Exception {
-        // Given - Connector is disconnected
+    void onNotification_disconnectedConnectorIgnoresTheNotification() throws Exception {
         when(connectorClient.isConnected()).thenReturn(false);
         when(connectorClient.isReadyForOutbound()).thenReturn(false);
+        when(connectorClient.holdsOutboundWhileDisconnected()).thenReturn(false);
 
-        String payload = """
-                {
-                    "id": "12345",
-                    "source": {"id": "67890"},
-                    "type": "c8y_Measurement"
-                }
-                """;
+        ProcessingResultWrapper<?> result = dispatcher.onNotification(createNotification(API.MEASUREMENT, "CREATE",
+                "{\"id\":\"12345\",\"source\":{\"id\":\"67890\"},\"type\":\"c8y_Measurement\"}"));
 
-        Notification notification = createNotification(
-                API.MEASUREMENT,
-                "CREATE",
-                payload
-        );
-
-        // When - Process notification through dispatcher
-        ProcessingResultWrapper<?> result = dispatcher.onNotification(notification);
-
-        // Then - Verify message was ignored due to disconnected connector
-        assertNotNull(result, "Should return processing result");
-        verify(mappingService, never()).resolveMappingOutbound(any(), any(), any());
-
-        log.info("✅ Dispatcher onNotification - Disconnected connector ignored");
+        assertIgnored(result);
     }
 
     @Test
-    void testDispatcherOnTestNotification() throws Exception {
-        // Given - Test notification (bypass mapping resolution)
-        Mapping mapping = outboundMappings.get(0);
+    void onNotification_disconnectedConnectorThatHoldsMessagesReportsThemAsUndeliverable() throws Exception {
+        when(connectorClient.isReadyForOutbound()).thenReturn(false);
+        when(connectorClient.holdsOutboundWhileDisconnected()).thenReturn(true);
 
-        String payload = """
-                {
-                    "id": "12345",
-                    "source": {"id": "67890"},
-                    "type": "c8y_TemperatureMeasurement",
-                    "c8y_TemperatureMeasurement": {
-                        "T": {"value": 25.5, "unit": "C"}
-                    }
-                }
-                """;
+        ProcessingResultWrapper<?> result = dispatcher.onNotification(createNotification(API.MEASUREMENT, "CREATE",
+                "{\"id\":\"12345\",\"source\":{\"id\":\"67890\"},\"type\":\"c8y_Measurement\"}"));
 
-        Notification notification = createNotification(
-                API.MEASUREMENT,
-                "CREATE",
-                payload
-        );
-
-        // When - Process test notification (uses testMapping parameter)
-        ProcessingResultWrapper<?> result = dispatcher.onTestNotification(notification, mapping, false);
-
-        // Then - Verify test notification processed
-        assertNotNull(result, "Should return processing result");
-
-        // Verify mapping service was NOT called (testMapping bypasses resolution)
+        // the notification must not be acknowledged: the result carries a "not connected" error
+        List<? extends ProcessingContext<?>> contexts = result.getProcessingResult().get(10, TimeUnit.SECONDS);
+        assertEquals(1, contexts.size());
+        assertEquals(1, contexts.get(0).getErrors().size());
+        assertInstanceOf(ConnectorNotConnectedException.class, contexts.get(0).getErrors().get(0));
         verify(mappingService, never()).resolveMappingOutbound(any(), any(), any());
+        verify(outboundMessageRouter, never()).processOutboundMessage(any(), any(), any(), anyBoolean(), any(), any());
+    }
 
-        log.info("✅ Dispatcher onTestNotification - Test mapping processed");
+    @Test
+    void onNotification_testConnectorSkipsLiveNotifications() throws Exception {
+        when(connectorClient.getConnectorType()).thenReturn(ConnectorType.TEST);
+
+        ProcessingResultWrapper<?> result = dispatcher.onNotification(createNotification(API.EVENT, "CREATE",
+                "{\"id\":\"12345\",\"source\":{\"id\":\"67890\"}}"));
+
+        assertNull(result.getProcessingResult());
+        assertEquals(Qos.AT_MOST_ONCE, result.getConsolidatedQos(), "QoS 0: the notification is acknowledged, not redelivered");
+        verify(mappingService, never()).resolveMappingOutbound(any(), any(), any());
+        verify(outboundMessageRouter, never()).processOutboundMessage(any(), any(), any(), anyBoolean(), any(), any());
+    }
+
+    private void assertIgnored(ProcessingResultWrapper<?> result) throws Exception {
+        assertNull(result.getProcessingResult(), "an ignored notification has no asynchronous result to wait for");
+        assertEquals(Qos.AT_LEAST_ONCE, result.getConsolidatedQos(), "default QoS of an ignored notification");
+        verify(mappingService, never()).resolveMappingOutbound(any(), any(), any());
+        verify(outboundMessageRouter, never()).processOutboundMessage(any(), any(), any(), anyBoolean(), any(), any());
+    }
+
+    // ========== TEST NOTIFICATIONS ==========
+
+    @Test
+    void onTestNotification_routesTheGivenMappingWithoutResolution() throws Exception {
+        Mapping mapping = findMapping("Mapping - 51");
+        when(connectorClient.determineMaxQos(List.of(mapping))).thenReturn(mapping.getQos());
+        Notification notification = createNotification(API.EVENT, "CREATE",
+                "{\"id\":\"12345\",\"source\":{\"id\":\"67890\"},\"type\":\"c8y_BusEvent\"}");
+
+        ProcessingResultWrapper<?> result = dispatcher.onTestNotification(notification, mapping, false);
+        result.getProcessingResult().get(10, TimeUnit.SECONDS);
+
+        verify(mappingService, never()).resolveMappingOutbound(any(), any(), any());
+        ArgumentCaptor<List<Mapping>> mappings = ArgumentCaptor.forClass(List.class);
+        verify(outboundMessageRouter, times(1)).processOutboundMessage(any(), eq(TEST_CONNECTOR), mappings.capture(),
+                eq(true), eq(serviceConfiguration), same(result));
+        assertEquals(List.of(mapping), mappings.getValue(), "only the mapping under test is routed");
+    }
+
+    @Test
+    void onTestNotification_testsAnUpdateOfAnOperation() throws Exception {
+        // regular traffic ignores an operation UPDATE, a test run does not (testing=true)
+        Mapping mapping = findMapping("Mapping - 52");
+        when(connectorClient.determineMaxQos(any())).thenReturn(mapping.getQos());
+
+        ProcessingResultWrapper<?> result = dispatcher.onTestNotification(createNotification(API.OPERATION, "UPDATE",
+                "{\"id\":\"11111\",\"deviceId\":\"67890\",\"status\":\"SUCCESSFUL\"}"), mapping, false);
+        result.getProcessingResult().get(10, TimeUnit.SECONDS);
+
+        verify(outboundMessageRouter, times(1)).processOutboundMessage(any(), eq(TEST_CONNECTOR),
+                eq(List.of(mapping)), eq(true), eq(serviceConfiguration), same(result));
     }
 
     private C8YMessage routedMessageOfTestNotification(boolean send) throws Exception {
-        Mapping mapping = outboundMappings.get(0);
+        Mapping mapping = findMapping("Mapping - 51");
         when(connectorClient.determineMaxQos(any())).thenReturn(mapping.getQos());
         Notification notification = createNotification(API.MEASUREMENT, "CREATE", """
                 {"id": "12345", "source": {"id": "67890"}, "type": "c8y_TemperatureMeasurement"}
                 """);
 
-        dispatcher.onTestNotification(notification, mapping, send).getProcessingResult().get();
+        dispatcher.onTestNotification(notification, mapping, send).getProcessingResult().get(10, TimeUnit.SECONDS);
 
-        org.mockito.ArgumentCaptor<C8YMessage> routed = org.mockito.ArgumentCaptor.forClass(C8YMessage.class);
+        ArgumentCaptor<C8YMessage> routed = ArgumentCaptor.forClass(C8YMessage.class);
         verify(outboundMessageRouter).processOutboundMessage(routed.capture(), any(), any(), anyBoolean(), any(), any());
+        assertEquals(Boolean.valueOf(send), routed.getValue().getSendPayload(), "send flag is carried on the message");
         return routed.getValue();
     }
 
@@ -478,7 +382,6 @@ class OutboundPipelineIntegrationTest {
         // A Live Test publishes to the real broker with a mocked identity: the prefix keeps the topic
         // away from real devices.
         C8YMessage routed = routedMessageOfTestNotification(true);
-
         assertEquals(dynamic.mapper.processor.runtime.ProcessingContext.TEST_EXTERNAL_ID_PREFIX,
                 routed.getTestExternalIdPrefix());
     }
@@ -487,6 +390,8 @@ class OutboundPipelineIntegrationTest {
     void testDispatcherOnTestNotification_dryRunKeepsTheExternalIdUnchanged() throws Exception {
         assertNull(routedMessageOfTestNotification(false).getTestExternalIdPrefix());
     }
+
+    // ========== METRICS ==========
 
     private double outboundMessageCount(io.micrometer.core.instrument.simple.SimpleMeterRegistry registry) {
         return registry.find("dynmapper_outbound_message_total").counters().stream()
@@ -500,433 +405,38 @@ class OutboundPipelineIntegrationTest {
                 new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
         io.micrometer.core.instrument.Metrics.addRegistry(registry);
         try {
-            Mapping mapping = outboundMappings.get(0);
+            Mapping mapping = findMapping("Mapping - 51");
             when(connectorClient.determineMaxQos(any())).thenReturn(mapping.getQos());
             when(mappingService.resolveMappingOutbound(eq(TEST_TENANT), any(), any())).thenReturn(List.of(mapping));
             Notification notification = createNotification(API.MEASUREMENT, "CREATE",
                     "{\"id\": \"12345\", \"source\": {\"id\": \"67890\"}, \"type\": \"t\"}");
 
-            dispatcher.onTestNotification(notification, mapping, true).getProcessingResult().get();
-            dispatcher.onTestNotification(notification, mapping, false).getProcessingResult().get();
+            dispatcher.onTestNotification(notification, mapping, true).getProcessingResult().get(10, TimeUnit.SECONDS);
+            dispatcher.onTestNotification(notification, mapping, false).getProcessingResult().get(10, TimeUnit.SECONDS);
             assertEquals(0.0, outboundMessageCount(registry), "test traffic is not operational traffic");
 
-            dispatcher.onNotification(notification).getProcessingResult().get();
+            dispatcher.onNotification(notification).getProcessingResult().get(10, TimeUnit.SECONDS);
             assertEquals(1.0, outboundMessageCount(registry), "a regular notification is counted");
         } finally {
             io.micrometer.core.instrument.Metrics.removeRegistry(registry);
         }
     }
 
-    @Test
-    void testDispatcherOnNotification_MultipleMappings() throws Exception {
-        // Given - Multiple mappings for same API/device
-        Mapping mapping1 = outboundMappings.get(0);
-        Mapping mapping2 = outboundMappings.size() > 1 ? outboundMappings.get(1) : mapping1;
-
-        // Setup mapping resolution with multiple mappings
-        when(mappingService.resolveMappingOutbound(eq(TEST_TENANT), any(), any()))
-                .thenReturn(List.of(mapping1, mapping2));
-
-        // Setup QoS determination
-        when(connectorClient.determineMaxQos(any())).thenReturn(mapping1.getQos());
-
-        String payload = """
-                {
-                    "id": "12345",
-                    "source": {"id": "67890"},
-                    "type": "c8y_Measurement"
-                }
-                """;
-
-        Notification notification = createNotification(
-                API.MEASUREMENT,
-                "CREATE",
-                payload
-        );
-
-        // When - Process notification through dispatcher
-        ProcessingResultWrapper<?> result = dispatcher.onNotification(notification);
-
-        // Then - Verify dispatcher handled multiple mappings
-        assertNotNull(result, "Should return processing result");
-
-        log.info("✅ Dispatcher onNotification - Multiple mappings processed");
-    }
+    // ========== SAMPLE FIXTURE ==========
 
     @Test
-    void testNotificationConversion() {
-        // Given - Test notification creation and structure
-        String payload = """
-                {
-                    "id": "12345",
-                    "source": {"id": "67890"},
-                    "type": "c8y_TemperatureMeasurement"
-                }
-                """;
-
-        // When - Create notification
-        Notification notification = createNotification(
-                API.MEASUREMENT,
-                "CREATE",
-                payload
-        );
-
-        // Then - Verify notification structure
-        assertNotNull(notification, "Should create notification");
-        assertEquals(API.MEASUREMENT, notification.getApi(), "Should have correct API");
-        assertEquals("CREATE", notification.getOperation(), "Should have correct operation");
-        assertNotNull(notification.getMessage(), "Should have message payload");
-        assertNotNull(notification.getNotificationHeaders(), "Should have notification headers");
-
-        log.info("✅ Notification conversion validated");
-    }
-
-    @Test
-    void testMappingTypeDistribution() {
-        // Given - All loaded mappings
-
-        // When - Count mapping types
-        long jsonMappings = outboundMappings.stream()
-                .filter(m -> m.getMappingType() == MappingType.JSON)
-                .count();
-
-        long flatFileMappings = outboundMappings.stream()
-                .filter(m -> m.getMappingType() == MappingType.FLAT_FILE)
-                .count();
-
-        long smartFunctions = outboundMappings.stream()
-                .filter(m -> m.getTransformationType() == TransformationType.SMART_FUNCTION)
-                .count();
-
-        // Then - Verify coverage
-        assertTrue(outboundMappings.size() > 0, "Should have outbound mappings");
-        log.info("✅ Mapping type distribution - JSON: {}, FLAT_FILE: {}, SMART_FUNCTION: {}",
-                jsonMappings, flatFileMappings, smartFunctions);
-    }
-
-    @Test
-    void testTransformationTypeValidation() {
-        // Given - All mappings
-
-        // When - Count transformation types. DEFAULT is deprecated: MappingRepository migrates
-        // it (and a null transformationType) to JSONATA on load, so no loaded mapping should
-        // ever carry it.
-        long jsonataTransforms = outboundMappings.stream()
-                .filter(m -> m.getTransformationType() == TransformationType.JSONATA)
-                .count();
-
-        long smartFunctions = outboundMappings.stream()
-                .filter(m -> m.getTransformationType() == TransformationType.SMART_FUNCTION)
-                .count();
-
-        // Then - Log coverage
-        log.info("✅ Transformation types - JSONATA: {}, SMART_FUNCTION: {}",
-                jsonataTransforms, smartFunctions);
-
-        assertTrue(jsonataTransforms > 0, "Should have JSONATA transformations");
-    }
-
-    // ========== RESOLVED PUBLISH TOPIC AND PAYLOAD TRANSFORMATION TESTS ==========
-
-    @Test
-    void testResolvedPublishTopic_WithWildcardSubstitution() throws Exception {
-        // Given - Mapping with wildcard in publishTopic: "evt/outbound/#"
-        Mapping mapping = findMappingByName(outboundMappings, "Mapping - 51");
-        assertNotNull(mapping, "Mapping - 51 should exist");
-
-        log.info("Testing mapping with publishTopic: '{}'", mapping.getPublishTopic());
-
-        // Mock mapping resolution
-        when(mappingService.resolveMappingOutbound(eq(TEST_TENANT), any(), any()))
-                .thenReturn(List.of(mapping));
-
-        // Create C8Y event notification
-        String payload = """
-                {
-                    "id": "999",
-                    "type": "c8y_BusEvent",
-                    "text": "Bus was stopped",
-                    "time": "2025-01-19T10:00:00.000Z",
-                    "source": {"id": "12345"},
-                    "bus_event": "stop_event"
-                }
-                """;
-
-        Notification notification = createNotification(API.EVENT, "CREATE", payload);
-
-        // When - Process through dispatcher
-        ProcessingResultWrapper<?> result = dispatcher.onNotification(notification);
-
-        // Then - Verify resolvedPublishTopic was set and wildcard replaced
-        assertNotNull(result, "Processing result should not be null");
-
-        List<ProcessingContext<?>> contexts = getProcessingContexts(result);
-        if (!contexts.isEmpty()) {
-            var context = contexts.get(0);
-            String resolvedTopic = context.getResolvedPublishTopic();
-
-            log.info("Resolved publish topic: '{}'", resolvedTopic);
-
-            assertNotNull(resolvedTopic, "Resolved publish topic should be set");
-            assertFalse(resolvedTopic.contains("#"),
-                    "Resolved topic should not contain wildcard '#', got: " + resolvedTopic);
-            assertFalse(resolvedTopic.contains("+"),
-                    "Resolved topic should not contain wildcard '+', got: " + resolvedTopic);
-            assertTrue(resolvedTopic.startsWith("evt/outbound/"),
-                    "Topic should start with 'evt/outbound/', got: " + resolvedTopic);
-
-            log.info("✅ Resolved publish topic with wildcard substitution validated");
-        } else {
-            log.warn("⚠️ No processing contexts returned - pipeline may not have fully executed");
-        }
-    }
-
-    @Test
-    void testResolvedPublishTopic_StaticTopic() throws Exception {
-        // Given - Mapping with static publishTopic (no wildcards)
-        Mapping mapping = findMappingByName(outboundMappings, "Mapping - 54");
-        assertNotNull(mapping, "Mapping - 54 should exist");
-
-        log.info("Testing mapping with static publishTopic: '{}'", mapping.getPublishTopic());
-
-        // Mock mapping resolution
-        when(mappingService.resolveMappingOutbound(eq(TEST_TENANT), any(), any()))
-                .thenReturn(List.of(mapping));
-
-        // Create C8Y event notification
-        String payload = """
-                {
-                    "id": "888",
-                    "type": "c8y_BusEvent",
-                    "text": "Bus event",
-                    "time": "2025-01-19T10:00:00.000Z",
-                    "source": {"id": "12345"},
-                    "bus_event": "test_event"
-                }
-                """;
-
-        Notification notification = createNotification(API.EVENT, "CREATE", payload);
-
-        // When - Process through dispatcher
-        ProcessingResultWrapper<?> result = dispatcher.onNotification(notification);
-
-        // Then - Verify resolvedPublishTopic equals static publishTopic
-        assertNotNull(result, "Processing result should not be null");
-
-        List<ProcessingContext<?>> contexts = getProcessingContexts(result);
-        if (!contexts.isEmpty()) {
-            var context = contexts.get(0);
-            String resolvedTopic = context.getResolvedPublishTopic();
-
-            log.info("Static publishTopic: '{}', resolved: '{}'",
-                    mapping.getPublishTopic(), resolvedTopic);
-
-            assertNotNull(resolvedTopic, "Resolved publish topic should be set");
-            assertEquals(mapping.getPublishTopic(), resolvedTopic,
-                    "Resolved topic should match static publishTopic");
-
-            log.info("✅ Static publish topic validated");
-        } else {
-            log.warn("⚠️ No processing contexts returned - pipeline may not have fully executed");
-        }
-    }
-
-    @Test
-    void testPayloadTransformation_EventToMQTT() throws Exception {
-        // Given - Mapping that transforms C8Y event to MQTT message
-        Mapping mapping = findMappingByName(outboundMappings, "Mapping - 51");
-        assertNotNull(mapping, "Mapping - 51 should exist");
-
-        // Mock mapping resolution
-        when(mappingService.resolveMappingOutbound(eq(TEST_TENANT), any(), any()))
-                .thenReturn(List.of(mapping));
-
-        // Create C8Y event with fields to be transformed
-        String payload = """
-                {
-                    "id": "777",
-                    "type": "c8y_TemperatureEvent",
-                    "text": "Temperature threshold exceeded",
-                    "time": "2025-01-19T10:30:00.000Z",
-                    "source": {"id": "12345"},
-                    "c8y_TemperatureEvent": {"temperature": 85.5}
-                }
-                """;
-
-        Notification notification = createNotification(API.EVENT, "CREATE", payload);
-
-        // When - Process through dispatcher
-        ProcessingResultWrapper<?> result = dispatcher.onNotification(notification);
-
-        // Then - Verify payload was transformed
-        assertNotNull(result, "Processing result should not be null");
-
-        List<ProcessingContext<?>> contexts = getProcessingContexts(result);
-        if (!contexts.isEmpty()) {
-            var context = contexts.get(0);
-            Object transformedPayload = context.getPayload();
-
-            assertNotNull(transformedPayload, "Transformed payload should not be null");
-
-            log.info("Transformed payload type: {}", transformedPayload.getClass().getName());
-
-            // Verify payload is a valid structure
-            if (transformedPayload instanceof Map) {
-                @SuppressWarnings("unchecked")
-                Map<String, Object> payloadMap = (Map<String, Object>) transformedPayload;
-
-                log.info("Transformed payload keys: {}", payloadMap.keySet());
-
-                // Verify internal fields are removed
-                assertFalse(payloadMap.containsKey("_CONTEXT_DATA_"),
-                        "Payload should not contain _CONTEXT_DATA_");
-                assertFalse(payloadMap.containsKey("_TOPIC_LEVEL_"),
-                        "Payload should not contain _TOPIC_LEVEL_");
-                assertFalse(payloadMap.containsKey("_IDENTITY_"),
-                        "Payload should not contain _IDENTITY_");
-
-                log.info("✅ Payload transformation validated - internal fields removed");
-            }
-        } else {
-            log.warn("⚠️ No processing contexts returned - pipeline may not have fully executed");
-        }
-    }
-
-    @Test
-    void testPayloadTransformation_MeasurementToMQTT() throws Exception {
-        // Given - Find a MEASUREMENT mapping
-        Mapping mapping = outboundMappings.stream()
-                .filter(m -> API.MEASUREMENT.equals(m.getTargetAPI()))
-                .findFirst()
-                .orElse(null);
-
-        if (mapping == null) {
-            log.warn("⚠️ No MEASUREMENT outbound mapping found, skipping test");
-            return;
-        }
-
-        log.info("Testing MEASUREMENT mapping: {}", mapping.getName());
-
-        // Mock mapping resolution
-        when(mappingService.resolveMappingOutbound(eq(TEST_TENANT), any(), any()))
-                .thenReturn(List.of(mapping));
-
-        // Create C8Y measurement notification
-        String payload = """
-                {
-                    "id": "666",
-                    "type": "c8y_TemperatureMeasurement",
-                    "time": "2025-01-19T10:30:00.000Z",
-                    "source": {"id": "12345"},
-                    "c8y_TemperatureMeasurement": {
-                        "T": {"value": 23.5, "unit": "C"}
-                    }
-                }
-                """;
-
-        Notification notification = createNotification(API.MEASUREMENT, "CREATE", payload);
-
-        // When - Process through dispatcher
-        ProcessingResultWrapper<?> result = dispatcher.onNotification(notification);
-
-        // Then - Verify measurement transformation
-        assertNotNull(result, "Processing result should not be null");
-
-        List<ProcessingContext<?>> contexts = getProcessingContexts(result);
-        if (!contexts.isEmpty()) {
-            var context = contexts.get(0);
-
-            String resolvedTopic = context.getResolvedPublishTopic();
-            assertNotNull(resolvedTopic, "Resolved publish topic should be set");
-
-            Object transformedPayload = context.getPayload();
-            assertNotNull(transformedPayload, "Transformed payload should not be null");
-
-            log.info("Measurement transformation:");
-            log.info("  - Mapping: {}", mapping.getName());
-            log.info("  - Resolved topic: {}", resolvedTopic);
-            log.info("  - Payload type: {}", transformedPayload.getClass().getName());
-
-            log.info("✅ Measurement outbound transformation validated");
-        } else {
-            log.warn("⚠️ No processing contexts returned - pipeline may not have fully executed");
-        }
-    }
-
-    @Test
-    void testCompleteTransformationPipeline_EndToEnd() throws Exception {
-        // Given - Mapping with complete transformation flow
-        Mapping mapping = findMappingByName(outboundMappings, "Mapping - 51");
-        assertNotNull(mapping, "Mapping - 51 should exist");
-
-        // Mock mapping resolution
-        when(mappingService.resolveMappingOutbound(eq(TEST_TENANT), any(), any()))
-                .thenReturn(List.of(mapping));
-
-        // Create realistic C8Y event
-        String payload = """
-                {
-                    "id": "12345",
-                    "type": "c8y_DeviceStatusEvent",
-                    "text": "Device came online",
-                    "time": "2025-01-19T12:00:00.000Z",
-                    "source": {"id": "67890"},
-                    "c8y_DeviceStatus": {
-                        "status": "online",
-                        "timestamp": "2025-01-19T12:00:00.000Z"
-                    }
-                }
-                """;
-
-        Notification notification = createNotification(API.EVENT, "CREATE", payload);
-
-        // When - Process through complete pipeline
-        ProcessingResultWrapper<?> result = dispatcher.onNotification(notification);
-
-        // Then - Verify complete transformation
-        assertNotNull(result, "Processing result should not be null");
-
-        List<ProcessingContext<?>> contexts = getProcessingContexts(result);
-        if (!contexts.isEmpty()) {
-            var context = contexts.get(0);
-
-            // 1. Verify resolvedPublishTopic is set
-            String resolvedTopic = context.getResolvedPublishTopic();
-            assertNotNull(resolvedTopic, "Resolved publish topic should be set");
-            assertTrue(resolvedTopic.length() > 0, "Resolved topic should not be empty");
-
-            // 2. Verify payload transformation occurred
-            Object transformedPayload = context.getPayload();
-            assertNotNull(transformedPayload, "Transformed payload should not be null");
-
-            // 3. Verify processing cache was populated (extraction occurred)
-            assertNotNull(context.getProcessingCache(), "Processing cache should exist");
-
-            // 4. Verify no errors
-            assertTrue(context.getErrors().isEmpty(),
-                    "Should have no errors, got: " + context.getErrors());
-
-            log.info("Complete transformation pipeline results:");
-            log.info("  - Resolved topic: {}", resolvedTopic);
-            log.info("  - Cache entries: {}", context.getProcessingCache().size());
-            log.info("  - Payload transformed: {}", transformedPayload != null);
-            log.info("  - Errors: {}", context.getErrors().size());
-
-            log.info("✅ Complete outbound transformation pipeline validated");
-        } else {
-            log.warn("⚠️ No processing contexts returned - pipeline may not have fully executed");
-        }
+    void fixtureContainsTheExpectedOutboundMappings() {
+        // guards the data the other tests depend on: a changed fixture should fail here, with a clear message
+        assertEquals(List.of("Mapping - 51", "Mapping - 54", "Mapping - 52", "Mapping - 53"),
+                outboundMappings.stream().map(Mapping::getName).toList());
+        assertTrue(outboundMappings.stream().allMatch(m -> m.getMappingType() == MappingType.JSON));
+        // DEFAULT is deprecated: MappingRepository migrates it (and a null transformationType) to JSONATA
+        // on load, so no loaded mapping may carry it
+        assertTrue(outboundMappings.stream().allMatch(m -> m.getTransformationType() == TransformationType.JSONATA),
+                "all sample outbound mappings are JSONata mappings");
     }
 
     // ========== HELPER METHODS ==========
-
-    @SuppressWarnings("unchecked")
-    private List<ProcessingContext<?>> getProcessingContexts(ProcessingResultWrapper<?> result) throws Exception {
-        if (result == null || result.getProcessingResult() == null) {
-            return List.of();
-        }
-        return (List<ProcessingContext<?>>) (List<?>) result.getProcessingResult().get();
-    }
 
     private Notification createNotification(API api, String operation, String payload) {
         // Create notification in the format expected by Notification.parse()
@@ -967,10 +477,10 @@ class OutboundPipelineIntegrationTest {
         });
     }
 
-    private Mapping findMappingByName(List<Mapping> mappings, String name) {
-        return mappings.stream()
+    private Mapping findMapping(String name) {
+        return outboundMappings.stream()
                 .filter(m -> name.equals(m.getName()))
                 .findFirst()
-                .orElse(null);
+                .orElseThrow(() -> new AssertionError("Mapping '" + name + "' missing in " + OUTBOUND_MAPPINGS_PATH));
     }
 }

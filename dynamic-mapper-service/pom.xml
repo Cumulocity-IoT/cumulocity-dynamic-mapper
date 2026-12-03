@@ -34,6 +34,9 @@
     <properties>
         <main.class>dynamic.mapper.App</main.class>
         <c8y-artefact-name>dynamic-mapper-service</c8y-artefact-name>
+        <!-- Filled by jacoco:prepare-agent; must default to empty so the test argLine stays valid
+             when the agent is skipped (e.g. -Djacoco.skip=true). -->
+        <jacocoArgLine></jacocoArgLine>
     </properties>
 
     <dependencies>
@@ -480,6 +483,31 @@
                 <artifactId>flatten-maven-plugin</artifactId>
             </plugin>
 
+            <!-- Manual developer tools (publish/subscribe test clients with a main()) live in
+                 src/tools/java, not src/test/java, so they are not mistaken for tests. They are
+                 still compiled with the test sources: that keeps them on the test classpath for
+                 `mvn exec:java -Dexec.classpathScope=test`, and SparkplugBDeserializerTest reuses
+                 the Sparkplug payload builder. Surefire only runs *Test classes, so none run. -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>build-helper-maven-plugin</artifactId>
+                <version>3.6.1</version>
+                <executions>
+                    <execution>
+                        <id>add-tools-sources</id>
+                        <phase>generate-test-sources</phase>
+                        <goals>
+                            <goal>add-test-source</goal>
+                        </goals>
+                        <configuration>
+                            <sources>
+                                <source>src/tools/java</source>
+                            </sources>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
             <!-- Resolves the mockito-core jar path into ${org.mockito:mockito-core:jar} so it can be
                  passed to the test JVMs as an explicit -javaagent (see argLine below). Without
                  this, Mockito's inline mock maker self-attaches its ByteBuddy agent at runtime,
@@ -505,7 +533,7 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.5.6</version>
                 <configuration>
-                    <argLine>-javaagent:${org.mockito:mockito-core:jar}</argLine>
+                    <argLine>@{jacocoArgLine} -javaagent:${org.mockito:mockito-core:jar}</argLine>
                     <!-- Tests that fail a message several times must not wait for the retry delay -->
                     <systemPropertyVariables>
                         <dynamic.mapper.retry.delay.step.ms>0</dynamic.mapper.retry.delay.step.ms>
@@ -520,9 +548,11 @@
                         <exclude>**/*IntegrationTest.java</exclude>
                         <exclude>**/integration/*ValidationTest.java</exclude>
                     </excludes>
-                    <!-- Parallel execution for faster unit tests -->
-                    <parallel>classes</parallel>
-                    <threadCount>4</threadCount>
+                    <!-- No <parallel>/<threadCount> here on purpose: Surefire's JUnit Platform provider ignores
+                         them (every test, including all log lines, runs on the "main" thread), so they only
+                         suggested a parallelism that does not exist. Real parallelism needs
+                         junit.jupiter.execution.parallel.* and tests free of global state (logback appenders,
+                         SecurityContextHolder, MDC, Metrics.globalRegistry), which they are not today. -->
                     <!-- Report configuration -->
                     <useFile>false</useFile>
                     <reportFormat>plain</reportFormat>
@@ -535,7 +565,7 @@
                 <artifactId>maven-failsafe-plugin</artifactId>
                 <version>3.6.0</version>
                 <configuration>
-                    <argLine>-javaagent:${org.mockito:mockito-core:jar}</argLine>
+                    <argLine>@{jacocoArgLine} -javaagent:${org.mockito:mockito-core:jar}</argLine>
                     <systemPropertyVariables>
                         <dynamic.mapper.retry.delay.step.ms>0</dynamic.mapper.retry.delay.step.ms>
                     </systemPropertyVariables>
@@ -560,30 +590,12 @@
                         </goals>
                         <configuration>
                             <includes>
-                                <include>**/*PipelineIntegrationTest.java</include>
-                                <include>**/Mapping*ExecutionIntegrationTest.java</include>
-                                <include>**/MappingScenarioIntegrationTest.java</include>
+                                <!-- Must mirror the surefire exclude of **/*IntegrationTest.java:
+                                     any class excluded there has to be picked up here, otherwise it
+                                     runs in no build phase while the build stays green. -->
+                                <include>**/*IntegrationTest.java</include>
                             </includes>
                             <summaryFile>${project.build.directory}/failsafe-reports/failsafe-summary-dispatcher.xml</summaryFile>
-                        </configuration>
-                    </execution>
-
-                    <!-- Full Transformation Validation Tests (Slower) -->
-                    <!-- SKIPPED BY DEFAULT - requires full application context -->
-                    <!-- Run with: mvn verify -Pfull-validation -->
-                    <execution>
-                        <id>integration-test-transformation</id>
-                        <phase>none</phase>  <!-- Disabled by default -->
-                        <goals>
-                            <goal>integration-test</goal>
-                        </goals>
-                        <configuration>
-                            <includes>
-                                <include>**/*TransformationValidationTest.java</include>
-                            </includes>
-                            <summaryFile>${project.build.directory}/failsafe-reports/failsafe-summary-transformation.xml</summaryFile>
-                            <!-- Allow longer timeouts for Spring Boot context loading -->
-                            <forkedProcessTimeoutInSeconds>300</forkedProcessTimeoutInSeconds>
                         </configuration>
                     </execution>
 
@@ -591,11 +603,7 @@
                          path from the dispatcher execution above explicitly: this goal's default
                          is target/failsafe-reports/failsafe-summary.xml, which that execution
                          doesn't write to, so without this it silently reports "No tests to run"
-                         and never fails the build even when the dispatcher tests actually fail.
-                         The transformation summary file is added on top of this by the
-                         "full-validation" profile below, where that execution is enabled -
-                         listing it here unconditionally would fail the (default) build with a
-                         missing-file error since that execution is disabled by default. -->
+                         and never fails the build even when the dispatcher tests actually fail. -->
                     <execution>
                         <id>verify</id>
                         <goals>
@@ -609,103 +617,35 @@
                     </execution>
                 </executions>
             </plugin>
+
+            <!-- Coverage report only (no threshold yet): target/site/jacoco/index.html and
+                 target/site/jacoco/jacoco.xml. The agent line is handed to the test JVMs through
+                 @{jacocoArgLine} in the surefire/failsafe argLine, alongside the Mockito agent. -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>0.8.14</version>
+                <executions>
+                    <execution>
+                        <id>jacoco-prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                        <configuration>
+                            <propertyName>jacocoArgLine</propertyName>
+                            <destFile>${project.build.directory}/jacoco.exec</destFile>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>jacoco-report</id>
+                        <!-- 'test' phase. Plugins in one phase run in pom order, so this plugin must stay declared AFTER surefire and failsafe or the report misses their data. -->
+                        <phase>test</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
         </plugins>
     </build>
-
-    <profiles>
-        <!-- Profile for quick build (only unit tests + dispatcher tests) -->
-        <profile>
-            <id>quick</id>
-            <build>
-                <plugins>
-                    <plugin>
-                        <groupId>org.apache.maven.plugins</groupId>
-                        <artifactId>maven-failsafe-plugin</artifactId>
-                        <executions>
-                            <execution>
-                                <id>integration-test-transformation</id>
-                                <phase>none</phase>
-                            </execution>
-                        </executions>
-                    </plugin>
-                </plugins>
-            </build>
-        </profile>
-
-        <!-- Profile for full validation (all tests including transformation) -->
-        <profile>
-            <id>full-validation</id>
-            <activation>
-                <activeByDefault>false</activeByDefault>
-            </activation>
-            <build>
-                <plugins>
-                    <plugin>
-                        <groupId>org.apache.maven.plugins</groupId>
-                        <artifactId>maven-failsafe-plugin</artifactId>
-                        <executions>
-                            <!-- Re-enable transformation tests -->
-                            <execution>
-                                <id>integration-test-transformation</id>
-                                <phase>integration-test</phase>  <!-- Re-enable -->
-                                <goals>
-                                    <goal>integration-test</goal>
-                                </goals>
-                            </execution>
-
-                            <!-- This execution now runs, so verify must also check its
-                                 summary file, on top of the dispatcher one checked by default. -->
-                            <execution>
-                                <id>verify</id>
-                                <goals>
-                                    <goal>verify</goal>
-                                </goals>
-                                <configuration>
-                                    <summaryFiles>
-                                        <summaryFile>${project.build.directory}/failsafe-reports/failsafe-summary-dispatcher.xml</summaryFile>
-                                        <summaryFile>${project.build.directory}/failsafe-reports/failsafe-summary-transformation.xml</summaryFile>
-                                    </summaryFiles>
-                                </configuration>
-                            </execution>
-                        </executions>
-                    </plugin>
-                </plugins>
-            </build>
-        </profile>
-
-        <!-- Profile for only transformation validation tests -->
-        <profile>
-            <id>transformation-only</id>
-            <build>
-                <plugins>
-                    <plugin>
-                        <groupId>org.apache.maven.plugins</groupId>
-                        <artifactId>maven-surefire-plugin</artifactId>
-                        <configuration>
-                            <skip>true</skip>
-                        </configuration>
-                    </plugin>
-                    <plugin>
-                        <groupId>org.apache.maven.plugins</groupId>
-                        <artifactId>maven-failsafe-plugin</artifactId>
-                        <executions>
-                            <!-- Disable dispatcher tests -->
-                            <execution>
-                                <id>integration-test-dispatcher</id>
-                                <phase>none</phase>
-                            </execution>
-                            <!-- Enable transformation tests -->
-                            <execution>
-                                <id>integration-test-transformation</id>
-                                <phase>integration-test</phase>
-                                <goals>
-                                    <goal>integration-test</goal>
-                                </goals>
-                            </execution>
-                        </executions>
-                    </plugin>
-                </plugins>
-            </build>
-        </profile>
-    </profiles>
 </project>

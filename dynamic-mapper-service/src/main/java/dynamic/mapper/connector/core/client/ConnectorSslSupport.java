@@ -94,9 +94,20 @@ public class ConnectorSslSupport {
             throw new ConnectorException("Failed to load SSL certificate");
         }
 
+        // Certificate.getX509Certificates() logs and swallows parse errors. Without this check an
+        // unparseable PEM would silently yield an SSLContext that trusts only the JDK CAs although
+        // the user asked to trust a custom certificate, and the connection would later fail with an
+        // opaque handshake error.
+        List<X509Certificate> customCertificates = cert.getX509Certificates();
+        if (customCertificates.isEmpty()) {
+            throw new ConnectorException(
+                    "The configured SSL certificate could not be parsed: no valid X.509 certificate found."
+                            + " Provide the certificate (chain) in PEM format.");
+        }
+
         logCertificateInfo(cert);
 
-        KeyStore trustStore = createTrustStore(true, cert.getX509Certificates(), cert);
+        KeyStore trustStore = createTrustStore(true, customCertificates, cert);
         TrustManagerFactory tmf = createTrustManagerFactory(trustStore);
 
         SSLContext sslContext = SSLContext.getInstance("TLS");

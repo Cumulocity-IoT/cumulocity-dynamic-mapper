@@ -22,7 +22,10 @@
 package dynamic.mapper.processor.util;
 
 import java.util.Collection;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.Set;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -34,7 +37,16 @@ public class GraalVMLeakDetector {
      * Throws exception if leak detected
      */
     public static void validateNoGraalVMValues(Object obj, String context) {
+        validateNoGraalVMValues(obj, context, Collections.newSetFromMap(new IdentityHashMap<>()));
+    }
+
+    // 'visited' holds the containers already inspected (by identity), so a self-referencing collection
+    // or map ends the walk instead of recursing until a StackOverflowError.
+    private static void validateNoGraalVMValues(Object obj, String context, Set<Object> visited) {
         if (obj == null) {
+            return;
+        }
+        if ((obj instanceof Collection || obj instanceof Map) && !visited.add(obj)) {
             return;
         }
 
@@ -52,7 +64,7 @@ public class GraalVMLeakDetector {
         // Recursively check collections
         if (obj instanceof Collection) {
             for (Object item : (Collection<?>) obj) {
-                validateNoGraalVMValues(item, context + " (collection element)");
+                validateNoGraalVMValues(item, context + " (collection element)", visited);
             }
         }
 
@@ -60,8 +72,8 @@ public class GraalVMLeakDetector {
         if (obj instanceof Map) {
             Map<?, ?> map = (Map<?, ?>) obj;
             for (Map.Entry<?, ?> entry : map.entrySet()) {
-                validateNoGraalVMValues(entry.getKey(), context + " (map key)");
-                validateNoGraalVMValues(entry.getValue(), context + " (map value)");
+                validateNoGraalVMValues(entry.getKey(), context + " (map key)", visited);
+                validateNoGraalVMValues(entry.getValue(), context + " (map value)", visited);
             }
         }
     }
@@ -70,7 +82,14 @@ public class GraalVMLeakDetector {
      * Logs warning instead of throwing exception
      */
     public static boolean containsGraalVMValues(Object obj) {
+        return containsGraalVMValues(obj, Collections.newSetFromMap(new IdentityHashMap<>()));
+    }
+
+    private static boolean containsGraalVMValues(Object obj, Set<Object> visited) {
         if (obj == null) {
+            return false;
+        }
+        if ((obj instanceof Collection || obj instanceof Map) && !visited.add(obj)) {
             return false;
         }
 
@@ -81,7 +100,7 @@ public class GraalVMLeakDetector {
 
         if (obj instanceof Collection) {
             for (Object item : (Collection<?>) obj) {
-                if (containsGraalVMValues(item)) {
+                if (containsGraalVMValues(item, visited)) {
                     return true;
                 }
             }
@@ -90,8 +109,8 @@ public class GraalVMLeakDetector {
         if (obj instanceof Map) {
             Map<?, ?> map = (Map<?, ?>) obj;
             for (Map.Entry<?, ?> entry : map.entrySet()) {
-                if (containsGraalVMValues(entry.getKey()) ||
-                        containsGraalVMValues(entry.getValue())) {
+                if (containsGraalVMValues(entry.getKey(), visited) ||
+                        containsGraalVMValues(entry.getValue(), visited)) {
                     return true;
                 }
             }

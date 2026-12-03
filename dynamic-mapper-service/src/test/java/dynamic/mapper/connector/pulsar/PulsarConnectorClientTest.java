@@ -505,9 +505,13 @@ class PulsarConnectorClientTest {
         when(pulsarClient.newProducer()).thenReturn(producerBuilder);
         when(producerBuilder.topic(anyString())).thenReturn(producerBuilder);
         when(producerBuilder.sendTimeout(anyInt(), any())).thenReturn(producerBuilder);
-        // a slow create, like one against a broker that is coming back: every thread is inside the race window
+        // a slow create, like one against a broker that is coming back: the first create stays in flight until
+        // the test has seen every other thread arrive (or a second create start, which is the bug)
+        java.util.concurrent.atomic.AtomicInteger creates = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.CountDownLatch releaseCreate = new java.util.concurrent.CountDownLatch(1);
         when(producerBuilder.create()).thenAnswer(inv -> {
-            Thread.sleep(200);
+            creates.incrementAndGet();
+            releaseCreate.await(10, java.util.concurrent.TimeUnit.SECONDS);
             return producer;
         });
         TestPulsarConnectorClient client = new TestPulsarConnectorClient(pulsarClient, publicDefault());
@@ -516,14 +520,32 @@ class PulsarConnectorClientTest {
         ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(threads);
         java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
         List<java.util.concurrent.Future<?>> done = new java.util.ArrayList<>();
+        List<Thread> workers = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        // counted AFTER the start gate: a worker still blocked in start.await() also reports WAITING, which
+        // must not be mistaken for "parked behind the topic lock"
+        java.util.concurrent.atomic.AtomicInteger passedGate = new java.util.concurrent.atomic.AtomicInteger();
         for (int i = 0; i < threads; i++) {
             done.add(pool.submit(() -> {
+                workers.add(Thread.currentThread());
                 start.await();
+                passedGate.incrementAndGet();
                 client.publishMEAO(contextFor("device/commands"));
                 return null;
             }));
         }
         start.countDown();
+        // Correct: one thread is inside create() and the other 15, which have all passed the start gate, are
+        // parked behind the topic lock. Broken: a second create() starts. A publisher must have entered
+        // create() before the parked-thread condition counts.
+        dynamic.mapper.util.TestWait.until(() -> {
+            synchronized (workers) {
+                return creates.get() > 1 || (creates.get() == 1 && passedGate.get() == threads
+                        && workers.size() == threads && workers.stream()
+                                .allMatch(t -> t.getState() == Thread.State.WAITING
+                                        || t.getState() == Thread.State.TIMED_WAITING));
+            }
+        }, "every thread is inside the race window");
+        releaseCreate.countDown();
         for (java.util.concurrent.Future<?> f : done) {
             f.get(10, java.util.concurrent.TimeUnit.SECONDS);
         }

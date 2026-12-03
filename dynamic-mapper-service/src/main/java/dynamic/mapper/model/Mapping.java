@@ -185,6 +185,11 @@ public class Mapping implements Serializable {
     @NotNull
     private Boolean debug;
 
+    /** Never null: a mapping built without the flag is not in debug mode (callers unbox this). */
+    public Boolean getDebug() {
+        return Boolean.TRUE.equals(debug);
+    }
+
     @Schema(description = "Whether the mapping has been tested - DEPRECATED: This property is no longer used and will be removed in a future version", example = "true", deprecated = true)
     @Deprecated(since = "6.1.2", forRemoval = true)
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) // Only accept on input, don't serialize on output

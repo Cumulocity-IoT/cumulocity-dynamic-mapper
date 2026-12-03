@@ -85,3 +85,6 @@ resources/testing/environments/amqp/setup.sh
 resources/testing/reliability/tools/backend_test.argfile
 resources/testing/reliability/tools/start.md
 resources/samples/mappings-INBOUND copy.json
+
+# Karma/Istanbul coverage output
+dynamic-mapper-ui/coverage

@@ -137,7 +137,7 @@ null (empty response body)
 
 Get the draft (working copy) of a mapping
 
-    Returns the unpublished draft for a mapping line, if one exists. Editing a mapping saves to this draft and never changes the running/active configuration. Returns 204 when there is no draft.  **Security:** Requires ROLE_DYNAMIC_MAPPER_ADMIN or ROLE_DYNAMIC_MAPPER_CREATE role. 
+    Returns the unpublished draft for a mapping line, if one exists. Editing a mapping saves to this draft and never changes the running/active configuration. Returns 204 when there is no draft.  **Security:** Readable by any authenticated user, read-only viewers included; changing mappings requires ROLE_DYNAMIC_MAPPER_ADMIN or ROLE_DYNAMIC_MAPPER_CREATE. 
 
 ### Parameters
 
@@ -218,7 +218,7 @@ Get all mappings
 
 Get a specific version of a mapping
 
-    Returns the full configuration of a single published version.  **Security:** Requires ROLE_DYNAMIC_MAPPER_ADMIN or ROLE_DYNAMIC_MAPPER_CREATE role. 
+    Returns the full configuration of a single published version.  **Security:** Readable by any authenticated user, read-only viewers included; changing mappings requires ROLE_DYNAMIC_MAPPER_ADMIN or ROLE_DYNAMIC_MAPPER_CREATE. 
 
 ### Parameters
 
@@ -273,7 +273,7 @@ Get published version counts for all mappings
 
 List versions of a mapping
 
-    Returns all published versions of a mapping line. The active version is the one whose &#x60;version&#x60; field matches the mapping&#39;s current &#x60;version&#x60;.  **Security:** Requires ROLE_DYNAMIC_MAPPER_ADMIN or ROLE_DYNAMIC_MAPPER_CREATE role. 
+    Returns all published versions of a mapping line. The active version is the one whose &#x60;version&#x60; field matches the mapping&#39;s current &#x60;version&#x60;.  **Security:** Readable by any authenticated user, read-only viewers included; changing mappings requires ROLE_DYNAMIC_MAPPER_ADMIN or ROLE_DYNAMIC_MAPPER_CREATE. 
 
 ### Parameters
 

@@ -24,6 +24,7 @@ package dynamic.mapper.processor.inbound.processor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -31,6 +32,7 @@ import dynamic.mapper.processor.ProcessingException;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import java.util.Base64;
@@ -244,92 +246,132 @@ class FlowInboundProcessorTest {
         return context;
     }
 
-    @Test
-    void testProcessSmartFunctionMapping() throws Exception {
-        // This test will likely fail due to missing GraalContext, but let's test the
-        // basic flow
-        try {
-            processor.process(processingContext);
-            log.info("FlowInboundProcessor processed SMART_FUNCTION mapping successfully");
-        } catch (Exception e) {
-            // Expected to fail due to missing GraalVM context, but should increment error
-            // count
-            verify(mappingService).increaseAndHandleFailureCount(eq(TEST_TENANT), eq(mapping),
-                    any(MappingStatus.class));
-            log.info("FlowInboundProcessor correctly handled missing GraalVM context: {}", e.getMessage());
-        }
+    // ---- Smart Function execution against a REAL GraalVM context -------------------------------
+    // These replace tests that built the context without a GraalVM context, so process() took its
+    // "no context" early exit and the tests passed whatever the code did.
+
+    /** Wires a real polyglot context (and the SmartFunctionContext on top of it) into the processing context. */
+    private Context useRealGraalContext(String onMessageCode) {
+        mapping.setCode(Base64.getEncoder().encodeToString(onMessageCode.getBytes()));
+        Context real = Context.newBuilder("js").allowAllAccess(true).build();
+        realGraalContexts.add(real);
+        processingContext.setGraalContext(real);
+        processingContext.setFlowContext(new SmartFunctionContext(real, TEST_TENANT, inventoryEnrichmentClient, true));
+        return real;
+    }
+
+    private final java.util.List<Context> realGraalContexts = new java.util.ArrayList<>();
+
+    @AfterEach
+    void closeRealGraalContexts() {
+        // process() closes the context itself; this only covers tests that fail before reaching it.
+        realGraalContexts.forEach(c -> {
+            try {
+                c.close(true);
+            } catch (Exception ignored) {
+                // already closed
+            }
+        });
+    }
+
+    private CumulocityObject singleResult() {
+        List<?> flowResult = (List<?>) processingContext.getFlowResult();
+        assertNotNull(flowResult, "flow result must be set");
+        assertEquals(1, flowResult.size(), "exactly one message expected, errors=" + processingContext.getErrors());
+        return (CumulocityObject) flowResult.get(0);
     }
 
     @Test
-    void testProcessSmartFunctionMappingWithNullCode() throws Exception {
-        // Given - Mapping without code
-        mapping.setCode(null);
+    void smartFunctionRunsInRealContextAndProducesMeasurement() throws Exception {
+        // The sample reads payload['clientId'], which the payload does not contain (the client id is
+        // on the message), so the real run drops the external id. Use the message's client id.
+        useRealGraalContext(new String(Base64.getDecoder().decode(mapping.getCode()))
+                .replace("payload['clientId']", "msg.getClientId()"));
 
-        // When
         processor.process(processingContext);
 
-        // Then - Should complete processing without executing JavaScript
-        log.info("FlowInboundProcessor handled mapping without code");
+        assertTrue(processingContext.getErrors().isEmpty(), "errors: " + processingContext.getErrors());
+        CumulocityObject result = singleResult();
+        assertEquals(CumulocityType.MEASUREMENT, result.getCumulocityType());
+        assertEquals(MappingAction.CREATE, result.getAction());
+        Map<String, Object> payload = (Map<String, Object>) result.getPayload();
+        assertEquals("c8y_TemperatureMeasurement", payload.get("type"));
+        Map<String, Object> temperature = (Map<String, Object>) ((Map<String, Object>) payload.get("c8y_Steam"))
+                .get("Temperature");
+        assertEquals(100, ((Number) temperature.get("value")).intValue(), "value must come from payload.sensorData.temp_val");
+        List<ExternalId> sources = (List<ExternalId>) result.getExternalSource();
+        assertEquals("test-client", sources.get(0).getExternalId());
+        assertEquals("c8y_Serial", sources.get(0).getType());
     }
 
     @Test
-    void testProcessSmartFunctionMappingWithDebugLogging() throws Exception {
-        // Given - Enable debug logging
+    void smartFunctionThrowingRecordsErrorAndCountsFailure() throws Exception {
+        useRealGraalContext("function onMessage(msg, context) { throw new Error('boom from onMessage'); }");
+
+        processor.process(processingContext);
+
+        assertTrue(processingContext.hasError());
+        assertTrue(processingContext.getErrors().get(0).getMessage().contains("boom from onMessage"),
+                "error must carry the JS message, was: " + processingContext.getErrors().get(0).getMessage());
+        verify(mappingService).increaseAndHandleFailureCount(eq(TEST_TENANT), eq(mapping), any(MappingStatus.class));
+        assertEquals(1, mappingStatus.errors, "the failure must be counted on the mapping status");
+    }
+
+    @Test
+    void sharedAndSystemCodeAreVisibleToTheSmartFunction() throws Exception {
+        useRealGraalContext("""
+                function onMessage(msg, context) {
+                    return [{ cumulocityType: "measurement", action: "create",
+                              payload: { type: sharedFunction() + "-" + systemFunction() },
+                              externalSource: [{ type: "c8y_Serial", externalId: "d1" }] }];
+                }
+                """);
+        processingContext.setSharedSource(
+                org.graalvm.polyglot.Source.create("js", "function sharedFunction() { return 'shared'; }"));
+        processingContext.setSystemSource(
+                org.graalvm.polyglot.Source.create("js", "function systemFunction() { return 'system'; }"));
+
+        processor.process(processingContext);
+
+        assertTrue(processingContext.getErrors().isEmpty(), "errors: " + processingContext.getErrors());
+        assertEquals("shared-system", ((Map<String, Object>) singleResult().getPayload()).get("type"));
+    }
+
+    @Test
+    void debugAndPayloadLoggingDoNotChangeTheResult() throws Exception {
         mapping.setDebug(true);
-
-        try {
-            // When
-            processor.process(processingContext);
-        } catch (Exception e) {
-            // Expected due to missing GraalVM context
-            log.info("FlowInboundProcessor correctly handled debug case: {}", e.getMessage());
-        }
-    }
-
-    @Test
-    void testProcessSmartFunctionMappingWithPayloadLogging() throws Exception {
-        // Given - Enable payload logging
         when(serviceConfiguration.getLogPayload()).thenReturn(true);
+        useRealGraalContext(new String(Base64.getDecoder().decode(mapping.getCode())));
 
-        try {
-            // When
-            processor.process(processingContext);
-        } catch (Exception e) {
-            // Expected due to missing GraalVM context
-            log.info("FlowInboundProcessor correctly handled payload logging case: {}", e.getMessage());
-        }
+        processor.process(processingContext);
+
+        assertTrue(processingContext.getErrors().isEmpty(), "errors: " + processingContext.getErrors());
+        assertEquals(CumulocityType.MEASUREMENT, singleResult().getCumulocityType());
     }
 
     @Test
-    void testProcessSmartFunctionMappingWithSharedCode() throws Exception {
-        // Given - Add shared code to context
-        String sharedCode = "function sharedFunction() { return 'shared'; }";
-        String encodedSharedCode = Base64.getEncoder().encodeToString(sharedCode.getBytes());
-        processingContext.setSharedCode(encodedSharedCode);
+    void missingGraalContextIsReportedAndSkipsExecution() throws Exception {
+        // createProcessingContext() builds no GraalVM context on purpose.
+        assertNull(processingContext.getGraalContext());
 
-        try {
-            // When
-            processor.process(processingContext);
-        } catch (Exception e) {
-            // Expected due to missing GraalVM context
-            log.info("FlowInboundProcessor correctly handled shared code case: {}", e.getMessage());
-        }
+        processor.process(processingContext);
+
+        assertTrue(processingContext.hasError());
+        assertTrue(processingContext.getErrors().get(0).getMessage().contains("No GraalVM context available"),
+                processingContext.getErrors().get(0).getMessage());
+        verify(mappingService, never()).increaseAndHandleFailureCount(any(), any(), any());
     }
 
     @Test
-    void testProcessSmartFunctionMappingWithSystemCode() throws Exception {
-        // Given - Add system code to context
-        String systemCode = "function systemFunction() { return 'system'; }";
-        String encodedSystemCode = Base64.getEncoder().encodeToString(systemCode.getBytes());
-        processingContext.setSystemCode(encodedSystemCode);
+    void mappingWithoutCodeProducesNothingAndNoError() throws Exception {
+        useRealGraalContext("function onMessage() { return []; }");
+        mapping.setCode(null);
 
-        try {
-            // When
-            processor.process(processingContext);
-        } catch (Exception e) {
-            // Expected due to missing GraalVM context
-            log.info("FlowInboundProcessor correctly handled system code case: {}", e.getMessage());
-        }
+        processor.process(processingContext);
+
+        assertTrue(processingContext.getErrors().isEmpty(), "errors: " + processingContext.getErrors());
+        List<?> flowResult = (List<?>) processingContext.getFlowResult();
+        assertTrue(flowResult == null || flowResult.isEmpty(), "no code must yield no messages");
     }
 
     @Test

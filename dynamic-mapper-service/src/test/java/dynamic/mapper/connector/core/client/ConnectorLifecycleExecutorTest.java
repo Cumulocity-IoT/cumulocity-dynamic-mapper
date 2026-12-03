@@ -154,12 +154,33 @@ class ConnectorLifecycleExecutorTest {
     }
 
     private ExecutorService pool;
+    private final List<Thread> poolThreads = Collections.synchronizedList(new ArrayList<>());
+
+    /**
+     * Deterministic replacement for "sleep and see that nothing happened": waits until at least {@code n}
+     * pool threads are parked (the lock holder blocked in its latch plus the task queued on the execution
+     * lock), so a negative assertion made afterwards is made while the blocked task is provably waiting.
+     */
+    private void awaitParkedPoolThreads(int n) {
+        dynamic.mapper.util.TestWait.until(() -> {
+            synchronized (poolThreads) {
+                return poolThreads.stream()
+                        .filter(t -> t.isAlive() && (t.getState() == Thread.State.WAITING
+                                || t.getState() == Thread.State.TIMED_WAITING)).count() >= n;
+            }
+        }, n + " pool threads parked");
+    }
     private FakeHost host;
     private ConnectorLifecycleExecutor lifecycle;
 
     @BeforeEach
     void setUp() {
-        pool = Executors.newVirtualThreadPerTaskExecutor();
+        poolThreads.clear();
+        pool = Executors.newThreadPerTaskExecutor(r -> {
+            Thread t = Thread.ofVirtual().unstarted(r);
+            poolThreads.add(t);
+            return t;
+        });
         host = new FakeHost(pool);
         lifecycle = new ConnectorLifecycleExecutor(host);
     }
@@ -430,8 +451,8 @@ class ConnectorLifecycleExecutorTest {
 
         CompletableFuture<Void> disconnect = lifecycle.submitDisconnect();
 
-        // Give the disconnect task every chance to run; it must stay blocked on the execution lock.
-        Thread.sleep(300);
+        // The disconnect task must be parked on the execution lock held by the connect body.
+        awaitParkedPoolThreads(2);
         assertEquals(0, host.disconnectCalls.get(), "disconnect body must not overlap connect body");
         assertFalse(disconnect.isDone());
 
@@ -450,7 +471,7 @@ class ConnectorLifecycleExecutorTest {
 
         CompletableFuture<Void> connect = lifecycle.submitConnect();
 
-        Thread.sleep(300);
+        awaitParkedPoolThreads(2);
         assertEquals(0, host.connectCalls.get(), "connect body must not overlap disconnect body");
         assertFalse(connect.isDone());
 
@@ -471,7 +492,7 @@ class ConnectorLifecycleExecutorTest {
         CompletableFuture<Void> exclusive = CompletableFuture.runAsync(
                 () -> lifecycle.runExclusive(() -> ran.set(true)), pool);
 
-        Thread.sleep(300);
+        awaitParkedPoolThreads(2);
         assertFalse(ran.get(), "runExclusive must wait for the connect body");
 
         releaseConnect.countDown();

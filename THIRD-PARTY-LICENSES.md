@@ -57,19 +57,19 @@ Dynamic Mapper itself is licensed under the Apache License 2.0 (see [LICENSE](LI
 | com.knuddels:jtokkit | 1.1.0 | MIT License |
 | com.networknt:json-schema-validator | 3.0.0 | Apache License Version 2.0 |
 | com.nimbusds:nimbus-jose-jwt | 10.9 | The Apache Software License, Version 2.0 |
-| com.nsn.cumulocity.clients-java:java-client | 2026.62.0 | MIT License |
-| com.nsn.cumulocity.clients-java:java-client-model | 2026.62.0 | MIT License |
-| com.nsn.cumulocity.clients-java:microservice-autoconfigure | 2026.62.0 | MIT License (Cumulocity Microservice SDK, declared in the parent POM; confirmed manually) |
-| com.nsn.cumulocity.clients-java:microservice-context | 2026.62.0 | MIT License (Cumulocity Microservice SDK, declared in the parent POM; confirmed manually) |
-| com.nsn.cumulocity.clients-java:microservice-logging | 2026.62.0 | MIT License (Cumulocity Microservice SDK, declared in the parent POM; confirmed manually) |
-| com.nsn.cumulocity.clients-java:microservice-monitoring | 2026.62.0 | MIT License (Cumulocity Microservice SDK, declared in the parent POM; confirmed manually) |
-| com.nsn.cumulocity.clients-java:microservice-platform-api | 2026.62.0 | MIT License (Cumulocity Microservice SDK, declared in the parent POM; confirmed manually) |
-| com.nsn.cumulocity.clients-java:microservice-properties | 2026.62.0 | MIT License (Cumulocity Microservice SDK, declared in the parent POM; confirmed manually) |
-| com.nsn.cumulocity.clients-java:microservice-security | 2026.62.0 | MIT License (Cumulocity Microservice SDK, declared in the parent POM; confirmed manually) |
-| com.nsn.cumulocity.clients-java:microservice-settings | 2026.62.0 | MIT License (Cumulocity Microservice SDK, declared in the parent POM; confirmed manually) |
-| com.nsn.cumulocity.clients-java:microservice-subscription | 2026.62.0 | MIT License (Cumulocity Microservice SDK, declared in the parent POM; confirmed manually) |
-| com.nsn.cumulocity.dependencies:svenson | 1.5.8-2026.62.0 | BSD-3-Clause |
-| com.nsn.cumulocity.model:device-capability-model | 2026.62.0 | MIT License |
+| com.nsn.cumulocity.clients-java:java-client | 2026.63.0 | MIT License |
+| com.nsn.cumulocity.clients-java:java-client-model | 2026.63.0 | MIT License |
+| com.nsn.cumulocity.clients-java:microservice-autoconfigure | 2026.63.0 | MIT License (Cumulocity Microservice SDK, declared in the parent POM; confirmed manually) |
+| com.nsn.cumulocity.clients-java:microservice-context | 2026.63.0 | MIT License (Cumulocity Microservice SDK, declared in the parent POM; confirmed manually) |
+| com.nsn.cumulocity.clients-java:microservice-logging | 2026.63.0 | MIT License (Cumulocity Microservice SDK, declared in the parent POM; confirmed manually) |
+| com.nsn.cumulocity.clients-java:microservice-monitoring | 2026.63.0 | MIT License (Cumulocity Microservice SDK, declared in the parent POM; confirmed manually) |
+| com.nsn.cumulocity.clients-java:microservice-platform-api | 2026.63.0 | MIT License (Cumulocity Microservice SDK, declared in the parent POM; confirmed manually) |
+| com.nsn.cumulocity.clients-java:microservice-properties | 2026.63.0 | MIT License (Cumulocity Microservice SDK, declared in the parent POM; confirmed manually) |
+| com.nsn.cumulocity.clients-java:microservice-security | 2026.63.0 | MIT License (Cumulocity Microservice SDK, declared in the parent POM; confirmed manually) |
+| com.nsn.cumulocity.clients-java:microservice-settings | 2026.63.0 | MIT License (Cumulocity Microservice SDK, declared in the parent POM; confirmed manually) |
+| com.nsn.cumulocity.clients-java:microservice-subscription | 2026.63.0 | MIT License (Cumulocity Microservice SDK, declared in the parent POM; confirmed manually) |
+| com.nsn.cumulocity.dependencies:svenson | 1.5.8-2026.63.0 | BSD-3-Clause |
+| com.nsn.cumulocity.model:device-capability-model | 2026.63.0 | MIT License |
 | com.rabbitmq:amqp-client | 5.38.0 | AL 2.0 / GPL v2 / MPL 2.0 |
 | com.spotify:completable-futures | 0.3.6 | The Apache Software License, Version 2.0 |
 | com.squareup.okhttp3:okhttp-jvm | 5.5.1 | The Apache Software License, Version 2.0 |
@@ -434,9 +434,9 @@ Dynamic Mapper itself is licensed under the Apache License 2.0 (see [LICENSE](LI
 | @angular/upgrade | 22.2.6 | MIT |
 | @antfu/install-pkg | 2.1.0 | MIT |
 | @braintree/sanitize-url | 7.1.2 | MIT |
-| @c8y/bootstrap | 1025.12.0 | Apache-2.0 |
-| @c8y/client | 1025.12.0 | Apache-2.0 |
-| @c8y/ngx-components | 1025.12.0 | Apache-2.0 |
+| @c8y/bootstrap | 1025.15.4 | Apache-2.0 |
+| @c8y/client | 1025.15.4 | Apache-2.0 |
+| @c8y/ngx-components | 1025.15.4 | Apache-2.0 |
 | @chevrotain/cst-dts-gen | 13.2.0 | Apache-2.0 |
 | @chevrotain/gast | 13.2.0 | Apache-2.0 |
 | @chevrotain/regexp-to-ast | 13.2.0 | Apache-2.0 |

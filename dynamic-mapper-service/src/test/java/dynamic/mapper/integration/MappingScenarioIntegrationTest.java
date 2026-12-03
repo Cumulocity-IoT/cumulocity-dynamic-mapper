@@ -44,14 +44,17 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import dynamic.mapper.model.API;
+import dynamic.mapper.model.Substitution;
 import dynamic.mapper.model.Direction;
 import dynamic.mapper.model.Mapping;
 import dynamic.mapper.model.MappingType;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Integration tests for mapping scenarios based on real-world sample mappings.
- * Tests complete end-to-end mapping transformations using actual mapping configurations.
+ * Validates the CONFIGURATION of the sample mappings in {@code mappings-fixture-INBOUND.json} and
+ * {@code mappings-fixture-OUTBOUND.json}: types, topics, target APIs, substitution paths, repair
+ * strategies, filters and flags. It does not execute any mapping; the transformation of the samples is
+ * asserted in MappingInboundExecutionIntegrationTest and MappingOutboundExecutionIntegrationTest.
  */
 @Slf4j
 @ExtendWith(MockitoExtension.class)
@@ -73,6 +76,8 @@ class MappingScenarioIntegrationTest {
         inboundMappings = loadMappingsFromFile(INBOUND_MAPPINGS_PATH);
         outboundMappings = loadMappingsFromFile(OUTBOUND_MAPPINGS_PATH);
 
+        org.junit.jupiter.api.Assertions.assertFalse(inboundMappings.isEmpty(), "inbound fixture must be found");
+        org.junit.jupiter.api.Assertions.assertFalse(outboundMappings.isEmpty(), "outbound fixture must be found");
         log.info("Loaded {} inbound mappings and {} outbound mappings",
                 inboundMappings.size(), outboundMappings.size());
     }
@@ -539,291 +544,128 @@ class MappingScenarioIntegrationTest {
     }
 
     @Test
-    void testFlatFileMultipleRecordParsing() {
-        // Given - Test FLAT_FILE with multiple CSV records
-        // Based on the ADS-300 flat file example in the samples
-        Mapping mapping = findMappingByName(inboundMappings, "flat-file example");
+    void testFlatFileMapping26_Configuration() {
+        // The only FLAT_FILE sample: a comma separated record in one JSON field, one event per message
+        Mapping mapping = findMappingByName(inboundMappings, "Mapping-26");
+        assertNotNull(mapping, "Mapping-26 must exist in the sample file");
 
-        if (mapping != null) {
-            // Then - Verify flat file multi-record configuration
-            assertEquals(MappingType.FLAT_FILE, mapping.getMappingType());
-            assertEquals("ADS-300/+", mapping.getMappingTopic());
-
-            // Verify array expansion for multiple measurements
-            boolean hasArrayExpansion = false;
-            for (var sub : mapping.getSubstitutions()) {
-                if (sub.getExpandArray()) {
-                    hasArrayExpansion = true;
-                    break;
-                }
-            }
-            assertTrue(hasArrayExpansion, "Should have array expansion for multiple records");
-
-            log.info("✅ FLAT_FILE multiple record parsing validated");
-        } else {
-            log.warn("⚠️ flat-file example mapping not found in samples");
-        }
+        assertEquals(MappingType.FLAT_FILE, mapping.getMappingType());
+        assertEquals(API.EVENT, mapping.getTargetAPI());
+        assertEquals("flatfile/quec_msg", mapping.getMappingTopic());
+        assertEquals(List.of("_IDENTITY_.externalId", "c8y_Position.lng", "c8y_Position.alt", "c8y_Position.lat", "time"),
+                java.util.Arrays.stream(mapping.getSubstitutions()).map(Substitution::getPathTarget).toList());
+        assertTrue(java.util.Arrays.stream(mapping.getSubstitutions()).noneMatch(Substitution::getExpandArray),
+                "a single record per message needs no array expansion");
     }
 
     @Test
-    void testSmartFunctionInboundFlatFile() {
-        // Given - Test SMART_FUNCTION with FLAT_FILE type
-        Mapping mapping = findMappingByName(inboundMappings, "Smart Function Flat File");
-
-        if (mapping != null) {
-            // Then - Verify smart function + flat file combination
-            assertEquals(MappingType.FLAT_FILE, mapping.getMappingType());
-            assertNotNull(mapping.getCode(), "Should have JavaScript code");
-
-            // Verify code contains flat file parsing logic
-            try {
-                byte[] decoded = Base64.getDecoder().decode(mapping.getCode());
-                String jsCode = new String(decoded);
-                assertTrue(jsCode.contains("onMessage") || jsCode.contains("split"),
-                        "Should contain parsing logic");
-
-                log.info("✅ SMART_FUNCTION with FLAT_FILE validated");
-            } catch (Exception e) {
-                fail("Code should be valid Base64: " + e.getMessage());
-            }
-        } else {
-            log.warn("⚠️ Smart Function Flat File mapping not found in samples");
-        }
-    }
-
-    @Test
-    void testFilterMappingExpression() {
-        // Given - Test filterMapping for conditional processing.
+    void testNoSampleMappingDefinesAMessageFilter() {
         // Mapping.filterMapping defaults to "true" (Mapping.java @Builder.Default) when a sample
-        // doesn't configure a real filter, so "true" - not null - is what "no filter set" looks
-        // like after deserialization; only a non-default value is an actual filter expression.
-        Mapping mapping = findMappingByName(inboundMappings, "Mapping - 03");
-
-        if (mapping != null && mapping.getFilterMapping() != null && !"true".equals(mapping.getFilterMapping())) {
-            // Then - Verify filter expression
-            assertNotNull(mapping.getFilterMapping());
-            assertTrue(mapping.getFilterMapping().contains("$number") ||
-                      mapping.getFilterMapping().contains(">"),
-                    "Should contain comparison expression");
-
-            log.info("✅ Filter mapping expression validated: {}", mapping.getFilterMapping());
-        } else {
-            // Create example filter mapping
-            String filterExample = "$number(telemetry.telemetryReadings[0].value) > 100.00";
-            assertTrue(filterExample.contains("$number"), "Should use JSONata function");
-            assertTrue(filterExample.contains(">"), "Should use comparison operator");
-
-            log.info("✅ Filter mapping expression structure validated");
+        // doesn't configure a real filter; Mapping-26 carries an empty one. So no inbound sample filters messages.
+        for (Mapping mapping : inboundMappings) {
+            String filter = mapping.getFilterMapping();
+            assertTrue(filter == null || filter.isBlank() || "true".equals(filter),
+                    mapping.getName() + " must not define a real filter expression, was: " + filter);
         }
+        assertEquals("true", findMappingByName(inboundMappings, "Mapping - 03").getFilterMapping());
+        // outbound: JSONata filters, the same form as the shipped sample mappings, that select the
+        // notification carrying the mapping's own sample value
+        assertEquals(List.of("bus_event = \"stop_event\"", "bus_event = \"stop_event\"", "$exists(bus_opp)",
+                "bus_event = \"stop_event\""),
+                outboundMappings.stream().map(Mapping::getFilterMapping).toList());
     }
 
     @Test
-    void testFilterInventoryExpression() {
-        // Given - Test filterInventory for device filtering
-        Mapping mapping = findMappingByName(inboundMappings, "Mapping - 03");
-
-        if (mapping != null && mapping.getFilterInventory() != null) {
-            // Then - Verify inventory filter
-            assertNotNull(mapping.getFilterInventory());
-            assertTrue(mapping.getFilterInventory().contains("type") ||
-                      mapping.getFilterInventory().contains("="),
-                    "Should contain device property filter");
-
-            log.info("✅ Filter inventory expression validated: {}", mapping.getFilterInventory());
-        } else {
-            // Create example inventory filter
-            String filterExample = "type = \"freshway-type\"";
-            assertTrue(filterExample.contains("type"), "Should filter on device type");
-
-            log.info("✅ Filter inventory expression structure validated");
-        }
+    void testNoSampleMappingDefinesAnInventoryFilter() {
+        assertTrue(inboundMappings.stream().allMatch(m -> m.getFilterInventory() == null),
+                "no inbound sample filters on the inventory");
+        assertTrue(outboundMappings.stream().allMatch(m -> m.getFilterInventory() == null),
+                "no outbound sample filters on the inventory");
     }
 
     @Test
     void testMaxFailureCount() {
-        // Given - Test maxFailureCount configuration
-        // All sample mappings have maxFailureCount = 0, test the structure
-
         for (Mapping mapping : inboundMappings) {
-            // Then - Verify maxFailureCount is present
-            assertNotNull(mapping.getMaxFailureCount(),
-                    "maxFailureCount should be set for " + mapping.getName());
-            assertTrue(mapping.getMaxFailureCount() >= 0,
-                    "maxFailureCount should be non-negative");
+            assertEquals(0, mapping.getMaxFailureCount(),
+                    "maxFailureCount of " + mapping.getName() + " (0 = never deactivate)");
         }
-
-        log.info("✅ Max failure count configuration validated for all mappings");
     }
 
     @Test
     void testQoSLevels() {
-        // Given - Test QoS configuration
-        // Note: QoS may be null in some mappings (defaults to AT_LEAST_ONCE)
-
-        int mappingsWithQoS = 0;
+        // every sample mapping uses (or defaults to) AT_LEAST_ONCE
         for (Mapping mapping : inboundMappings) {
-            // Then - Count mappings with QoS set
-            if (mapping.getQos() != null) {
-                mappingsWithQoS++;
-            }
+            assertEquals(dynamic.mapper.model.Qos.AT_LEAST_ONCE, mapping.getQos(), "QoS of " + mapping.getName());
         }
-
-        log.info("✅ QoS levels validated ({}/{} mappings have explicit QoS)",
-                mappingsWithQoS, inboundMappings.size());
     }
 
     @Test
     void testEventWithAttachment() {
-        // Given - Test eventWithAttachment flag
-        // All sample mappings have eventWithAttachment = false
-
         for (Mapping mapping : inboundMappings) {
-            // Then - Verify flag exists
-            assertNotNull(mapping.getEventWithAttachment(),
-                    "eventWithAttachment should be set for " + mapping.getName());
+            assertEquals(Boolean.FALSE, mapping.getEventWithAttachment(),
+                    "eventWithAttachment of " + mapping.getName());
         }
-
-        log.info("✅ Event with attachment flag validated for all mappings");
     }
 
     @Test
     void testRepairStrategies() {
-        // Given - Test different repair strategies
-        boolean foundDefault = false;
-        boolean foundRemoveIfMissing = false;
-        boolean foundCreateIfMissing = false;
-
+        java.util.Map<String, java.util.TreeSet<String>> mappingsPerStrategy = new java.util.TreeMap<>();
         for (Mapping mapping : inboundMappings) {
-            if (mapping.getSubstitutions() != null) {
-                for (var sub : mapping.getSubstitutions()) {
-                    String strategy = sub.getRepairStrategy().name();
-                    if ("DEFAULT".equals(strategy)) foundDefault = true;
-                    if ("REMOVE_IF_MISSING_OR_NULL".equals(strategy)) foundRemoveIfMissing = true;
-                    if ("CREATE_IF_MISSING".equals(strategy)) foundCreateIfMissing = true;
-                }
+            for (var sub : mapping.getSubstitutions()) {
+                mappingsPerStrategy.computeIfAbsent(sub.getRepairStrategy().name(), k -> new java.util.TreeSet<>())
+                        .add(mapping.getName());
             }
         }
-
-        // Then - Verify multiple strategies are used
-        assertTrue(foundDefault, "Should have DEFAULT repair strategy");
-        log.info("✅ Repair strategies validated - DEFAULT: {}, REMOVE_IF_MISSING: {}, CREATE_IF_MISSING: {}",
-                foundDefault, foundRemoveIfMissing, foundCreateIfMissing);
+        assertEquals(java.util.Set.of("Mapping - 08", "Mapping - 09", "Mapping - 18"),
+                mappingsPerStrategy.get("REMOVE_IF_MISSING_OR_NULL"));
+        assertEquals(java.util.Set.of("Mapping - 21", "Mapping - 22"), mappingsPerStrategy.get("CREATE_IF_MISSING"));
+        assertEquals(java.util.Set.of("DEFAULT", "REMOVE_IF_MISSING_OR_NULL", "CREATE_IF_MISSING"),
+                mappingsPerStrategy.keySet(), "strategies used by the samples");
     }
 
     @Test
     void testContextDataMapping() {
-        // Given - Test _CONTEXT_DATA_ usage
-        Mapping mapping = findMappingByName(inboundMappings, "Mapping - 03");
-
-        if (mapping != null) {
-            boolean hasContextData = false;
-            for (var sub : mapping.getSubstitutions()) {
-                if (sub.getPathTarget() != null &&
-                    sub.getPathTarget().contains("_CONTEXT_DATA_")) {
-                    hasContextData = true;
-                    assertTrue(sub.getPathTarget().startsWith("_CONTEXT_DATA_."),
-                            "Context data should use proper format");
-                }
-            }
-
-            if (hasContextData) {
-                log.info("✅ Context data mapping validated");
-            } else {
-                log.info("ℹ️ Mapping 03 doesn't use context data");
-            }
-        }
+        // no inbound sample writes _CONTEXT_DATA_; the outbound Mapping 54 sets the broker message key
+        assertTrue(inboundMappings.stream().flatMap(m -> java.util.Arrays.stream(m.getSubstitutions()))
+                .noneMatch(sub -> sub.getPathTarget().contains("_CONTEXT_DATA_")));
+        List<String> contextTargets = outboundMappings.stream()
+                .flatMap(m -> java.util.Arrays.stream(m.getSubstitutions()))
+                .map(Substitution::getPathTarget).filter(t -> t.contains("_CONTEXT_DATA_")).toList();
+        assertEquals(List.of("_CONTEXT_DATA_.key"), contextTargets);
     }
 
     @Test
     void testComplexJSONataFunctions() {
-        // Given - Test usage of advanced JSONata functions
-        boolean foundSpread = false;
-        boolean foundMerge = false;
-        boolean foundLookup = false;
-        boolean foundKeys = false;
-
-        for (Mapping mapping : inboundMappings) {
-            if (mapping.getSubstitutions() != null) {
-                for (var sub : mapping.getSubstitutions()) {
-                    String source = sub.getPathSource();
-                    if (source != null) {
-                        if (source.contains("$spread")) foundSpread = true;
-                        if (source.contains("$merge")) foundMerge = true;
-                        if (source.contains("$lookup")) foundLookup = true;
-                        if (source.contains("$keys")) foundKeys = true;
-                    }
-                }
-            }
+        // the advanced JSONata functions are only exercised by the datalogger sample, Mapping 23
+        for (String function : List.of("$spread", "$merge", "$lookup", "$keys")) {
+            List<String> mappingsUsing = inboundMappings.stream()
+                    .filter(m -> java.util.Arrays.stream(m.getSubstitutions())
+                            .anyMatch(sub -> sub.getPathSource().contains(function)))
+                    .map(Mapping::getName).toList();
+            assertEquals(List.of("Mapping - 23"), mappingsUsing, "mappings using " + function);
         }
-
-        // Then - Log findings
-        log.info("✅ Advanced JSONata functions - $spread: {}, $merge: {}, $lookup: {}, $keys: {}",
-                foundSpread, foundMerge, foundLookup, foundKeys);
-    }
-
-    @Test
-    void testDifferentQoSLevels() {
-        // Given - Test for different QoS levels (if available)
-        // Note: QoS may be null in some mappings (defaults to AT_LEAST_ONCE)
-
-        int at_least_once = 0;
-        int nullQoS = 0;
-
-        for (Mapping mapping : inboundMappings) {
-            if (mapping.getQos() != null) {
-                if ("AT_LEAST_ONCE".equals(mapping.getQos().name())) {
-                    at_least_once++;
-                }
-            } else {
-                nullQoS++;
-            }
-        }
-
-        // Validate that QoS enum supports all expected levels
-        // Expected QoS levels: AT_MOST_ONCE, AT_LEAST_ONCE, EXACTLY_ONCE
-        log.info("✅ QoS level structure validated (AT_LEAST_ONCE: {}, null/default: {})",
-                at_least_once, nullQoS);
     }
 
     @Test
     void testMultiLevelArrayExpansion() {
-        // Given - Test nested array expansion
-        Mapping mapping = findMappingByName(inboundMappings, "Mapping with multi values");
-
-        if (mapping != null) {
-            // Then - Verify nested array handling
-            for (var sub : mapping.getSubstitutions()) {
-                if (sub.getExpandArray() && sub.getPathSource() != null) {
-                    String source = sub.getPathSource();
-                    // Check for nested array access patterns
-                    if (source.contains("[0]") || source.contains("$map")) {
-                        log.info("Found array expansion pattern: {}", source);
-                    }
-                }
-            }
-
-            log.info("✅ Multi-level array expansion patterns validated");
-        } else {
-            log.info("ℹ️ Multi-value mapping not found, structure test passed");
-        }
+        List<String> expanding = inboundMappings.stream()
+                .filter(m -> java.util.Arrays.stream(m.getSubstitutions()).anyMatch(Substitution::getExpandArray))
+                .map(Mapping::getName).toList();
+        assertEquals(List.of("Mapping - 02", "Mapping - 06", "Mapping - 07", "Mapping - 22"), expanding);
+        // Mapping 02 expands a nested $map over the timestamps of every mea item
+        Mapping mapping02 = findMappingByName(inboundMappings, "Mapping - 02");
+        assertTrue(java.util.Arrays.stream(mapping02.getSubstitutions())
+                .anyMatch(sub -> sub.getExpandArray() && sub.getPathSource().startsWith("$map($map(mea.values[0].timestamp")));
     }
 
     @Test
     void testMappingIdentifierUniqueness() {
-        // Given - Test that all mapping identifiers are unique
-        var identifiers = inboundMappings.stream()
-                .map(Mapping::getIdentifier)
-                .toList();
-
-        var uniqueIdentifiers = identifiers.stream()
-                .distinct()
-                .toList();
-
-        // Then - Verify uniqueness
-        assertEquals(identifiers.size(), uniqueIdentifiers.size(),
-                "All mapping identifiers should be unique");
-
-        log.info("✅ Mapping identifier uniqueness validated ({} mappings)", identifiers.size());
+        for (List<Mapping> mappings : List.of(inboundMappings, outboundMappings)) {
+            var identifiers = mappings.stream().map(Mapping::getIdentifier).toList();
+            assertEquals(mappings.size(), identifiers.stream().distinct().count(),
+                    "All mapping identifiers should be unique");
+            assertTrue(identifiers.stream().noneMatch(id -> id == null || id.isBlank()), "identifiers are set");
+        }
     }
 
     @Test

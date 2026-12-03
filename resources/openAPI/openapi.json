@@ -1144,7 +1144,7 @@
       "get" : {
         "tags" : [ "Mapping Controller" ],
         "summary" : "Get the draft (working copy) of a mapping",
-        "description" : "Returns the unpublished draft for a mapping line, if one exists. Editing a mapping saves to\nthis draft and never changes the running/active configuration. Returns 204 when there is no draft.\n\n**Security:** Requires ROLE_DYNAMIC_MAPPER_ADMIN or ROLE_DYNAMIC_MAPPER_CREATE role.\n",
+        "description" : "Returns the unpublished draft for a mapping line, if one exists. Editing a mapping saves to\nthis draft and never changes the running/active configuration. Returns 204 when there is no draft.\n\n**Security:** Readable by any authenticated user, read-only viewers included; changing mappings requires ROLE_DYNAMIC_MAPPER_ADMIN or ROLE_DYNAMIC_MAPPER_CREATE.\n",
         "operationId" : "getDraft",
         "parameters" : [ {
           "name" : "id",
@@ -2412,7 +2412,7 @@
       "get" : {
         "tags" : [ "Mapping Controller" ],
         "summary" : "Get a specific version of a mapping",
-        "description" : "Returns the full configuration of a single published version.\n\n**Security:** Requires ROLE_DYNAMIC_MAPPER_ADMIN or ROLE_DYNAMIC_MAPPER_CREATE role.\n",
+        "description" : "Returns the full configuration of a single published version.\n\n**Security:** Readable by any authenticated user, read-only viewers included; changing mappings requires ROLE_DYNAMIC_MAPPER_ADMIN or ROLE_DYNAMIC_MAPPER_CREATE.\n",
         "operationId" : "getVersion",
         "parameters" : [ {
           "name" : "id",
@@ -2973,7 +2973,7 @@
       "get" : {
         "tags" : [ "Mapping Controller" ],
         "summary" : "List versions of a mapping",
-        "description" : "Returns all published versions of a mapping line. The active version is the one whose\n`version` field matches the mapping's current `version`.\n\n**Security:** Requires ROLE_DYNAMIC_MAPPER_ADMIN or ROLE_DYNAMIC_MAPPER_CREATE role.\n",
+        "description" : "Returns all published versions of a mapping line. The active version is the one whose\n`version` field matches the mapping's current `version`.\n\n**Security:** Readable by any authenticated user, read-only viewers included; changing mappings requires ROLE_DYNAMIC_MAPPER_ADMIN or ROLE_DYNAMIC_MAPPER_CREATE.\n",
         "operationId" : "getVersions",
         "parameters" : [ {
           "name" : "id",

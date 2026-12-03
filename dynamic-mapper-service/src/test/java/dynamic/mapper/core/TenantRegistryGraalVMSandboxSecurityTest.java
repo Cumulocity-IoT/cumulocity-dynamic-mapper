@@ -141,10 +141,18 @@ class TenantRegistryGraalVMSandboxSecurityTest {
     @Test
     @Timeout(10)  // overall test must complete within 10 s
     void infiniteLoop_canBeInterrupted() throws InterruptedException {
-        // Schedule interruption after 200 ms
+        // The script signals once it is running; only then is the interrupt sent.
+        java.util.concurrent.CountDownLatch started = new java.util.concurrent.CountDownLatch(1);
+        context.getBindings("js").putMember("started",
+                (org.graalvm.polyglot.proxy.ProxyExecutable) args -> {
+                    started.countDown();
+                    return null;
+                });
         Thread interrupter = new Thread(() -> {
             try {
-                Thread.sleep(200);
+                if (!started.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                    return; // script never started; the eval below fails the test via @Timeout
+                }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
@@ -159,7 +167,7 @@ class TenantRegistryGraalVMSandboxSecurityTest {
 
         // The infinite loop must be terminated by the interrupt
         PolyglotException ex = assertThrows(PolyglotException.class, () ->
-                context.eval("js", "while(true){}"));
+                context.eval("js", "started(); while(true){}"));
 
         assertTrue(ex.isInterrupted() || ex.isCancelled(),
                 "Expected interrupted/cancelled exception but got: " + ex.getMessage());

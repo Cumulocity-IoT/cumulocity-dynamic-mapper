@@ -104,6 +104,7 @@
               "zone.js/testing"
             ],
             "tsConfig": "tsconfig.spec.json",
+            "codeCoverage": true,
             "inlineStyleLanguage": "less",
             "assets": [
               {
