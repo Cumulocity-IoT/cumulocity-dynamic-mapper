@@ -141,7 +141,8 @@ public abstract class AbstractJSONataExtractionProcessor extends CommonProcessor
         String tenant = routing.getTenant();
 
         // Step 1: Extract content from payload
-        Object extractedSourceContent = extractContentFromPayload(context, substitution, payloadObject, payloadAsString);
+        Object extractedSourceContent = SubstitutionEvaluation
+                .normalizeArray(extractContentFromPayload(context, substitution, payloadObject, payloadAsString));
 
         // Step 2: Analyze and process extracted content
         // Get existing substitutions and create a mutable copy

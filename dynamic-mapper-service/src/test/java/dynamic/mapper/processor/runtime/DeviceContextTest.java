@@ -132,15 +132,31 @@ class DeviceContextTest {
     }
 
     @Test
-    void fragmentsAndGroupsAreNotDefensivelyCopied() {
-        // BUG: class doc claims "all fields are final and collections are immutable", but
-        // deviceFragments/deviceGroups are stored by reference, so later mutation of the source
-        // collection is visible through this "immutable" snapshot.
+    void fragmentsAndGroupsAreDefensivelyCopiedAndUnmodifiable() {
         Map<String, Object> fragments = new HashMap<>();
-        DeviceContext d = DeviceContext.builder().deviceFragments(fragments).build();
-        fragments.put("late", 1);
-        assertSame(fragments, d.getDeviceFragments());
-        assertEquals(Map.of("late", 1), d.getDeviceFragments());
+        fragments.put("early", 1);
+        List<String> groups = new java.util.ArrayList<>(List.of("g1"));
+        DeviceContext d = DeviceContext.builder().deviceFragments(fragments).deviceGroups(groups).build();
+
+        fragments.put("late", 2);
+        groups.add("g2");
+
+        assertEquals(Map.of("early", 1), d.getDeviceFragments(), "later changes to the source map are not visible");
+        assertEquals(List.of("g1"), d.getDeviceGroups(), "later changes to the source list are not visible");
+        assertThrows(UnsupportedOperationException.class, () -> d.getDeviceFragments().put("x", 1));
+        assertThrows(UnsupportedOperationException.class, () -> d.getDeviceGroups().add("x"));
+    }
+
+    @Test
+    void nullFragmentsAndGroupsStayNullAndSurviveToBuilder() {
+        DeviceContext empty = DeviceContext.builder().build();
+        assertNull(empty.getDeviceFragments());
+        assertNull(empty.getDeviceGroups());
+
+        DeviceContext d = DeviceContext.builder().deviceFragments(Map.of("a", 1)).deviceGroups(List.of("g")).build();
+        DeviceContext copy = d.toBuilder().sourceId("s").build();
+        assertEquals(Map.of("a", 1), copy.getDeviceFragments());
+        assertEquals(List.of("g"), copy.getDeviceGroups());
     }
 
     // ---- snapshot semantics when built by ProcessingContext ----

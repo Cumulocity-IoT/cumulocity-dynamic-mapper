@@ -88,6 +88,11 @@ public class Substitution implements Serializable {
     @JsonSetter(nulls = Nulls.SKIP)
     private Boolean expandArray = false;
 
+    /** Never null: an explicitly set null means "do not expand", like the default. */
+    public Boolean getExpandArray() {
+        return Boolean.TRUE.equals(expandArray);
+    }
+
     // Add the builder configuration
     @JsonPOJOBuilder(withPrefix = "", buildMethodName = "build")
     @tools.jackson.databind.annotation.JsonPOJOBuilder(withPrefix = "", buildMethodName = "build")

@@ -283,6 +283,38 @@ class AIAgentServiceTest {
     }
 
     @Test
+    void notAvailableAndDoesNotHangWhenTheServerAcceptsButNeverAnswers() throws Exception {
+        // A half-open connection must not block the caller: the health check has a read timeout.
+        java.util.concurrent.CountDownLatch never = new java.util.concurrent.CountDownLatch(1);
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", ex -> {
+            try {
+                never.await(30, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+            ex.close();
+        });
+        server.start();
+        when(clientProperties.getBaseURL()).thenReturn("http://127.0.0.1:" + server.getAddress().getPort());
+        service.healthCheckTimeoutMs = 300;
+
+        long start = System.nanoTime();
+        boolean available = service.checkAIAgentAvailable();
+        long elapsedMs = (System.nanoTime() - start) / 1_000_000;
+        never.countDown();
+
+        assertFalse(available);
+        assertTrue(elapsedMs < 5_000, "must give up after the read timeout, took " + elapsedMs + " ms");
+    }
+
+    @Test
+    void healthCheckTimeoutDefaultIsBounded() {
+        assertEquals(5_000, AIAgentService.HEALTH_CHECK_TIMEOUT_MS);
+        assertEquals(AIAgentService.HEALTH_CHECK_TIMEOUT_MS, service.healthCheckTimeoutMs);
+    }
+
+    @Test
     void notAvailableWhenNothingListens() throws Exception {
         // grab a free port, then close it so the connection is refused
         HttpServer probe = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);

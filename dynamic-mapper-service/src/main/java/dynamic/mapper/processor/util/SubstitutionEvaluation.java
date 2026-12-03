@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import com.jayway.jsonpath.DocumentContext;
 
@@ -71,8 +72,19 @@ public final class SubstitutionEvaluation {
                 // Ensure array has enough elements
                 ensureArraySize(jsonObject, currentPath + "." + arrayName, index + 1);
 
-                // Set the array element to an empty object for nesting
-                jsonObject.set(currentPath + "." + arrayName + "[" + index + "]", new HashMap<>());
+                // The element becomes the object to nest into. Keep it when it already is an object (for
+                // example from the target template), like the regular-property branch below; replacing it
+                // would drop its other fields. Padding and missing elements are null: start an empty object.
+                String elementPath = currentPath + "." + arrayName + "[" + index + "]";
+                Object existingElement = null;
+                try {
+                    existingElement = jsonObject.read(elementPath);
+                } catch (Exception e) {
+                    // not readable: treated as missing
+                }
+                if (!(existingElement instanceof Map)) {
+                    jsonObject.set(elementPath, new HashMap<>());
+                }
                 currentPath.append(".").append(arrayName).append("[").append(index).append("]");
             } else {
                 // Regular object property
@@ -144,6 +156,7 @@ public final class SubstitutionEvaluation {
     public static void processSubstitute(String tenant,
             List<SubstituteValue> processingCacheEntry,
             Object extractedSourceContent, Substitution substitution, Mapping mapping) {
+        extractedSourceContent = normalizeArray(extractedSourceContent);
         if (extractedSourceContent == null) {
             SubstitutionEvaluation.log.warn("{} - Substitution {} not in message payload. Check your mapping {}",
                     tenant,
@@ -178,6 +191,23 @@ public final class SubstitutionEvaluation {
                             substitution.getExpandArray()));
         }
 
+    }
+
+    /**
+     * A Java array (for example a String[] from a custom deserializer or extension) is treated like a
+     * JSON array: converted to a List, so it is classified as ARRAY and can be expanded. Everything else,
+     * including null and collections, is returned unchanged.
+     */
+    public static Object normalizeArray(Object obj) {
+        if (obj == null || !obj.getClass().isArray()) {
+            return obj;
+        }
+        int length = java.lang.reflect.Array.getLength(obj);
+        List<Object> list = new ArrayList<>(length);
+        for (int i = 0; i < length; i++) {
+            list.add(java.lang.reflect.Array.get(obj, i));
+        }
+        return list;
     }
 
     public static Boolean isTextual(Object obj) {

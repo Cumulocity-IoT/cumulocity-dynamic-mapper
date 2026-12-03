@@ -95,9 +95,21 @@ class SubstitutionEvaluationTest {
     }
 
     @Test
-    void arrayJavaTypeIsNotACollection() {
-        // BUG-ish: a Java array (String[]) is not recognised as ARRAY, it becomes OBJECT.
-        assertEquals(TYPE.OBJECT, process(new ArrayList<>(), new String[] { "a" }, substitution(RepairStrategy.DEFAULT, false)).getType());
+    void javaArraysAreTreatedAsJsonArrays() {
+        SubstituteValue strings = process(new ArrayList<>(), new String[] { "a", "b" }, substitution(RepairStrategy.DEFAULT, false));
+        assertEquals(TYPE.ARRAY, strings.getType());
+        assertEquals(List.of("a", "b"), strings.getValue());
+        SubstituteValue ints = process(new ArrayList<>(), new int[] { 1, 2 }, substitution(RepairStrategy.DEFAULT, false));
+        assertEquals(TYPE.ARRAY, ints.getType(), "primitive arrays too");
+        assertEquals(List.of(1, 2), ints.getValue());
+    }
+
+    @Test
+    void normalizeArrayLeavesEverythingElseUnchanged() {
+        List<String> list = List.of("x");
+        assertSame(list, SubstitutionEvaluation.normalizeArray(list));
+        assertEquals(null, SubstitutionEvaluation.normalizeArray(null));
+        assertEquals("s", SubstitutionEvaluation.normalizeArray("s"));
     }
 
     // ---- null / missing value, per repair strategy ----
@@ -156,12 +168,14 @@ class SubstitutionEvaluationTest {
     }
 
     @Test
-    void nullExpandArrayOnSubstitutionFailsWithNpe() {
-        // BUG: Substitution.expandArray is a Boolean that can be null (e.g. set explicitly); the
-        // SubstituteValue constructor takes a primitive boolean, so unboxing throws.
+    void nullExpandArrayOnSubstitutionMeansDoNotExpand() {
+        // expandArray is a Boolean that can be set to null explicitly; that is "do not expand", not a crash.
         Substitution s = substitution(RepairStrategy.DEFAULT, false);
         s.setExpandArray(null);
-        assertThrows(NullPointerException.class, () -> process(new ArrayList<>(), "x", s));
+        assertEquals(Boolean.FALSE, s.getExpandArray());
+        SubstituteValue v = process(new ArrayList<>(), "x", s);
+        assertEquals(TYPE.TEXTUAL, v.getType());
+        assertEquals(Boolean.FALSE, v.getExpandArray());
     }
 
     // ---- predicates ----
@@ -229,12 +243,24 @@ class SubstitutionEvaluationTest {
     }
 
     @Test
-    void addNestedValueIntermediateArrayIndexReplacesExistingElement() {
-        // BUG: descending through an existing array element resets it to an empty object,
-        // so other fields of that element are lost.
+    void addNestedValueIntermediateArrayIndexKeepsTheExistingElement() {
+        // Descending through an existing array element keeps its other fields (as it does for a
+        // regular property); only the target field is set.
         DocumentContext d = doc("{\"list\":[{\"a\":1},{\"a\":2,\"b\":3}]}");
         SubstitutionEvaluation.addNestedValue(d, "list[1].name", "n");
-        assertEquals("n", d.read("$.list[1].name"));
+        Map<String, Object> el = d.read("$.list[1]");
+        assertEquals(Set.of("a", "b", "name"), el.keySet());
+        assertEquals(2, el.get("a"));
+        assertEquals(3, el.get("b"));
+        assertEquals("n", el.get("name"));
+        assertEquals(1, ((Map<String, Object>) d.read("$.list[0]")).get("a"), "other elements are untouched");
+    }
+
+    @Test
+    void addNestedValueIntermediateArrayIndexCreatesAnObjectWhereNoneExists() {
+        DocumentContext d = doc("{}");
+        SubstitutionEvaluation.addNestedValue(d, "list[1].name", "n");
+        assertEquals(null, ((List<?>) d.read("$.list")).get(0), "padding element stays null");
         Map<String, Object> el = d.read("$.list[1]");
         assertEquals(Set.of("name"), el.keySet());
     }

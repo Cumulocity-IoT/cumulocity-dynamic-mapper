@@ -153,11 +153,28 @@ class GraalVMLeakDetectorTest {
     }
 
     @Test
-    void selfReferencingCollectionOverflowsTheStack() {
-        // BUG: cyclic structures are not guarded against; the recursion never terminates.
+    void selfReferencingStructuresTerminateInsteadOfOverflowingTheStack() {
         List<Object> cyclic = new ArrayList<>();
         cyclic.add(cyclic);
-        assertThrows(StackOverflowError.class, () -> GraalVMLeakDetector.containsGraalVMValues(cyclic));
+        assertFalse(GraalVMLeakDetector.containsGraalVMValues(cyclic));
+        GraalVMLeakDetector.validateNoGraalVMValues(cyclic, "c"); // must not throw or overflow
+
+        Map<String, Object> cyclicMap = new HashMap<>();
+        cyclicMap.put("self", cyclicMap);
+        assertFalse(GraalVMLeakDetector.containsGraalVMValues(cyclicMap));
+        GraalVMLeakDetector.validateNoGraalVMValues(cyclicMap, "c");
+    }
+
+    @Test
+    void aLeakInsideACyclicStructureIsStillFound() throws Exception {
+        try (org.graalvm.polyglot.Context ctx = org.graalvm.polyglot.Context.newBuilder("js").build()) {
+            org.graalvm.polyglot.Value leaked = ctx.eval("js", "({a:1})");
+            List<Object> cyclic = new ArrayList<>();
+            cyclic.add(cyclic);
+            cyclic.add(leaked);
+            assertTrue(GraalVMLeakDetector.containsGraalVMValues(cyclic));
+            assertThrows(IllegalStateException.class, () -> GraalVMLeakDetector.validateNoGraalVMValues(cyclic, "c"));
+        }
     }
 
     // ---- concurrency: the detector holds no state, so parallel use must be consistent ----

@@ -382,14 +382,14 @@ class AbstractJSONataExtractionProcessorTest {
     }
 
     @Test
-    void nullMappingDebugFlagIsReportedAsProcessingErrorNotRawNpe() throws Exception {
-        // BUG: Mapping.debug is a nullable Boolean; extraction unboxes it. The NPE is wrapped, so the
-        // mapping fails with a ProcessingException carrying the NPE class name or message.
+    void aMappingWithoutDebugFlagExtractsNormally() throws Exception {
+        // Mapping.debug is a nullable Boolean; "not set" means "not in debug mode", not an NPE.
         mapping.setDebug(null);
         context(Map.of("a", 1), sub("a", "out", RepairStrategy.DEFAULT, false));
         processor.process(ctx);
-        assertEquals(1, ctx.getErrors().size());
-        assertInstanceOf(NullPointerException.class, ctx.getErrors().get(0).getCause());
+        assertEquals(0, ctx.getErrors().size(), "errors: " + ctx.getErrors());
+        assertEquals(List.of(1), values(ctx.getFromProcessingCache("out")));
+        assertEquals(Boolean.FALSE, mapping.getDebug());
     }
 
     // ---- logging branches ----
