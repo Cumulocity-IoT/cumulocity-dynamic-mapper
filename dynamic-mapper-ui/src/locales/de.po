@@ -2813,7 +2813,16 @@ msgstr ""
 msgid "The device identity is mapped via \"{{other}}\", but this mapping has useExternalId={{useExternalId}}, so it must use \"{{expected}}\"."
 msgstr ""
 
+msgid "The Dynamic Mapper microservice is outdated and not compatible with the UI. Update the microservice to the UI version."
+msgstr ""
+
 msgid "The Dynamic Mapper service did not answer (HTTP {{status}}). Check that it is running and try again."
+msgstr ""
+
+msgid "The Dynamic Mapper UI and microservice versions differ. Consider updating both to the same version."
+msgstr ""
+
+msgid "The Dynamic Mapper UI is outdated and not compatible with the microservice. Update the UI package to the microservice version."
 msgstr ""
 
 msgid "The execution filter or the inventory filter is not valid JSONata. A filter that does not parse never matches, so the mapping would drop every message."

@@ -52,3 +52,4 @@ export * from './misc/overview.guard';
 export * from './service/shared.model';
 export * from './service/shared.service';
 export * from './shared.module';
+export * from './misc/version-compatibility';
