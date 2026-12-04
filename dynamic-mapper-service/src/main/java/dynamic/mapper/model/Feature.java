@@ -69,4 +69,7 @@ public class Feature {
     @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, description = "Holds the version string of the last accepted SUBSTITUTION_AS_CODE deprecation notice (e.g. '6.2.0'). If the value matches the current release version the notice is not shown again.", example = "6.2")
     @JsonSetter(nulls = Nulls.SKIP)
     private String acceptedDeprecationNotice;
+
+    @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, description = "Version of the deployed microservice. The UI compares it with its own version to warn about an incompatible UI package.", example = "6.6.2")
+    private String backendVersion;
 }

@@ -20,6 +20,7 @@
 import { NgModule } from '@angular/core';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import {
+  AlertService,
   CommonModule,
   CoreModule,
   DynamicFormsModule,
@@ -34,8 +35,12 @@ import { MappingModule } from './mapping/mapping.module';
 import { MonitoringModule } from './monitoring/monitoring.module';
 import { FormlyPresetModule } from '@ngx-formly/core/preset';
 import {
+  checkVersionCompatibility,
   MappingNavigationFactory,
+  SharedService,
 } from './shared';
+import { gettext } from '@c8y/ngx-components/gettext';
+import packageJson from '../package.json';
 import { TestingModule } from './test-device/testing.module';
 import './shared/styles/shared.css';
 import { ConnectorConfigurationModule } from './connector';
@@ -66,5 +71,40 @@ import { DocModule } from './introduction/doc.module';
   ],
 })
 export class DynamicMapperModule {
-  constructor() {}
+  constructor(shared: SharedService, alert: AlertService) {
+    void DynamicMapperModule.warnOnVersionMismatch(shared, alert);
+  }
+
+  /** Warns when the installed UI package and the deployed microservice are not the same release line. */
+  private static async warnOnVersionMismatch(shared: SharedService, alert: AlertService): Promise<void> {
+    try {
+      const { backendVersion } = await shared.getFeatures();
+      const uiVersion = packageJson.version;
+      const result = checkVersionCompatibility(uiVersion, backendVersion);
+      if (result === 'ui-outdated') {
+        alert.add({
+          type: 'warning',
+          timeout: 0,
+          text: gettext('The Dynamic Mapper UI is outdated and not compatible with the microservice. Update the UI package to the microservice version.'),
+          detailedData: `UI: ${uiVersion}, microservice: ${backendVersion}`
+        });
+      } else if (result === 'backend-outdated') {
+        alert.add({
+          type: 'warning',
+          timeout: 0,
+          text: gettext('The Dynamic Mapper microservice is outdated and not compatible with the UI. Update the microservice to the UI version.'),
+          detailedData: `UI: ${uiVersion}, microservice: ${backendVersion ?? 'unknown (older than 6.6.5)'}`
+        });
+      } else if (result === 'patch-mismatch') {
+        alert.add({
+          type: 'info',
+          timeout: 10000,
+          text: gettext('The Dynamic Mapper UI and microservice versions differ. Consider updating both to the same version.'),
+          detailedData: `UI: ${uiVersion}, microservice: ${backendVersion}`
+        });
+      }
+    } catch (error) {
+      console.warn('Could not check UI and microservice version compatibility', error);
+    }
+  }
 }

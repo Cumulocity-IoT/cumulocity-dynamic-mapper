@@ -115,6 +115,9 @@ public class ConfigurationController {
     @Value("${APP.externalExtensionsEnabled}")
     private Boolean externalExtensionsEnabled;
 
+    @Value("${application.version}")
+    private String applicationVersion;
+
     @Operation(summary = "Get feature flags", description = """
             Returns feature flags indicating which functionality is available for the current tenant and user.
             This is useful for UI applications to conditionally enable/disable features.
@@ -145,6 +148,7 @@ public class ConfigurationController {
         feature.setDeviceIsolationMQTTServiceEnabled(serviceConfiguration.getDeviceIsolationMQTTServiceEnabled());
         feature.setSuppressDeprecationWarning(serviceConfiguration.getSuppressDeprecationWarning());
         feature.setAcceptedDeprecationNotice(serviceConfiguration.getAcceptedDeprecationNotice());
+        feature.setBackendVersion(applicationVersion);
         return new ResponseEntity<Feature>(feature, HttpStatus.OK);
     }
 
