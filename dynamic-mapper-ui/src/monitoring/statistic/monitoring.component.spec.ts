@@ -153,9 +153,8 @@ describe('MonitoringComponent', () => {
 
       const component = await init('/monitoring/statistic/inbound');
 
-      // BUG: handleError() stores the message, but the fallback `of([])` then emits into the subscriber,
-      // whose updateState({ error: null }) wipes it, so the inline error never shows; only the toast does.
-      expect(component.state$.value.error).toBeNull();
+      // the inline error stays visible next to the toast
+      expect(component.state$.value.error).toBe('stream broke');
       expect(alert.danger).toHaveBeenCalledWith('Failed to get mapping status');
       expect(console.error).toHaveBeenCalledWith('Failed to get mapping status', jasmine.any(Error));
       expect(await rows(component)).toEqual([]);

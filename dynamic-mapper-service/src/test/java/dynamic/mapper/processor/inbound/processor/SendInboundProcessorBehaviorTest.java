@@ -461,10 +461,11 @@ class SendInboundProcessorBehaviorTest {
         processor.process(c);
 
         capturedAliasMap("901", "sparkPlugB_NBIRTH");
-        // BUG: the freshly auto-created NODE id is not propagated to the context, so the follow-up
-        // isActive update re-resolves the external id (still unresolved in this mock) and silently skips.
-        verify(c8yAgent, never()).storeManagedObjectFragment(eq(TENANT), anyString(), eq("sparkPlugB_isActive"),
-                any(), anyBoolean());
+        // the auto-created NODE becomes the context's device, so the isActive update targets it without a
+        // second lookup of the (still unresolvable) external id
+        assertEquals("901", c.getSourceId());
+        verify(c8yAgent).storeManagedObjectFragment(eq(TENANT), eq("901"), eq("sparkPlugB_isActive"),
+                eq(true), anyBoolean());
     }
 
     @Test

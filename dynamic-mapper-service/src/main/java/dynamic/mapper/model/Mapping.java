@@ -314,9 +314,20 @@ public class Mapping implements Serializable {
         return id != null && !id.isBlank() ? label + " [" + id + "]" : label;
     }
 
+    /**
+     * Mappings are the same when their ids are. A mapping without an id (not saved yet) equals only itself
+     * instead of throwing a NullPointerException.
+     *
+     * <p>There is deliberately no matching {@code hashCode}: the per-tenant dirty set of the MappingService
+     * holds Mapping instances, and a hash by id would make "mark this instance dirty" a no-op while an older
+     * instance with the same id is in the set, so the stale one would be persisted.
+     */
     @Override
     public boolean equals(Object m) {
-        return (m instanceof Mapping) && id.equals(((Mapping) m).id);
+        if (this == m) {
+            return true;
+        }
+        return (m instanceof Mapping other) && id != null && id.equals(other.id);
     }
 
     @JsonIgnore

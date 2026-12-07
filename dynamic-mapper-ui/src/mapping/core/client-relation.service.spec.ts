@@ -180,14 +180,21 @@ describe('ClientRelationService', () => {
       expect(error.message).toBe('Failed to deleteAllClientRelations: Unknown error');
     });
 
-    // BUG: an error whose message mentions "HTTP" but not in "HTTP <code>:" form loses its detail entirely.
-    it('reduces an unparseable HTTP error to the bare operation name', async () => {
+    it('keeps the text of an error that mentions HTTP but has no status code', async () => {
       fetchSpy.and.rejectWith(new Error('HTTP/2 stream reset'));
 
       const error = await rejection(service.getAllClients());
 
-      expect(error.message).toBe('Failed to getSubscriptionDevice');
+      expect(error.message).toBe('Failed to getAllClients: HTTP/2 stream reset');
       expect(error.statusCode).toBeUndefined();
+    });
+
+    it('reports a failure of getAllClientRelations under its own name', async () => {
+      fetchSpy.and.rejectWith(new Error('network down'));
+
+      const error = await rejection(service.getAllClientRelations());
+
+      expect(error.message).toBe('Failed to getAllClientRelations: network down');
     });
   });
 
