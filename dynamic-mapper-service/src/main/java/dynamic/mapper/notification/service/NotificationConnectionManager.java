@@ -816,7 +816,10 @@ public class NotificationConnectionManager {
                     client = connect(tenant, token, dispatcher, connectorInfo);
                 }
                 if (client != null) {
-                    clientsOf(bucket).get(tenant).put(connectorId, client);
+                    // The per-tenant map is only created by initializeDeviceClient. The other entry points
+                    // (initializeConnectionsIfNeeded, the resume and the reconnect-for-new-subscription paths)
+                    // can get here first: create it, or storing the open client throws and it is never tracked.
+                    clientsOf(bucket).computeIfAbsent(tenant, k -> new ConcurrentHashMap<>()).put(connectorId, client);
                     failedDeviceConnects.remove(connectKey(tenant, connectorId, bucket.label));
                     log.info("{} - Initialized {} device connection for connector: {}", tenant, bucket.label,
                             connectorId);

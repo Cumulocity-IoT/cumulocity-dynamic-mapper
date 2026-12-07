@@ -136,6 +136,12 @@ The service now exports logs, traces, and metrics over OTLP (`http/protobuf`). T
   now gets the warning "no externalSource provided" and no request is created. Before, the request was addressed to
   the literal text `_IDENTITY_.externalId` (the mapping's generic device identifier, a path for the JSONata pipeline),
   and the warning could never appear.
+- Notification connections: when the device WebSocket connections of a tenant were opened through
+  `initializeConnectionsIfNeeded` (or the resume and reconnect-for-new-subscription paths) before the tenant's client
+  maps existed, the connection was opened but could not be stored: it was never tracked and the connect was only
+  marked failed. The maps are now created on demand.
+- Kafka connector: `Consumer group ID` is optional, as the code always intended. Without one the connector uses
+  `dynamic-mapper-<connector identifier>`. It was marked required, so that default could never apply.
 - SparkplugB: when an `NBIRTH` creates its Edge Node device (`createNonExistingDevice`), the same message now also sets
   `sparkPlugB_isActive` on that device. The new device was not used for the follow-up update, which looked the external
   id up again and silently skipped it.
