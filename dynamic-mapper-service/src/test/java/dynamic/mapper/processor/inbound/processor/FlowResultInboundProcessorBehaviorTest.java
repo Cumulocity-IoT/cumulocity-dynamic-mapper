@@ -185,6 +185,19 @@ class FlowResultInboundProcessorBehaviorTest {
         assertTrue(context.isIgnoreFurtherProcessing());
     }
 
+    @Test
+    void messageWithoutExternalSourceOrSourceIdIsSkippedWithAWarning() throws Exception {
+        CumulocityObject o = obj(CumulocityType.EVENT, map("type", "x"));
+        o.setExternalSource(null); // obj() gives every object an external source
+
+        run(o);
+
+        // never addressed to the mapping's generic device identifier token ("_IDENTITY_.externalId")
+        assertTrue(context.getRequests().isEmpty(), "got: " + context.getRequests());
+        assertEquals(1, context.getWarnings().size());
+        assertTrue(context.getWarnings().get(0).contains("no externalSource provided"), context.getWarnings().get(0));
+    }
+
     // ---- implicit device --------------------------------------------------------------------
 
     @Test

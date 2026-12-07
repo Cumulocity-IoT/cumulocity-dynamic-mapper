@@ -252,17 +252,15 @@ class ExtensibleResultInboundProcessorTest {
     }
 
     @Test
-    void objectWithoutExternalSourceOrSourceIdFallsBackToTheMappingsGenericIdentifierToken() throws Exception {
+    void objectWithoutExternalSourceOrSourceIdIsSkippedWithAWarning() throws Exception {
         run(new CumulocityObject[] { measurement(null) });
 
-        // BUG: with neither externalSource nor sourceId, resolveDeviceIdentifier() falls back to
-        // Mapping.getGenericDeviceIdentifier(), which is the JSONata path token "_IDENTITY_.externalId",
-        // not a device id. The processor treats that non-null string as a resolved device, so the
-        // "no externalSource provided" warning branch is unreachable and a request addressed to the
-        // token string is created.
-        assertEquals(1, context.getRequests().size());
-        assertEquals(mapping.getGenericDeviceIdentifier(), context.getRequests().get(0).getSourceId());
-        assertTrue(context.getWarnings().isEmpty());
+        // No device can be resolved. The mapping's generic device identifier is the substitution path token
+        // "_IDENTITY_.externalId" (JSONata pipeline only); it must never be used as a device id.
+        assertTrue(context.getRequests().isEmpty(), "got: " + context.getRequests());
+        assertEquals(1, context.getWarnings().size());
+        assertTrue(context.getWarnings().get(0).contains("no externalSource provided"), context.getWarnings().get(0));
+        assertTrue(context.getWarnings().get(0).contains(mapping.getIdentifier()), context.getWarnings().get(0));
     }
 
     @Test

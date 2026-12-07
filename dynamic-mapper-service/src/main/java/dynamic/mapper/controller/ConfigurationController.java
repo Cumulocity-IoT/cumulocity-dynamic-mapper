@@ -419,6 +419,9 @@ public class ConfigurationController {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Service connection not available");
             }
             return new ResponseEntity<ServiceConfiguration>(configuration, HttpStatus.OK);
+        } catch (ResponseStatusException ex) {
+            // the 404 above is an answer, not a failure: do not rewrap it as a 500
+            throw ex;
         } catch (Exception ex) {
             log.error("{} - Error getting service configuration", tenant, ex);
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, ex.getLocalizedMessage());

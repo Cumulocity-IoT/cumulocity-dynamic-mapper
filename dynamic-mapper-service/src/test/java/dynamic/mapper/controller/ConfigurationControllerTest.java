@@ -358,16 +358,25 @@ class ConfigurationControllerTest {
     }
 
     @Test
-    void getServiceConfigurationMissingIsReportedAs500() {
+    void getServiceConfigurationMissingIsReportedAs404() {
         when(serviceConfigurationService.getServiceConfiguration(TENANT)).thenReturn(null);
 
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
                 () -> controller.getServiceConfiguration());
 
-        // BUG: the 404 for a missing configuration is thrown inside try { } catch (Exception) and is
-        // therefore rewrapped as a 500 carrying the 404's message.
-        assertEquals(500, e.getStatusCode().value());
+        assertEquals(404, e.getStatusCode().value());
         assertTrue(e.getReason().contains("Service connection not available"));
+    }
+
+    @Test
+    void getServiceConfigurationFailureIsStillReportedAs500() {
+        when(serviceConfigurationService.getServiceConfiguration(TENANT)).thenThrow(new IllegalStateException("store down"));
+
+        ResponseStatusException e = assertThrows(ResponseStatusException.class,
+                () -> controller.getServiceConfiguration());
+
+        assertEquals(500, e.getStatusCode().value());
+        assertTrue(e.getReason().contains("store down"));
     }
 
     @Test

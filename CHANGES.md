@@ -130,6 +130,12 @@ The service now exports logs, traces, and metrics over OTLP (`http/protobuf`). T
   `IGNORE`, to a shifted topic or one still containing the wildcard. These two strategies therefore cannot be used for a
   topic level. An explicit `_CONTEXT_DATA_.publishTopic` still decides the destination, and a missing topic level does
   not fail the message then. Ordinary body fields keep the visible `NOT_DEFINED` marker.
+- `GET /configuration/service` answers `404` when the tenant has no service configuration. It used to answer `500`
+  with the 404 text.
+- A Smart Function or Java extension that returns a Cumulocity object with neither `sourceId` nor `externalSource`
+  now gets the warning "no externalSource provided" and no request is created. Before, the request was addressed to
+  the literal text `_IDENTITY_.externalId` (the mapping's generic device identifier, a path for the JSONata pipeline),
+  and the warning could never appear.
 - An unparseable custom SSL certificate (`trustCustomCertificate`) now fails the connector with a clear message instead of
   silently trusting only the default CAs.
 
