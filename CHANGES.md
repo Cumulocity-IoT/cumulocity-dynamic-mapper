@@ -136,6 +136,14 @@ The service now exports logs, traces, and metrics over OTLP (`http/protobuf`). T
   now gets the warning "no externalSource provided" and no request is created. Before, the request was addressed to
   the literal text `_IDENTITY_.externalId` (the mapping's generic device identifier, a path for the JSONata pipeline),
   and the warning could never appear.
+- SparkplugB: when an `NBIRTH` creates its Edge Node device (`createNonExistingDevice`), the same message now also sets
+  `sparkPlugB_isActive` on that device. The new device was not used for the follow-up update, which looked the external
+  id up again and silently skipped it.
+- Monitoring page: when the status stream fails, the error message now stays on the page next to the alert. It was
+  cleared right after it was shown.
+- Client relations: an error that mentions HTTP without a status code keeps its text instead of being reduced to
+  "Failed to ...", and the two list calls report errors under their own names.
+- `Mapping.equals` no longer throws a `NullPointerException` for a mapping that has no id yet.
 - An unparseable custom SSL certificate (`trustCustomCertificate`) now fails the connector with a clear message instead of
   silently trusting only the default CAs.
 

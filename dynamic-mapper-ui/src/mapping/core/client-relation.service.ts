@@ -100,7 +100,7 @@ export class ClientRelationService {
     }
 
     return this.handleOperation(
-      'getSubscriptionDevice',
+      'getAllClients',
       async () => {
         const response = await this.client.fetch(
           `${BASE_URL}/${PATH_RELATION_ENDPOINT}/clients`,
@@ -132,7 +132,7 @@ export class ClientRelationService {
     }
 
     return this.handleOperation(
-      'getSubscriptionDevice',
+      'getAllClientRelations',
       async () => {
         const response = await this.client.fetch(
           `${BASE_URL}/${PATH_RELATION_ENDPOINT}/client`,
@@ -343,37 +343,36 @@ export class ClientRelationService {
     let message = `Failed to ${operationName}`;
     let statusCode: number | undefined;
 
-    // Check if it's a fetch response error
-    if (error.message && error.message.includes('HTTP')) {
-      const match = error.message.match(/HTTP (\d+):/);
-      if (match) {
-        statusCode = parseInt(match[1]);
+    // A fetch response error carries "HTTP <code>: <text>"; anything else (including a message that merely
+    // mentions HTTP, such as "HTTP/2 stream reset") keeps its own text.
+    const match = error.message?.match(/HTTP (\d+):/);
+    if (match) {
+      statusCode = parseInt(match[1]);
 
-        switch (statusCode) {
-          case 400:
-            message += ': Invalid request data';
-            break;
-          case 401:
-            message += ': Unauthorized access';
-            break;
-          case 403:
-            message += ': Insufficient permissions';
-            break;
-          case 404:
-            message += ': Resource not found or outbound mapping disabled';
-            break;
-          case 409:
-            message += ': Subscription conflict';
-            break;
-          case 422:
-            message += ': Validation failed';
-            break;
-          case 500:
-            message += ': Internal server error';
-            break;
-          default:
-            message += `: HTTP ${statusCode}`;
-        }
+      switch (statusCode) {
+        case 400:
+          message += ': Invalid request data';
+          break;
+        case 401:
+          message += ': Unauthorized access';
+          break;
+        case 403:
+          message += ': Insufficient permissions';
+          break;
+        case 404:
+          message += ': Resource not found or outbound mapping disabled';
+          break;
+        case 409:
+          message += ': Subscription conflict';
+          break;
+        case 422:
+          message += ': Validation failed';
+          break;
+        case 500:
+          message += ': Internal server error';
+          break;
+        default:
+          message += `: HTTP ${statusCode}`;
       }
     } else {
       message += `: ${error.message || 'Unknown error'}`;

@@ -510,6 +510,9 @@ public class SendInboundProcessor extends BaseProcessor {
                                     tenant, externalIdType, externalIdValue);
                             return;
                         }
+                        // Make the new NODE the context's device: the follow-up sparkPlugB_isActive update
+                        // reuses context.getSourceId() and would otherwise look the external id up again.
+                        context.setSourceId(resolvedId);
                     } catch (Exception e) {
                         log.error("{} - storeSparkPlugBBirthMessage: Exception while auto-creating NODE device for {}/{}: {}",
                                 tenant, externalIdType, externalIdValue, e.getMessage());
