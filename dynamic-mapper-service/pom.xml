@@ -37,6 +37,11 @@
         <!-- Filled by jacoco:prepare-agent; must default to empty so the test argLine stays valid
              when the agent is skipped (e.g. -Djacoco.skip=true). -->
         <jacocoArgLine></jacocoArgLine>
+        <!-- Coverage ratchet, checked by jacoco:check in the verify phase (the dispatcher CI job runs
+             `mvn verify`). Floors sit just below the measured baseline; raise them as coverage grows,
+             never lower them. Plan: docs/testing-coverage-plan.md. Baseline 2026-12-07: 60.9% line, 54.0% branch. -->
+        <coverage.min.line>0.60</coverage.min.line>
+        <coverage.min.branch>0.53</coverage.min.branch>
     </properties>
 
     <dependencies>
@@ -625,6 +630,15 @@
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
                 <version>0.8.14</version>
+                <configuration>
+                    <excludes>
+                        <!-- protoc output ("DO NOT EDIT"), not code anyone writes or should test -->
+                        <exclude>dynamic/mapper/processor/extension/internal/InternalCustomAlarmOuter*</exclude>
+                        <!-- an unreferenced usage example for connector authors, not product code; it
+                             should move out of src/main (see docs/testing-coverage-plan.md) -->
+                        <exclude>dynamic/mapper/connector/core/ConnectorSpecificationBuilderExample*</exclude>
+                    </excludes>
+                </configuration>
                 <executions>
                     <execution>
                         <id>jacoco-prepare-agent</id>
@@ -634,6 +648,33 @@
                         <configuration>
                             <propertyName>jacocoArgLine</propertyName>
                             <destFile>${project.build.directory}/jacoco.exec</destFile>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>jacoco-check</id>
+                        <!-- verify, not test: the unit tests, the integration tests and the report are all done -->
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>${coverage.min.line}</minimum>
+                                        </limit>
+                                        <limit>
+                                            <counter>BRANCH</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>${coverage.min.branch}</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
                         </configuration>
                     </execution>
                     <execution>

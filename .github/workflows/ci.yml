@@ -81,7 +81,8 @@ jobs:
           cache: maven
 
 
-      - name: Run Dispatcher Integration Tests
+      # verify also runs jacoco:check (coverage floors in dynamic-mapper-service/pom.xml)
+      - name: Run Dispatcher Integration Tests and coverage check
         run: mvn -B clean verify --file pom.xml
 
       - name: Publish Dispatcher Test Results
