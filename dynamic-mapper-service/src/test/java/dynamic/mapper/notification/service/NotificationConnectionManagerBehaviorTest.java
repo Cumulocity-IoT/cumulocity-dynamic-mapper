@@ -231,7 +231,7 @@ class NotificationConnectionManagerBehaviorTest {
         return (Map<String, Map<String, CustomWebSocketClient>>) ReflectionTestUtils.getField(manager, field);
     }
 
-    /** What initializeDeviceClient does before it opens anything; see the BUG test below. */
+    /** What initializeDeviceClient does before it opens anything (the maps are also created on demand). */
     private void seedDeviceMaps(String... tenants) {
         for (String tenant : tenants) {
             deviceClients("staticDeviceClients").computeIfAbsent(tenant, t -> new ConcurrentHashMap<>());
@@ -396,18 +396,23 @@ class NotificationConnectionManagerBehaviorTest {
     }
 
     @Test
-    void initializingConnectionsForATenantWithoutClientMapsMarksTheConnectFailed() {
-        // BUG: initializeConnectionsIfNeeded (and the resume and from-scratch paths) skip the computeIfAbsent that
-        // initializeDeviceClient does: the WebSocket connects, then storing it throws an NPE. The open socket is
-        // never tracked (leaked, no reconnect handling) and the connect is only marked failed.
+    void initializingConnectionsForATenantWithoutClientMapsTracksTheOpenClients() {
+        // initializeConnectionsIfNeeded can run before initializeDeviceClient ever created the per-tenant maps:
+        // the opened clients must still be tracked, and the connect must not be reported as failed.
         registry(TENANT, plainDispatcher("connA"));
         tokensNamedAfterSubscription();
 
         manager.initializeConnectionsIfNeeded(TENANT);
 
-        assertEquals(Set.of("t1|connA|static", "t1|connA|dynamic"), stringSet("failedDeviceConnects"));
-        assertNull(deviceClients("staticDeviceClients").get(TENANT));
-        assertEquals(2, server.requested.size(), "the sockets were opened nevertheless");
+        assertEquals(Set.of(), stringSet("failedDeviceConnects"));
+        assertEquals(Set.of("connA"), deviceClients("staticDeviceClients").get(TENANT).keySet());
+        assertEquals(Set.of("connA"), deviceClients("dynamicDeviceClients").get(TENANT).keySet());
+        assertTrue(deviceClients("staticDeviceClients").get(TENANT).get("connA").isOpen());
+        assertEquals(2, server.requested.size());
+
+        // and a second call finds the tracked open clients instead of reconnecting
+        manager.initializeConnectionsIfNeeded(TENANT);
+        assertEquals(2, server.requested.size(), "open clients are reused");
     }
 
     @Test

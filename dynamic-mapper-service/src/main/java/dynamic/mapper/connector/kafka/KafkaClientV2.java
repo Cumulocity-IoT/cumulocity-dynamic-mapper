@@ -1412,10 +1412,14 @@ public class KafkaClientV2 extends AConnectorClient {
                         .condition("username", "*"))
 
                 // Consumer group
-                .property("groupId", ConnectorPropertyBuilder.requiredString()
+                // Optional: without one the connector uses the deterministic default
+                // "dynamic-mapper-<connector identifier>" (see buildKafkaProperties), so connectors that
+                // were created without a group id keep working.
+                .property("groupId", ConnectorPropertyBuilder.optionalString()
                         .group(ConnectorPropertyGroup.SUBSCRIPTION)
                         .label("Consumer group ID")
-                        .description("Consumer group the connector joins to read inbound messages.")
+                        .description("Consumer group the connector joins to read inbound messages. "
+                                + "Default: dynamic-mapper-<connector identifier>.")
                         .order(9))
 
                 // Custom properties

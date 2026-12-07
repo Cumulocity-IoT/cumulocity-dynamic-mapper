@@ -296,12 +296,23 @@ class KafkaClientV2BehaviorTest {
     }
 
     @Test
-    void aConfigurationWithoutAGroupIdIsInvalidAlthoughOneWouldBeGenerated() {
-        // BUG: buildKafkaProperties generates "dynamic-mapper-<id>" when no groupId is set, but the connector
-        // specification marks groupId as required, so such a configuration never gets that far.
+    void aConfigurationWithoutAGroupIdIsValidAndGetsTheGeneratedDefault() {
+        // groupId is optional in the connector specification: the connector falls back to
+        // "dynamic-mapper-<connector identifier>", the default buildKafkaProperties generates.
         properties.remove("groupId");
 
-        assertFalse(client.isConfigValid(configuration));
+        assertTrue(client.isConfigValid(configuration));
+        build();
+        assertEquals("dynamic-mapper-kafka-1", consumerProps().get("group.id"));
+    }
+
+    @Test
+    void theGroupIdPropertyIsOptionalInTheSpecificationAndTheDefaultIsDocumented() {
+        var groupId = ((dynamic.mapper.connector.core.ConnectorSpecification) ReflectionTestUtils
+                .getField(client, "connectorSpecification")).getProperties().get("groupId");
+
+        assertFalse(Boolean.TRUE.equals(groupId.required));
+        assertTrue(groupId.description.contains("dynamic-mapper-<connector identifier>"), groupId.description);
     }
 
     @Test
