@@ -6,8 +6,8 @@ This document describes the test strategy for the Cumulocity Dynamic Mapper acro
 layers (counts as of 2026-12-07; coverage numbers, floors and the plan to raise them are in
 [testing-coverage-plan.md](testing-coverage-plan.md)):
 
-1. [Backend — Java unit & integration tests](#1-backend--java-unit--integration-tests) — 260 classes, 2,523 unit + 135 integration tests
-2. [Frontend — Angular unit tests & Cypress E2E](#2-frontend--angular-unit-tests--cypress-e2e) — 87 specs (1,352 tests) + 9 E2E specs
+1. [Backend — Java unit & integration tests](#1-backend--java-unit--integration-tests) — 269 classes, 2,702 unit + 135 integration tests
+2. [Frontend — Angular unit tests & Cypress E2E](#2-frontend--angular-unit-tests--cypress-e2e) — 93 specs (1,564 tests) + 9 E2E specs
 3. [System / Shell integration tests](#3-system--shell-integration-tests) — 40 scripts, runnable against two brokers
 4. [Smart Function module tests](#4-smart-function-module-tests) — 4 Jest specs
 

@@ -4,9 +4,10 @@ const path = require('path');
 
 // Coverage floors. They sit just below the measured baseline and are only enforced on CI (CI=true), so a
 // partial local run (for example `ng test --include=...`) does not fail. Raise them as coverage grows,
-// never lower them. Baseline 2026-12-07 with every source file counted (see scripts/generate-coverage-all.js):
-// statements 52.7%, branches 50.3%, functions 48.0%, lines 52.8%. Plan: docs/testing-coverage-plan.md.
-const COVERAGE_FLOOR = { statements: 52, branches: 49, functions: 47, lines: 52 };
+// never lower them. Measured 2026-12-07 after Phase 1 step 1, with every source file counted (see
+// scripts/generate-coverage-all.js): statements 62.5%, branches 58.5%, functions 59.0%, lines 62.8%.
+// Plan: docs/testing-coverage-plan.md.
+const COVERAGE_FLOOR = { statements: 62, branches: 58, functions: 58, lines: 62 };
 
 module.exports = function (config) {
   config.set({
