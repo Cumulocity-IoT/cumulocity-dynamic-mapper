@@ -1,6 +1,6 @@
 # Test coverage plan: 70%, then 80%
 
-Status: Phase 0 done and Phase 1 step 1 done (2026-12-07). The rest of Phase 1 and Phase 2 are the plan.
+Status: Phase 0 and Phase 1 steps 1 and 2 done (2026-12-07). The UI has reached 70%; the backend needs about 1.4 points more. Phase 2 is the plan after that.
 
 Related: [Testing](testing.md) (what is tested and how), [CHANGES.md](../CHANGES.md).
 
@@ -10,8 +10,9 @@ Related: [Testing](testing.md) (what is tested and how), [CHANGES.md](../CHANGES
 |---|---|---|---|
 | 2026-12-07 | Phase 0 baseline (honest measurement) | 60.9% | 52.8% |
 | 2026-12-07 | Phase 1 step 1: controllers and result processors (backend), grid, message explorer, connector grid, code templates (UI) | 64.6% (branches 56.4%) | 62.8% (branches 58.5%) |
+| 2026-12-07 | Phase 1 step 2: core services (`SendInboundProcessor`, `MappingService`, `C8YAgent`, `ConnectorLifecycleService`, `NotificationSubscriber`, `SubscriptionQueryService`) and UI services/components (service configuration, extension and client-relation services, connector import and details, `custom-select`, monitoring) | 68.6% (branches 59.5%) | 70.7% (branches 65.5%) |
 
-Step 1 beat its targets (63% and 57%) because a few classes went from almost nothing to over 90% in one go. The floors are now 64% / 56% (backend lines / branches) and 62 / 58 / 58 / 62 (UI statements / branches / functions / lines).
+Step 1 beat its targets (63% and 57%) because a few classes went from almost nothing to over 90% in one go. The floors are now 68% / 59% (backend lines / branches) and 69 / 65 / 66 / 70 (UI statements / branches / functions / lines).
 
 ## Baseline (2026-12-07, `develop`, before Phase 1)
 
@@ -45,8 +46,8 @@ Coverage may not fall below the floors, which sit just below the baseline:
 
 | | Where | Floor |
 |---|---|---|
-| Backend | `jacoco:check` in the `verify` phase (`mvn verify`, the dispatcher CI job); properties `coverage.min.line` / `coverage.min.branch` in `dynamic-mapper-service/pom.xml` | 64% lines, 56% branches |
-| UI | `karma.conf.js` `check.global`, enforced when `CI=true` (GitHub sets it) | statements 62, branches 58, functions 58, lines 62 |
+| Backend | `jacoco:check` in the `verify` phase (`mvn verify`, the dispatcher CI job); properties `coverage.min.line` / `coverage.min.branch` in `dynamic-mapper-service/pom.xml` | 68% lines, 59% branches |
+| UI | `karma.conf.js` `check.global`, enforced when `CI=true` (GitHub sets it) | statements 69, branches 65, functions 66, lines 70 |
 
 Raise the floors in the same PR that adds the coverage. Never lower them.
 
@@ -57,8 +58,8 @@ Steps of about 3 points. Each step is a few PRs; each PR raises the floor.
 | Step | Backend lines | UI lines |
 |---|---|---|
 | 1 (done) | 63% -> reached 64.6% | 57% -> reached 62.8% |
-| 2 | 67% | 66% |
-| 3 | 70% | 70% |
+| 2 (done) | 67% -> reached 68.6% | 66% -> reached 70.7% |
+| 3 | 70% | UI already at 70% (continue in Phase 2) |
 
 The biggest gaps, by uncovered lines (the 30 largest backend classes hold 54% of everything uncovered):
 
