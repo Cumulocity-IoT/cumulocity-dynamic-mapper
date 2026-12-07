@@ -16,6 +16,7 @@
     "build": "ng build",
     "prewatch": "node scripts/optimize-images.js",
     "watch": "ng build --watch --configuration development",
+    "pretest": "node scripts/generate-coverage-all.js",
     "test": "ng test",
     "format": "prettier --write 'src/**/*.ts'",
     "lint": "eslint \"src/**/*.ts\" \"cypress/**/*.ts\"",
