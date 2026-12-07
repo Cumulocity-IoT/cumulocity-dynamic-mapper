@@ -39,9 +39,9 @@
         <jacocoArgLine></jacocoArgLine>
         <!-- Coverage ratchet, checked by jacoco:check in the verify phase (the dispatcher CI job runs
              `mvn verify`). Floors sit just below the measured baseline; raise them as coverage grows,
-             never lower them. Plan: docs/testing-coverage-plan.md. Measured 2026-12-07 after Phase 1 step 2: 68.6% line, 59.5% branch. -->
-        <coverage.min.line>0.68</coverage.min.line>
-        <coverage.min.branch>0.59</coverage.min.branch>
+             never lower them. Plan: docs/testing-coverage-plan.md. Measured 2026-12-07 after Phase 1 step 3: 71.9% line, 62.9% branch. -->
+        <coverage.min.line>0.71</coverage.min.line>
+        <coverage.min.branch>0.62</coverage.min.branch>
     </properties>
 
     <dependencies>
