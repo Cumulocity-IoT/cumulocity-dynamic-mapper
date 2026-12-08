@@ -853,7 +853,7 @@ mappings. For `context.getClientId()`, always check if the value is not `null` b
 available for MQTT 5 connections when the publisher includes it as a user property.
 :::
 
-#### Routing to a Cumulocity tenant microservice
+#### Routing to a Cumulocity tenant microservice {#sf-custom-routing}
 
 Smart Functions can forward payloads directly to a tenant-local microservice instead of (or in addition to) the
 built-in Cumulocity APIs. Set `cumulocityType: "custom"` and supply a `targetPath` starting with `/service/`. The
@@ -922,6 +922,44 @@ function onMessage(msg, context) {
 For more examples and complete code templates, navigate to
 [Code Templates](/c8y-pkg-dynamic-mapper/node3/codeTemplate/INBOUND_SMART_FUNCTION) to see comprehensive
 JavaScript Smart Function samples.
+
+#### Sample mappings {#sf-samples}
+
+Ready-made mappings are in `resources/samples/mappings-INBOUND.json` and `mappings-OUTBOUND.json`. Import them from
+the mapping table. They arrive inactive. Each one has a description in its code header. Use this table to find the one
+that shows the feature you need.
+
+| Sample | Shows | Related section |
+|--------|-------|-----------------|
+| IN-01 | One measurement, `context.getClientId()`, `context.getConfig()` | [Context methods](#metadata) |
+| IN-02 | Enrich from the inventory with `context.getManagedObject()` and `getManagedObjectByExternalId()` | [Context methods](#metadata) |
+| IN-03 | Create the device with type, name, fragments and groups | [Metadata properties](#metadata) |
+| IN-04 | Measurement or event, `context.setState()` and `getState()` | [Flow state](/c8y-pkg-dynamic-mapper/introduction/flow-state) |
+| IN-05 | Many measurements from CSV text | [Code Templates](/c8y-pkg-dynamic-mapper/node3/codeTemplate/INBOUND_SMART_FUNCTION) |
+| IN-06 | Route to the parent device with `sourceId` | [Metadata properties](#metadata) |
+| IN-07 | Per-device running statistics with state | [Flow state](/c8y-pkg-dynamic-mapper/introduction/flow-state) |
+| IN-08 | Alarm with severity from a numeric level, `context.addWarning()` | [Metadata properties](#metadata) |
+| IN-09 | Update an existing device (`managedObject`) | [Metadata properties](#metadata) |
+| IN-10 | Create an operation from a broker message | [Metadata properties](#metadata) |
+| IN-11 | Custom routing to a tenant microservice | [Routing to a microservice](#sf-custom-routing) |
+| IN-12 | Decode a protobuf payload (Any Payload) | [Payload types](/c8y-pkg-dynamic-mapper/introduction/payload-types) |
+| IN-13 | Sparkplug B metrics to measurements | [Sparkplug B](/c8y-pkg-dynamic-mapper/introduction/sparkplugb) |
+| IN-19 | Drop repeated messages with `context.isDuplicate()` | [Message deduplication](/c8y-pkg-dynamic-mapper/introduction/message-deduplication) |
+| IN-20 | Group single-value UNS messages with `context.collect()` | [Flow state](/c8y-pkg-dynamic-mapper/introduction/flow-state) |
+| IN-21 | Flush the previous UNS timestamp with `context.take()` and `openGroups()` | [Flow state](/c8y-pkg-dynamic-mapper/introduction/flow-state) |
+| OUT-01 | One measurement, `context.getExternalId()` | [Outbound metadata](#metadata) |
+| OUT-02 | Guard clauses, several messages from one measurement | [Outbound metadata](#metadata) |
+| OUT-03 | Record key for Kafka and Pulsar through `transportFields` | [Outbound metadata](#metadata) |
+| OUT-04 | Binary payload and state | [Binary helpers](#binary-helpers) |
+| OUT-05 | Event with a payload filter | [Outbound metadata](#metadata) |
+| OUT-06 | Forward active alarms only | [Outbound metadata](#metadata) |
+| OUT-07 | Device changes selected by device type | [Outbound metadata](#metadata) |
+| OUT-08 | Device command with automatic acknowledgement | [Outbound metadata](#metadata) |
+| OUT-09 | Custom routing to a tenant microservice | [Routing to a microservice](#sf-custom-routing) |
+| OUT-10 | Sparkplug B node command (NCMD) | [Sparkplug B](/c8y-pkg-dynamic-mapper/introduction/sparkplugb) |
+| OUT-11 | Decode a LoRa uplink event into a measurement | [Binary helpers](#binary-helpers) |
+| OUT-16 | Alarm fanned out to three topics | [Outbound metadata](#metadata) |
+| OUT-17 | Operation as a raw text command (`payloadEncoding`) | [Outbound metadata](#metadata) |
 
 #### Limits and runtime behavior {#sf-limits}
 
