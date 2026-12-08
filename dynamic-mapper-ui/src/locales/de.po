@@ -61,6 +61,9 @@ msgstr ""
 msgid "{{title}} with agent:"
 msgstr ""
 
+msgid "* marks a tab that still needs required input."
+msgstr ""
+
 msgid "<i c8yicon=\"delete\"></i> Delete mapping"
 msgstr ""
 
@@ -1238,6 +1241,9 @@ msgstr ""
 msgid "From"
 msgstr ""
 
+msgid "General and topic"
+msgstr ""
+
 msgid "General settings"
 msgstr ""
 
@@ -1245,9 +1251,6 @@ msgid "General Settings"
 msgstr ""
 
 msgid "General Settings *"
-msgstr ""
-
-msgid "General, topic, and filter"
 msgstr ""
 
 msgid "Generate new Smart Function from scratch"

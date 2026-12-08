@@ -20,10 +20,15 @@
 -->
 
 <div class="p-16" [attr.data-cy]="dataCyPrefix() + '-subscription'">
-  <p class="text-muted" translate>
+  <p class="text-muted m-b-4" translate>
     Outbound mappings require a device subscription so Cumulocity pushes events to the broker.
     Choose how devices are subscribed. The subscription is created when you save the mapping.
   </p>
+  @if (!contextMode) {
+  <p class="text-muted text-12 m-b-0" translate>
+    Subscriptions are processed asynchronously. Verify the result on the Subscription outbound page or in the Service Events.
+  </p>
+  }
 
   @if (unavailable) {
   <div class="alert alert-info" role="alert" style="max-width: none;">
@@ -37,7 +42,7 @@
   }
 
   @if (!contextMode) {
-  <c8y-list-group class="separator-top m-t-16" role="list">
+  <c8y-list-group class="separator-top m-t-8" role="list">
     <!-- Skip -->
     <c8y-li role="listitem">
       <c8y-li-radio name="subscriptionMode" [selected]="selection().mode === 'skip'" (onSelect)="$event && setMode('skip')"
@@ -286,11 +291,6 @@
   </c8y-list-group>
   }
 
-  @if (!contextMode) {
-  <p class="text-muted text-12 m-t-16" translate>
-    Subscriptions are processed asynchronously. Verify the result on the Subscription outbound page or in the Service Events.
-  </p>
-  }
 </div>
 
 <!-- The device table needs too much room to sit in the page: selecting its option opens it as a drawer. The whole shell is

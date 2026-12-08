@@ -11,6 +11,9 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: \n"
 
+msgid "* marks a tab that still needs required input."
+msgstr ""
+
 msgid ", which provides a dedicated, more powerful interface to inspect incoming messages and build mappings from real payloads."
 msgstr ""
 
@@ -1296,10 +1299,10 @@ msgstr ""
 msgid "General Settings *"
 msgstr ""
 
-msgid "General settings"
+msgid "General and topic"
 msgstr ""
 
-msgid "General, topic, and filter"
+msgid "General settings"
 msgstr ""
 
 msgid "Generate Smart Function"

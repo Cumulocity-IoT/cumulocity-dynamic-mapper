@@ -22,8 +22,8 @@ import { CellRendererContext, CoreModule } from '@c8y/ngx-components';
 import { gettext } from '@c8y/ngx-components/gettext';
 import { TransformationType } from '../../shared';
 
-/** Short, human-readable label per transformation type. */
-const LABELS: Record<string, string> = {
+/** Short, human-readable label per transformation type (gettext keys; translate when displaying). */
+export const TRANSFORMATION_TYPE_LABELS: Record<string, string> = {
   [TransformationType.SMART_FUNCTION]: gettext('Smart Function'),
   [TransformationType.JSONATA]: gettext('JSONata'),
   [TransformationType.EXTENSION_JAVA]: gettext('Java extension'),
@@ -42,6 +42,6 @@ export class MappingTransformationTypeRendererComponent {
 
   get label(): string {
     const type = this.context.value as string;
-    return LABELS[type] ?? type ?? '';
+    return TRANSFORMATION_TYPE_LABELS[type] ?? type ?? '';
   }
 }

@@ -21,7 +21,8 @@ import { FormGroup } from '@angular/forms';
 import { gettext } from '@c8y/ngx-components/gettext';
 import { FormlyFieldConfig } from '@ngx-formly/core';
 import { debounceTime, distinctUntilChanged, Observable, takeUntil, tap } from 'rxjs';
-import { API, Direction, Mapping, Qos, QOS_OPTIONS } from '../../shared';
+import { API, Direction, Mapping, MappingTypeLabels, Qos, QOS_OPTIONS } from '../../shared';
+import { TRANSFORMATION_TYPE_LABELS } from '../renderer/mapping-transformation-type.renderer.component';
 import { ExecutionFilterMode } from './execution-filter.model';
 import { deriveSampleTopicFromTopic, topicsHaveSameStructure } from '../../shared/mapping/util';
 
@@ -102,7 +103,7 @@ export function buildPropertyFields(host: PropertyFieldsHost): FormlyFieldConfig
       type: 'template',
       expressions: {
         template: () =>
-          `<div class="legend form-block">${host.translate(gettext('General, topic, and filter'))}</div>`
+          `<div class="legend form-block">${host.translate(gettext('General and topic'))}</div>`
       }
     },
     {
@@ -128,8 +129,8 @@ export function buildPropertyFields(host: PropertyFieldsHost): FormlyFieldConfig
           expressions: {
             template: (field: FormlyFieldConfig) =>
               `<div class="form-group"><label>${host.translate(gettext('Mapping and transformation type'))}</label>` +
-              `<div class="m-t-4"><span class="label label-default m-r-8" data-cy="dm-mapping-properties-mapping-type">${host.mapping.mappingType ?? ''}</span>` +
-              `<span class="label label-default" data-cy="dm-mapping-properties-transformation-type">${host.mapping.transformationType ?? ''}</span></div></div>`
+              `<div class="m-t-4"><span class="label label-default m-r-8" data-cy="dm-mapping-properties-mapping-type">${host.translate(MappingTypeLabels[host.mapping.mappingType] ?? host.mapping.mappingType ?? '')}</span>` +
+              `<span class="label label-default" data-cy="dm-mapping-properties-transformation-type">${host.translate(TRANSFORMATION_TYPE_LABELS[host.mapping.transformationType] ?? host.mapping.transformationType ?? '')}</span></div></div>`
           }
         }
       ]
@@ -296,158 +297,128 @@ export function buildPropertyFields(host: PropertyFieldsHost): FormlyFieldConfig
       // the right half. Hidden options are removed from the DOM, so no spacer is needed.
       fieldGroupClassName: 'row',
       fieldGroup: [
+        // Source API, with the option that belongs to it (Auto acknowledge, Operation only) right under it.
         {
-          className: 'col-lg-6',
-          key: 'targetAPI',
-          type: 'select',
-          wrappers: ['c8y-form-field'],
-          props: {
-            label: isInbound ? gettext('Target API') : gettext('Source API'),
-            description: isOutbound
-              ? gettext(
-                  'Used as a filter to select which mappings apply when a notification arrives. <code>Custom</code> selects notifications that belong to none of the standard Cumulocity APIs.'
-                )
-              : gettext(
-                  'The Cumulocity API that receives the result: Alarm, Event, Measurement, Inventory, or Operation. <code>Custom</code> is for Smart Functions that call a Cumulocity microservice REST endpoint (<code>/service/...</code>) instead of a standard API.'
-                ),
-            options: Object.keys(API)
-              .filter((key) => key !== API.ALL.name)
-              .map((key) => {
-                return { label: host.translate(host.formatKey(key)), value: key };
-              }),
-            disabled: host.isFieldDisabled,
-            change: () => {
-              host.onTargetAPIChanged(
-                host.form.get('targetAPI').value
-              );
+          className: 'col-lg-4',
+          fieldGroup: [
+            {
+              key: 'targetAPI',
+              type: 'select',
+              wrappers: ['c8y-form-field'],
+              props: {
+                label: isInbound ? gettext('Target API') : gettext('Source API'),
+                description: isOutbound
+                  ? gettext(
+                      'Used as a filter to select which mappings apply when a notification arrives. <code>Custom</code> selects notifications that belong to none of the standard Cumulocity APIs.'
+                    )
+                  : gettext(
+                      'The Cumulocity API that receives the result: Alarm, Event, Measurement, Inventory, or Operation. <code>Custom</code> is for Smart Functions that call a Cumulocity microservice REST endpoint (<code>/service/...</code>) instead of a standard API.'
+                    ),
+                options: Object.keys(API)
+                  .filter((key) => key !== API.ALL.name)
+                  .map((key) => {
+                    return { label: host.translate(host.formatKey(key)), value: key };
+                  }),
+                disabled: host.isFieldDisabled,
+                change: () => {
+                  host.onTargetAPIChanged(
+                    host.form.get('targetAPI').value
+                  );
+                },
+                required: true
+              }
             },
-            required: true
-          }
-        },
-        // Outbound only: a structured way to write "Filter execution mapping". Second column of
-        // the Source API row; the expression itself is edited in the Templates step.
-        {
-          className: 'col-lg-2',
-          key: 'executionFilterMode',
-          type: 'select',
-          wrappers: ['c8y-form-field'],
-          props: {
-            label: gettext('Execution filter'),
-            description: gettext(
-              'Writes the "Filter execution mapping" of the Templates step: by type (<code>type = \'...\'</code>), by fragment (<code>$exists(...)</code>), or custom (empty, enter the expression there).'
-            ),
-            options: [
-              { label: gettext('Filter by type'), value: 'type' },
-              { label: gettext('Filter by fragment'), value: 'fragment' },
-              { label: gettext('Custom filter'), value: 'custom' }
-            ],
-            placeholder: gettext('Select a filter (required)'),
-            disabled: host.isFieldDisabled,
-            required: true,
-            change: () => host.onExecutionFilterChanged()
-          },
-          hide: !isOutbound
-        },
-        {
-          className: 'col-lg-4',
-          key: 'executionFilterValue',
-          type: 'input',
-          wrappers: ['c8y-form-field'],
-          props: {
-            disabled: host.isFieldDisabled,
-            required: true,
-            change: () => host.onExecutionFilterChanged()
-          },
-          expressions: {
-            // Undefined mode: nothing chosen yet, the value field would have no meaning.
-            hide: () => !isOutbound || !host.model.executionFilterMode || host.model.executionFilterMode === 'custom',
-            'props.label': () =>
-              host.translate(
-                host.model.executionFilterMode === 'fragment' ? gettext('Fragment') : gettext('Type')
-              )
-          }
-        },
-        // Custom filter: the expression as it is. The Templates step edits the same expression.
-        {
-          className: 'col-lg-4',
-          key: 'filterMapping',
-          type: 'd11r-jsonata-input',
-          wrappers: ['c8y-form-field'],
-          props: {
-            label: gettext('Filter expression'),
-            placeholder: "type = 'c8y_Event' and $exists(c8y_Temperature)",
-            disabled: host.isFieldDisabled,
-            required: false
-          },
-          expressions: {
-            hide: () => !isOutbound || host.model.executionFilterMode !== 'custom'
-          },
-          hooks: {
-            onInit: (field: FormlyFieldConfig) => {
-              // A saved mapping opens with its expression: check it now, not only after the first edit.
-              // Deferred: the control joins the form after this hook.
-              setTimeout(() => void host.validateCustomFilter(field.formControl.value));
-              field.formControl.valueChanges.pipe(
-                debounceTime(500),
-                distinctUntilChanged(),
-                takeUntil(host.destroy$)
-              ).subscribe(expression => host.onCustomFilterEdited(expression));
+            {
+              key: 'autoAckOperation',
+              type: 'switch',
+              wrappers: ['d11r-wrapper-form-field'],
+              props: switchProps(
+                gettext('Auto acknowledge'),
+                gettext('Auto acknowledge outbound operation.')
+              ),
+              expressions: { hide: () => isInbound || host.model.targetAPI !== API.OPERATION.name }
             }
-          }
+          ]
         },
-        {
-          className: 'col-lg-3',
-          key: 'createNonExistingDevice',
-          type: 'switch',
-          wrappers: ['d11r-wrapper-form-field'],
-          props: switchProps(
-            gettext('Create device'),
-            gettext(
-              'In case a MEAO (Measurement, Event, Alarm, Operation) is received and the referenced device does not yet exist, it can be created automatically.'
-            )
-          ),
-          expressions: { hide: () => isOutbound || host.model.targetAPI === API.INVENTORY.name }
-        },
-        {
-          className: 'col-lg-3',
-          key: 'updateExistingDevice',
-          type: 'switch',
-          wrappers: ['d11r-wrapper-form-field'],
-          props: switchProps(
-            gettext('Update existing device'),
-            gettext('Update the managed object of the device if it already exists.')
-          ),
-          expressions: { hide: () => isOutbound || host.model.targetAPI !== API.INVENTORY.name }
-        },
-        {
-          className: 'col-lg-3',
-          key: 'eventWithAttachment',
-          type: 'switch',
-          wrappers: ['d11r-wrapper-form-field'],
-          props: switchProps(
-            gettext('Event contains attachment'),
-            gettext('Event contains attachment, e.g. image, ... that is stored separately.')
-          ),
-          expressions: { hide: () => isOutbound || host.model.targetAPI !== API.EVENT.name }
-        },
-        {
-          className: 'col-lg-3',
-          key: 'autoAckOperation',
-          type: 'switch',
-          wrappers: ['d11r-wrapper-form-field'],
-          props: switchProps(
-            gettext('Auto acknowledge'),
-            gettext('Auto acknowledge outbound operation.')
-          ),
-          expressions: { hide: () => isInbound || host.model.targetAPI !== API.OPERATION.name }
-        }
+        // Outbound only: a structured way to write "Filter execution mapping". Source API, filter type and its
+        // value or expression share the row in thirds (4 + 4 + 4). The expression itself is edited in the
+        // Templates step.
+            {
+              className: 'col-lg-4',
+              key: 'executionFilterMode',
+              type: 'select',
+              wrappers: ['c8y-form-field'],
+              props: {
+                label: gettext('Execution filter'),
+                description: gettext(
+                  'Writes the "Filter execution mapping" of the Templates step: by type (<code>type = \'...\'</code>), by fragment (<code>$exists(...)</code>), or custom (empty, enter the expression there).'
+                ),
+                options: [
+                  { label: gettext('Filter by type'), value: 'type' },
+                  { label: gettext('Filter by fragment'), value: 'fragment' },
+                  { label: gettext('Custom filter'), value: 'custom' }
+                ],
+                placeholder: gettext('Select a filter (required)'),
+                disabled: host.isFieldDisabled,
+                required: true,
+                change: () => host.onExecutionFilterChanged()
+              },
+              hide: !isOutbound
+            },
+            {
+              className: 'col-lg-4',
+              key: 'executionFilterValue',
+              type: 'input',
+              wrappers: ['c8y-form-field'],
+              props: {
+                disabled: host.isFieldDisabled,
+                required: true,
+                change: () => host.onExecutionFilterChanged()
+              },
+              expressions: {
+                // Undefined mode: nothing chosen yet, the value field would have no meaning.
+                hide: () => !isOutbound || !host.model.executionFilterMode || host.model.executionFilterMode === 'custom',
+                'props.label': () =>
+                  host.translate(
+                    host.model.executionFilterMode === 'fragment' ? gettext('Fragment') : gettext('Type')
+                  )
+              }
+            },
+            // Custom filter: the expression as it is. The Templates step edits the same expression.,
+            {
+              className: 'col-lg-4',
+              key: 'filterMapping',
+              type: 'd11r-jsonata-input',
+              wrappers: ['c8y-form-field'],
+              props: {
+                label: gettext('Filter expression'),
+                placeholder: "type = 'c8y_Event' and $exists(c8y_Temperature)",
+                disabled: host.isFieldDisabled,
+                required: false
+              },
+              expressions: {
+                hide: () => !isOutbound || host.model.executionFilterMode !== 'custom'
+              },
+              hooks: {
+                onInit: (field: FormlyFieldConfig) => {
+                  // A saved mapping opens with its expression: check it now, not only after the first edit.
+                  // Deferred: the control joins the form after this hook.
+                  setTimeout(() => void host.validateCustomFilter(field.formControl.value));
+                  field.formControl.valueChanges.pipe(
+                    debounceTime(500),
+                    distinctUntilChanged(),
+                    takeUntil(host.destroy$)
+                  ).subscribe(expression => host.onCustomFilterEdited(expression));
+                }
+              }
+            }
       ]
     },
     {
       fieldGroupClassName: 'row',
       fieldGroup: [
         {
-          className: 'col-lg-6',
+          className: 'col-lg-4',
           key: 'useExternalId',
           type: 'switch',
           wrappers: ['d11r-wrapper-form-field'],
@@ -466,7 +437,7 @@ export function buildPropertyFields(host: PropertyFieldsHost): FormlyFieldConfig
           }
         },
         {
-          className: 'col-lg-6',
+          className: 'col-lg-4',
           key: 'externalIdType',
           type: 'input',
           wrappers: ['c8y-form-field'],
@@ -476,6 +447,41 @@ export function buildPropertyFields(host: PropertyFieldsHost): FormlyFieldConfig
             disabled: host.isFieldDisabled
           },
           expressions: { hide: (field) => !field.model.useExternalId }
+        },
+        {
+          className: 'col-lg-4',
+          key: 'createNonExistingDevice',
+          type: 'switch',
+          wrappers: ['d11r-wrapper-form-field'],
+          props: switchProps(
+            gettext('Create device'),
+            gettext(
+              'In case a MEAO (Measurement, Event, Alarm, Operation) is received and the referenced device does not yet exist, it can be created automatically.'
+            )
+          ),
+          expressions: { hide: () => isOutbound || host.model.targetAPI === API.INVENTORY.name }
+        },
+        {
+          className: 'col-lg-4',
+          key: 'updateExistingDevice',
+          type: 'switch',
+          wrappers: ['d11r-wrapper-form-field'],
+          props: switchProps(
+            gettext('Update existing device'),
+            gettext('Update the managed object of the device if it already exists.')
+          ),
+          expressions: { hide: () => isOutbound || host.model.targetAPI !== API.INVENTORY.name }
+        },
+        {
+          className: 'col-lg-4',
+          key: 'eventWithAttachment',
+          type: 'switch',
+          wrappers: ['d11r-wrapper-form-field'],
+          props: switchProps(
+            gettext('Event contains attachment'),
+            gettext('Event contains attachment, e.g. image, ... that is stored separately.')
+          ),
+          expressions: { hide: () => isOutbound || host.model.targetAPI !== API.EVENT.name }
         }
       ]
     },

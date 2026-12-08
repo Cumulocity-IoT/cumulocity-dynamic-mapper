@@ -49,15 +49,6 @@ export function buildMappingColumns(direction: Direction, openVersions: (row: Ma
       gridTrackSize: '24%'
     },
     {
-      header: gettext('Activate'),
-      name: 'active',
-      path: 'mapping.active',
-      filterable: false,
-      sortable: true,
-      cellRendererComponent: MappingStatusActivationRendererComponent,
-      gridTrackSize: '9%'
-    },
-    {
       name: 'identifier',
       header: gettext('Identifier'),
       path: 'mapping.identifier',
@@ -128,7 +119,16 @@ export function buildMappingColumns(direction: Direction, openVersions: (row: Ma
       // the Column interface, hence the cast, matching how the connector grid does it.
       callback: openVersions,
       gridTrackSize: '16%'
-    } as Column
+    } as Column,
+    {
+      header: gettext('Activate'),
+      name: 'active',
+      path: 'mapping.active',
+      filterable: false,
+      sortable: true,
+      cellRendererComponent: MappingStatusActivationRendererComponent,
+      gridTrackSize: '9%'
+    }
   ];
   return cols.filter((c): c is Column => !!c);
 }

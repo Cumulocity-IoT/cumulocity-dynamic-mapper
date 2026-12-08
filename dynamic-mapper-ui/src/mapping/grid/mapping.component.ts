@@ -106,7 +106,7 @@ import { provideGridPersistence } from '../../shared/misc/grid-persistence';
     // The grid freezes the column order it first saved and appends new columns at the end, so a
     // changed column layout never reaches users with a saved preference. Bump the version suffix
     // whenever the order in buildMappingColumns() changes; it resets saved sort/filter/page size once.
-    ...provideGridPersistence((url) => (url.includes('/mappings/inbound') ? 'mapping-inbound-v2' : 'mapping-outbound-v2')),
+    ...provideGridPersistence((url) => (url.includes('/mappings/inbound') ? 'mapping-inbound-v3' : 'mapping-outbound-v3')),
     MappingStepperService
   ],
 })

@@ -151,7 +151,9 @@ describe('MappingStepPropertiesComponent', () => {
     it('opens a new mapping with nothing chosen, and requires the choice and its value', async () => {
       const component = await outboundComponent('');
       expect(component.model.executionFilterMode).toBeUndefined();
-      const fields = (component.propertyFormlyFields as any[]).flatMap(f => f.fieldGroup ?? []);
+      const fields = (component.propertyFormlyFields as any[])
+        .flatMap(f => f.fieldGroup ?? [])
+        .flatMap(f => [f, ...(f.fieldGroup ?? [])]);
       const mode = fields.find(f => f.key === 'executionFilterMode');
       const value = fields.find(f => f.key === 'executionFilterValue');
       expect(mode.props.required).toBeTrue();
@@ -199,6 +201,7 @@ describe('MappingStepPropertiesComponent', () => {
       const component = await outboundComponent("type = 'a' and $exists(b)");
       const field = (component.propertyFormlyFields as any[])
         .flatMap(f => f.fieldGroup ?? [])
+        .flatMap(f => [f, ...(f.fieldGroup ?? [])])
         .find(f => f.key === 'filterMapping');
       expect(field.props.readonly).toBeFalsy();
       expect(field.expressions.hide()).toBeFalse();
