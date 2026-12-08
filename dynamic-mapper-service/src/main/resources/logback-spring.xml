@@ -76,6 +76,11 @@
 
     <appender name="OpenTelemetry"
               class="io.opentelemetry.instrumentation.logback.appender.v1_0.OpenTelemetryAppender">
+        <!-- Only WARN and above reach OTel: converting every INFO line (several per message with
+             logPayload) to an OTel log record costs CPU at high TPS. INFO stays on the console. -->
+        <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+            <level>WARN</level>
+        </filter>
         <mdcAttributesIncluded>mapperTenant</mdcAttributesIncluded>
     </appender>
 
