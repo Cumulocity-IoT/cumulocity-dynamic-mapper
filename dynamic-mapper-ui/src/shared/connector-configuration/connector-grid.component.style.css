@@ -36,3 +36,16 @@
     display: none !important;
   }
 }
+
+/* c8y-data-grid lays rows out as a CSS grid, so every cell stretches to the row height and its
+   content sticks to the top. Rows with two-line cells (Directions) then show name, status, type,
+   toggle and action buttons at different heights. Centre each cell's content vertically; scoped to
+   the connector grid. Same approach as the mapping grid (mapping.style.css). */
+d11r-mapping-connector-grid c8y-data-grid .table-data-grid .cdk-row > .cdk-cell:not(.hidden) {
+  display: flex;
+  align-items: center;
+}
+/* .btn-dot pins itself to the top of the cell (align-self: flex-start, margin: -10px 0). */
+d11r-mapping-connector-grid .table.table-data-grid .cdk-column-actions .btn-dot {
+  align-self: center;
+}

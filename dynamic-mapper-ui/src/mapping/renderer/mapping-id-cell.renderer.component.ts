@@ -27,7 +27,7 @@ import { MappingService } from '../core/mapping.service';
     <a href=""
       class="interact"
       [attr.data-cy]="'dm-mapping-id-' + context.item.id"
-      title="{{ context.item.id }} - {{ context.item.mapping.mappingType}} - {{ context.item.mapping.transformationType }}"
+      title="{{ context.value }} ({{ context.item.id }} - {{ context.item.mapping.mappingType}} - {{ context.item.mapping.transformationType }})"
       (click)="$event.preventDefault(); updateMapping()"
     >
       {{ context.value }}

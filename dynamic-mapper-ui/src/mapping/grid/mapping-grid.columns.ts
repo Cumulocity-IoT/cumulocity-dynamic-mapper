@@ -22,6 +22,7 @@ import { gettext } from '@c8y/ngx-components/gettext';
 import { API, Direction, LabelTaggedRendererComponent, Mapping, MappingEnriched } from '../../shared';
 import { MappingDeploymentRendererComponent } from '../renderer/mapping-deployment.renderer.component';
 import { MappingIdCellRendererComponent } from '../renderer/mapping-id-cell.renderer.component';
+import { MappingTransformationTypeRendererComponent } from '../renderer/mapping-transformation-type.renderer.component';
 import { MappingStatusActivationRendererComponent } from '../renderer/mapping-status-activation.renderer.component';
 import { StatusRendererComponent } from '../renderer/status.renderer.component';
 
@@ -45,7 +46,16 @@ export function buildMappingColumns(direction: Direction, openVersions: (row: Ma
       // Activate look broken. The default alphabetical order is produced by sorting the
       // rows below instead.
       visible: true,
-      gridTrackSize: '10%'
+      gridTrackSize: '24%'
+    },
+    {
+      header: gettext('Activate'),
+      name: 'active',
+      path: 'mapping.active',
+      filterable: false,
+      sortable: true,
+      cellRendererComponent: MappingStatusActivationRendererComponent,
+      gridTrackSize: '9%'
     },
     {
       name: 'identifier',
@@ -87,6 +97,16 @@ export function buildMappingColumns(direction: Direction, openVersions: (row: Ma
       gridTrackSize: '9%'
     },
     {
+      name: 'transformationType',
+      header: gettext('Type'),
+      path: 'mapping.transformationType',
+      filterable: true,
+      sortable: true,
+      dataType: ColumnDataType.TextShort,
+      cellRendererComponent: MappingTransformationTypeRendererComponent,
+      gridTrackSize: '10%'
+    },
+    {
       header: gettext('For connectors'),
       name: 'connectors',
       path: 'connectors',
@@ -108,16 +128,35 @@ export function buildMappingColumns(direction: Direction, openVersions: (row: Ma
       // the Column interface, hence the cast, matching how the connector grid does it.
       callback: openVersions,
       gridTrackSize: '16%'
-    } as Column,
-    {
-      header: gettext('Activate'),
-      name: 'active',
-      path: 'mapping.active',
-      filterable: false,
-      sortable: true,
-      cellRendererComponent: MappingStatusActivationRendererComponent,
-      gridTrackSize: '9%'
-    }
+    } as Column
   ];
   return cols.filter((c): c is Column => !!c);
+}
+
+/**
+ * The data grid lets several columns carry a sort order at once: clicking a second header does not
+ * clear the first, so arrows pile up and the earlier column stays the primary key. This keeps only
+ * the column the user clicked last.
+ *
+ * @param columns the grid's columns after the click
+ * @param previous sort order by column name before the click (empty on first call)
+ * @returns the columns to use (the same array when nothing needs clearing) and the new sort state
+ */
+export function keepLastSortedColumn(
+  columns: Column[],
+  previous: Record<string, string>
+): { columns: Column[]; state: Record<string, string> } {
+  const active = columns.filter(c => c.sortOrder === 'asc' || c.sortOrder === 'desc');
+  if (active.length === 0) {
+    return { columns, state: {} };
+  }
+  const chosen = active.find(c => previous[c.name as string] !== c.sortOrder) ?? active[active.length - 1];
+  const state = { [chosen.name as string]: chosen.sortOrder as string };
+  if (active.length === 1) {
+    return { columns, state };
+  }
+  return {
+    columns: columns.map(c => (active.includes(c) && c !== chosen ? { ...c, sortOrder: '' as Column['sortOrder'] } : c)),
+    state
+  };
 }

@@ -180,7 +180,7 @@ export class MappingVersionsCountComponent implements OnInit, OnDestroy {
         // rows in loadRows() instead.
         dataType: ColumnDataType.TextShort,
         cellRendererComponent: NameRendererComponent,
-        gridTrackSize: '30%',
+        gridTrackSize: '38%',
         visible: true
       },
       {
@@ -199,7 +199,7 @@ export class MappingVersionsCountComponent implements OnInit, OnDestroy {
         sortable: true,
         cellRendererComponent: VersionBadgeRendererComponent,
         dataType: ColumnDataType.Numeric,
-        gridTrackSize: '15%'
+        gridTrackSize: '12%'
       },
       {
         name: 'versionCount',
@@ -209,7 +209,7 @@ export class MappingVersionsCountComponent implements OnInit, OnDestroy {
         sortable: true,
         cellRendererComponent: NumberRendererComponent,
         dataType: ColumnDataType.Numeric,
-        gridTrackSize: '12%'
+        gridTrackSize: '9%'
       },
       {
         name: 'draftExists',

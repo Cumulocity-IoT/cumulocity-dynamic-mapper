@@ -88,7 +88,7 @@
 <div class="card content-fullpage d-col flex-grow">
   <div class="inner-scroll flex-grow">
     <div class="card-block">
-      <c8y-list-group class="p-l-24 p-r-24">
+      <c8y-list-group class="p-l-24 p-r-24 config-list">
         <form [formGroup]="serviceForm">
           @if (section == 'general') {
           @if (expertMode) {
@@ -111,7 +111,7 @@
             </div>
           </c8y-li>
           <c8y-li>
-            <c8y-li-icon icon="relay-home-automation"></c8y-li-icon>
+            <c8y-li-icon icon="lock"></c8y-li-icon>
             <div class="d-flex a-i-center">
               <div>
                 <p>{{ 'Device Isolation Cumulocity MQTT Service' | translate }}</p>
@@ -179,7 +179,7 @@
             </div>
           </c8y-li>
           <c8y-li>
-            <c8y-li-icon icon="alarm1"></c8y-li-icon>
+            <c8y-li-icon icon="timer"></c8y-li-icon>
             <div class="d-flex a-i-center">
               <div>
                 <p>{{ 'Maximum CPU time for Smart Function JavaScript code' | translate }}</p>
@@ -198,7 +198,7 @@
             </div>
           </c8y-li>
           <c8y-li>
-            <c8y-li-icon icon="alarm1"></c8y-li-icon>
+            <c8y-li-icon icon="hourglass"></c8y-li-icon>
             <div class="d-flex a-i-center">
               <div>
                 <p>{{ 'Maximum end-to-end processing time for Smart Functions' | translate }}</p>
@@ -252,7 +252,7 @@
           <c8y-li class="p-t-16">
             <div class="text-medium text-12 text-uppercase separator-bottom p-b-8">
               <span translate>JavaScript engine (advanced)</span>
-              <small class="text-muted" translate>Memory and warm-up trade-offs of the GraalVM engine. The defaults suit most tenants.</small>
+              <small class="text-muted config-section-hint" translate>Memory and warm-up trade-offs of the GraalVM engine. The defaults suit most tenants.</small>
             </div>
           </c8y-li>
           <c8y-li>
@@ -297,7 +297,7 @@
             </div>
           </c8y-li>
           <c8y-li>
-            <c8y-li-icon icon="numbered-list"></c8y-li-icon>
+            <c8y-li-icon icon="layers"></c8y-li-icon>
             <div class="d-flex a-i-center">
               <div>
                 <p>{{ 'GraalVM context pool size' | translate }}</p>
@@ -323,11 +323,11 @@
           <c8y-li class="p-t-16">
             <div class="text-medium text-12 text-uppercase separator-bottom p-b-8">
               <span translate>External ID caches</span>
-              <small class="text-muted" translate>Resolution of device external IDs to Cumulocity managed objects.</small>
+              <small class="text-muted config-section-hint" translate>Resolution of device external IDs to Cumulocity managed objects.</small>
             </div>
           </c8y-li>
           <c8y-li>
-            <c8y-li-icon icon="numbered-list"></c8y-li-icon>
+            <c8y-li-icon icon="database"></c8y-li-icon>
             <div class="d-flex a-i-center">
               <div>
                 <p>{{ 'Size inbound Id cache' | translate }}</p>
@@ -346,7 +346,7 @@
             </div>
           </c8y-li>
           <c8y-li>
-            <c8y-li-icon icon="time-machine"></c8y-li-icon>
+            <c8y-li-icon icon="history"></c8y-li-icon>
             <div class="d-flex a-i-center">
               <div>
                 <p>{{ 'Days lifetime inbound Id cache' | translate }}</p>
@@ -366,7 +366,7 @@
             </div>
           </c8y-li>
           <c8y-li>
-            <c8y-li-icon icon="numbered-list"></c8y-li-icon>
+            <c8y-li-icon icon="database"></c8y-li-icon>
             <div class="d-flex a-i-center">
               <div>
                 <p>{{ 'Size outbound Id cache' | translate }}</p>
@@ -386,7 +386,7 @@
             </div>
           </c8y-li>
           <c8y-li>
-            <c8y-li-icon icon="time-machine"></c8y-li-icon>
+            <c8y-li-icon icon="history"></c8y-li-icon>
             <div class="d-flex a-i-center">
               <div>
                 <p>{{ 'Days lifetime outbound Id cache' | translate }}</p>
@@ -408,11 +408,11 @@
           <c8y-li class="p-t-16">
             <div class="text-medium text-12 text-uppercase separator-bottom p-b-8">
               <span translate>Inventory cache</span>
-              <small class="text-muted" translate>Device metadata made available to mappings.</small>
+              <small class="text-muted config-section-hint" translate>Device metadata made available to mappings.</small>
             </div>
           </c8y-li>
           <c8y-li>
-            <c8y-li-icon icon="numbered-list"></c8y-li-icon>
+            <c8y-li-icon icon="database"></c8y-li-icon>
             <div class="d-flex a-i-center">
               <div>
                 <p>{{ 'Size inventory cache' | translate }}</p>
@@ -431,7 +431,7 @@
             </div>
           </c8y-li>
           <c8y-li>
-            <c8y-li-icon icon="time-machine"></c8y-li-icon>
+            <c8y-li-icon icon="history"></c8y-li-icon>
             <div class="d-flex a-i-center">
               <div>
                 <p>{{ 'Days lifetime inventory cache' | translate }}</p>
@@ -491,7 +491,7 @@
             </div>
           </c8y-li>
           <c8y-li>
-            <c8y-li-icon icon="time-machine"></c8y-li-icon>
+            <c8y-li-icon icon="history"></c8y-li-icon>
             <div class="d-flex a-i-center">
               <div>
                 <p>{{ 'Minutes lifetime flow state' | translate }}</p>
@@ -518,7 +518,7 @@
             </div>
           </c8y-li>
           <c8y-li>
-            <c8y-li-icon icon="exchange"></c8y-li-icon>
+            <c8y-li-icon icon="swap"></c8y-li-icon>
             <div class="d-flex a-i-center">
               <div>
                 <p>{{ 'Cache alias maps for SparkPlug B mappings' | translate }}</p>
@@ -544,7 +544,7 @@
           <c8y-li class="p-t-16">
             <div class="text-medium text-12 text-uppercase separator-bottom p-b-8">
               <span translate>Events published to Cumulocity</span>
-              <small class="text-muted" translate>What the mapper reports into the platform event log.</small>
+              <small class="text-muted config-section-hint" translate>What the mapper reports into the platform event log.</small>
             </div>
           </c8y-li>
           <c8y-li>
@@ -566,7 +566,7 @@
             </div>
           </c8y-li>
           <c8y-li>
-            <c8y-li-icon icon="c8y-usage-statistics"></c8y-li-icon>
+            <c8y-li-icon icon="pie-chart"></c8y-li-icon>
             <div class="d-flex a-i-center">
               <div>
                 <p>{{ 'Send mapping statistics' | translate }}</p>
@@ -623,7 +623,7 @@
           <c8y-li class="p-t-16">
             <div class="text-medium text-12 text-uppercase separator-bottom p-b-8">
               <span translate>Log verbosity</span>
-              <small class="text-muted" translate>Raise only while troubleshooting — verbose logging costs throughput.</small>
+              <small class="text-muted config-section-hint" translate>Raise only while troubleshooting — verbose logging costs throughput.</small>
             </div>
           </c8y-li>
           <c8y-li>
@@ -686,7 +686,7 @@
             <c8y-li class="p-t-16">
               <div class="text-medium text-12 text-uppercase separator-bottom p-b-8">
                 <span translate>Service logs</span>
-                <small class="text-muted" translate>The microservice log lines of this tenant that its administrators can read under Monitoring &gt; Service logs.</small>
+                <small class="text-muted config-section-hint" translate>The microservice log lines of this tenant that its administrators can read under Monitoring &gt; Service logs.</small>
               </div>
             </c8y-li>
             <c8y-li>
@@ -761,7 +761,7 @@
               </div>
             </c8y-li>
             <c8y-li>
-              <c8y-li-icon icon="list-numbered"></c8y-li-icon>
+              <c8y-li-icon icon="list"></c8y-li-icon>
               <div class="d-flex a-i-center">
                 <div>
                   <p>{{ 'Most lines per run' | translate }}</p>
@@ -791,7 +791,7 @@
               </div>
             </c8y-li>
             <c8y-li>
-              <c8y-li-icon icon="scissors"></c8y-li-icon>
+              <c8y-li-icon icon="ruler"></c8y-li-icon>
               <div class="d-flex a-i-center">
                 <div>
                   <p>{{ 'Longest single message' | translate }}</p>
@@ -821,7 +821,7 @@
               </div>
             </c8y-li>
             <c8y-li>
-              <c8y-li-icon icon="trash"></c8y-li-icon>
+              <c8y-li-icon icon="delete-bin"></c8y-li-icon>
               <div class="d-flex a-i-center">
                 <div>
                   <p>{{ 'Delete old stored lines' | translate }}</p>
@@ -859,7 +859,6 @@
           @if (aiCapabilitiesDisabled) {
           <c8y-li>
             <div class="alert alert-info m-t-8 m-b-8" data-cy="dm-ai-disabled-info">
-              <i c8yIcon="info"></i>
               {{ 'AI capabilities are disabled in this tenant.' | translate }}
             </div>
           </c8y-li>

@@ -22,3 +22,8 @@
 .card-header.separator {
   flex-direction: column;
 }
+/* Keeps the form readable on wide screens: full-width inputs are hard to scan. */
+.d11r-connector-form {
+  max-width: 760px;
+  margin-inline: auto;
+}

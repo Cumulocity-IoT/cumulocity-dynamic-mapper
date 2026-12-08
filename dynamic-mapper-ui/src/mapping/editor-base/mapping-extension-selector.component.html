@@ -28,7 +28,6 @@
   </div>
   } @else if (extensionItems().length === 0) {
   <div class="alert alert-info">
-    <i c8yIcon="info"></i>
     {{ 'No Java extensions available — upload one first' | translate }}
   </div>
   } @else {
@@ -58,7 +57,6 @@
     }
     @if (mapping()?.extension?.loaded === false) {
     <div class="alert alert-warning d-flex a-i-center g-8 m-t-8">
-      <i c8yIcon="exclamation-triangle"></i>
       <span>{{ mapping()?.extension?.message || ('This extension event is not loaded.' | translate) }}</span>
     </div>
     }

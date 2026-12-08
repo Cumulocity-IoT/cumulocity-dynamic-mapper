@@ -96,7 +96,7 @@ export const GRID_COLUMNS: Column[] = [
     visible: true,
     cellRendererComponent: ConnectorDetailCellRendererComponent,
     dataType: ColumnDataType.TextShort,
-    gridTrackSize: '30%'
+    gridTrackSize: '28%'
   },
   {
     name: 'status',
@@ -106,7 +106,7 @@ export const GRID_COLUMNS: Column[] = [
     sortable: true,
     cellRendererComponent: ConnectorStatusRendererComponent,
     dataType: ColumnDataType.TextShort,
-    gridTrackSize: '17%'
+    gridTrackSize: '15%'
   },
   {
     name: 'identifier',
@@ -126,7 +126,7 @@ export const GRID_COLUMNS: Column[] = [
     visible: true,
     cellRendererComponent: LabelTaggedRendererComponent,
     dataType: ColumnDataType.TextShort,
-    gridTrackSize: '15%'
+    gridTrackSize: '22%'
   },
   {
     name: 'supportedDirections',

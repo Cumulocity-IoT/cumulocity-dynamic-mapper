@@ -22,9 +22,6 @@ msgstr ""
 msgid "· Editing"
 msgstr ""
 
-msgid "{{ 'Select Payload Format and Transformation Type' | translate }}"
-msgstr ""
-
 msgid "{{ editMode ? 'Edit explorer session' : 'Start exploring messages' }}"
 msgstr ""
 
@@ -161,6 +158,9 @@ msgid "Add and select connector"
 msgstr ""
 
 msgid "Add connector"
+msgstr ""
+
+msgid "Add device type"
 msgstr ""
 
 msgid "Add extension"
@@ -512,8 +512,7 @@ msgstr ""
 
 msgid ""
 "Connectors of type Cumulocity MQTT Service - (device isolation) and Cumulocity MQTT Service - (tenant isolation)\n"
-"        can only be created once.\n"
-"        <br>"
+"        can only be created once."
 msgstr ""
 
 msgid "Console output"
@@ -1438,6 +1437,9 @@ msgstr ""
 msgid "Inventory filter"
 msgstr ""
 
+msgid "Java extension"
+msgstr ""
+
 msgid "Java Extension"
 msgstr ""
 
@@ -1924,6 +1926,9 @@ msgid "No valid JavaScript code was generated."
 msgstr ""
 
 msgid "No versions yet."
+msgstr ""
+
+msgid "Not deployed"
 msgstr ""
 
 msgid "Not in the inventory cache: {{attributes}}. The filter evaluates as if the device did not have it."
@@ -2495,6 +2500,9 @@ msgstr ""
 msgid "Service logs"
 msgstr ""
 
+msgid "Session settings"
+msgstr ""
+
 msgid "Session TTL (minutes)"
 msgstr ""
 
@@ -2727,6 +2735,9 @@ msgid "Substitution details"
 msgstr ""
 
 msgid "Substitutions"
+msgstr ""
+
+msgid "Substitutions (legacy)"
 msgstr ""
 
 msgid "Substitutions defining the device identifier are marked as \"Device identifier\". Before adding a substitution target and source property in templates have to be selected."

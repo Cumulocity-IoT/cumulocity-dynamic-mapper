@@ -50,3 +50,32 @@
   min-width: 0;
   width: 100%;
 }
+
+/* A 1300px-wide row puts the toggle far from its label. Keep the settings list a readable width. */
+.config-list {
+  display: block;
+  max-width: 1040px;
+  margin-inline: auto;
+}
+
+/* The hint under a section title sits in the uppercase title row: put it on its own line and
+   undo the inherited upper-casing and weight so it reads as a sentence, not part of the title. */
+.config-section-hint {
+  display: block;
+  margin-top: 4px;
+  text-transform: none;
+  font-weight: normal;
+}
+
+/* Cached-fragments list: only the last row carries the "add" button, so its input was narrower
+   than the rows above. Reserve the same space for the buttons on every row so the inputs line up. Left-aligned, so the minus buttons form one column and the plus
+   sits to the right of the last row's minus.
+   ::ng-deep because the buttons live in the c8y-input-group-list component's own template. */
+:host ::ng-deep .config-control-col c8y-input-group-list .input-group-btn {
+  display: flex;
+  justify-content: flex-start;
+  flex: none;
+  width: 88px;
+  text-align: left;
+  white-space: nowrap;
+}

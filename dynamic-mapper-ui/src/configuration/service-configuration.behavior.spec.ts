@@ -95,6 +95,13 @@ describe('ServiceConfigurationComponent behavior', () => {
       component.ngOnDestroy();
     });
 
+    it('is not dirty before the configuration has loaded, so Save stays disabled', () => {
+      const component = create();
+
+      expect(component.isDirty).toBeFalse();
+      component.ngOnDestroy();
+    });
+
     it('shows one empty row when no fragments are configured', async () => {
       loaded.inventoryFragmentsToCache = undefined;
       const component = create();

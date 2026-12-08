@@ -135,7 +135,6 @@
   <!-- Error State -->
   @if (error$ | async; as error) {
   <div class="alert alert-danger m-24">
-    <i c8yIcon="exclamation-circle"></i>
     {{ error }}
       <button class="btn btn-link pull-right" (click)="onFilterMappingServiceEventSelect(filterForm.get('type')?.value)" translate>
       Retry
@@ -191,45 +190,45 @@
             </div>
             <div class="col-md-2">
               @if (getEventMetadata(event); as metadata) {
-              <span class="text-10 label label-default" [title]="metadata.description">
+              <span class="text-12 label label-default" [title]="metadata.description">
                 {{ metadata.componentDisplayName }}
               </span>
               } @else {
-              <span class="text-10 label label-default" translate>Unknown</span>
+              <span class="text-12 label label-default" translate>Unknown</span>
               }
             </div>
             <div class="col-md-1">
               @if (getSeverity(event); as severity) {
               @if (severity === 'info') {
-              <span class="text-10 text-muted">{{ 'Info' | translate }}</span>
+              <span class="text-12 text-muted">{{ 'Info' | translate }}</span>
               } @else {
-              <span class="text-10 label" [ngClass]="getSeverityClass(severity)">{{ severity | titlecase }}</span>
+              <span class="text-12 label" [ngClass]="getSeverityClass(severity)">{{ severity | titlecase }}</span>
               }
               }
             </div>
             <div class="col-md-3">
               @if (getSubject(event); as subject) {
-              <span class="text-10 label label-primary">{{ subject }}</span>
+              <span class="text-12 label label-primary d-inline-block text-truncate" style="max-width: 100%; vertical-align: middle;" [title]="subject">{{ subject }}</span>
               } @else {
               <span class="text-muted">–</span>
               }
               @if (getConnectorStatusHistory(event); as connectorStatusHistory) {
               @if (connectorStatusHistory.historyTruncated) {
-              <span class="text-10 label label-default m-l-4"
+              <span class="text-12 label label-default m-l-4"
                 [title]="'Showing the {{shown}} most recent of {{total}} status transitions in this session' | translate: { shown: connectorStatusHistory.history.length, total: connectorStatusHistory.history.length + connectorStatusHistory.historyOmittedCount }">
                 {{ connectorStatusHistory.history.length }}{{ connectorStatusHistory.historyTruncated ? '+' : '' }} {{ connectorStatusHistory.history.length === 1 && !connectorStatusHistory.historyTruncated ? 'event' : 'events' }}
               </span>
               } @else {
-              <span class="text-10 label label-default m-l-4"
+              <span class="text-12 label label-default m-l-4"
                 [title]="'Number of status transitions bundled into this session' | translate">
                 {{ connectorStatusHistory.history.length }}{{ connectorStatusHistory.historyTruncated ? '+' : '' }} {{ connectorStatusHistory.history.length === 1 && !connectorStatusHistory.historyTruncated ? 'event' : 'events' }}
               </span>
               }
               @if (!connectorStatusHistory.sessionClosed) {
-              <span class="text-10 label label-info m-l-4" translate>open</span>
+              <span class="text-12 label label-info m-l-4" translate>open</span>
               }
               @if (connectorStatusHistory.hadError) {
-              <span class="text-10 m-l-4" title="{{ 'This session had an error-driven transition (unexpected disconnect, retry, or failure)' | translate }}">
+              <span class="text-12 m-l-4" title="{{ 'This session had an error-driven transition (unexpected disconnect, retry, or failure)' | translate }}">
                 <i c8yIcon="exclamation-triangle" class="text-danger"></i>
               </span>
               }
@@ -240,7 +239,8 @@
             @if (getConnectorStatusHistory(event); as connectorStatusHistory) {
             <d11r-connector-status-history [history]="connectorStatusHistory"></d11r-connector-status-history>
             } @else {
-            <small>{{event | filterJson:['self', 'source', 'creationTime', 'lastUpdated']:true | json}}</small>
+            <pre class="font-monospace text-12 m-b-0 p-8 bg-level-1" style="white-space: pre-wrap; word-break: break-word; max-height: 360px; overflow: auto;"
+              data-cy="dm-service-event-details">{{event | filterJson:['self', 'source', 'creationTime', 'lastUpdated']:true | json}}</pre>
             }
           </c8y-list-item-collapse>
         </c8y-li>

@@ -78,7 +78,7 @@
   <div class="card-block content-fullpage border-top border-bottom">
     <c8y-data-grid #mappingGrid [configureColumnsEnabled]="false" [title]="'Mappings' | translate" [selectable]="true"
       [columns]="columnsMappings" [bulkActionControls]="bulkActionControls" [rows]="mappingsEnriched$ | async"
-      [pagination]="pagination" [actionControls]="actionControls">
+      [pagination]="pagination" [actionControls]="actionControls" (onSort)="onSort($event)">
       <c8y-ui-empty-state [icon]="'c8y-icon dlt-c8y-icon-rules'" [title]="'No mappings exist.' | translate" [subtitle]="
       'Create your first mapping.' | translate
     " [horizontal]="true"> <button class="btn btn-link m-t-16" data-cy="dm-mapping-add-empty" title="{{ 'Add mapping' | translate }}"

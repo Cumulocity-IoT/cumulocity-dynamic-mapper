@@ -66,7 +66,7 @@ import { CopySource, CopySourceModalComponent } from './copy-source-modal/copy-s
 import { MappingBulkOperationsService } from '../core/mapping-bulk-operations.service';
 import { ExplorerMappingHandoffService } from '../core/explorer-mapping-handoff.service';
 import { SubscriptionSuggestions } from '../step-subscription/outbound-subscription-selection.model';
-import { buildMappingColumns } from './mapping-grid.columns';
+import { buildMappingColumns, keepLastSortedColumn } from './mapping-grid.columns';
 import { buildNewMapping, ExplorerPreFill } from './new-mapping.factory';
 import { SubscriptionService } from '../core/subscription.service';
 import { ImportMappingsComponent } from '../import/import-mappings.component';
@@ -103,7 +103,10 @@ import { provideGridPersistence } from '../../shared/misc/grid-persistence';
   // so it needs its own MappingStepperService — the child provides its own instance for its
   // editing state, and commitMapping() keeps none.
   providers: [
-    ...provideGridPersistence((url) => (url.includes('/mappings/inbound') ? 'mapping-inbound' : 'mapping-outbound')),
+    // The grid freezes the column order it first saved and appends new columns at the end, so a
+    // changed column layout never reaches users with a saved preference. Bump the version suffix
+    // whenever the order in buildMappingColumns() changes; it resets saved sort/filter/page size once.
+    ...provideGridPersistence((url) => (url.includes('/mappings/inbound') ? 'mapping-inbound-v2' : 'mapping-outbound-v2')),
     MappingStepperService
   ],
 })
@@ -277,6 +280,21 @@ export class MappingComponent implements OnInit, OnDestroy {
       this.isLoading = false;
     }
 
+  }
+
+  private lastSortState: Record<string, string> = {};
+
+  /** Keeps a single sorted column; see {@link keepLastSortedColumn}. Runs before the grid reloads. */
+  onSort(config: { columns?: { name?: string; sortOrder?: string }[] }): void {
+    const grid = this.mappingGrid();
+    if (!grid) {
+      return;
+    }
+    const { columns, state } = keepLastSortedColumn(grid.columns, this.lastSortState);
+    this.lastSortState = state;
+    if (columns !== grid.columns) {
+      grid.columns = columns;
+    }
   }
 
   /** Default row order for the grid; see the 'name' column in {@link getColumnsMappings}. */

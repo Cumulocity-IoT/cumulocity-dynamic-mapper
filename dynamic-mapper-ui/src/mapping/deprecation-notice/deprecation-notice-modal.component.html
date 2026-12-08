@@ -29,7 +29,6 @@
 
   <div class="p-24 animated fadeIn">
     <div class="alert alert-info" style="min-width:stretch">
-      <i c8yIcon="info-circle" class="m-r-8"></i>
       <strong>{{ 'Removed in 6.4.0: ' | translate }}</strong>
       {{ 'The message recording (formerly “snooping”) feature has been removed. It is replaced by the ' | translate }}
       <strong>{{ 'Message Explorer' | translate }}</strong>
@@ -46,7 +45,6 @@
     <!-- Previous deprecation: SUBSTITUTION_AS_CODE removed in 6.3.0 -->
     @if (needsSubstitutionMigration) {
     <div class="alert alert-danger m-t-24" style="min-width:stretch">
-      <i c8yIcon="warning" class="m-r-8"></i>
       <strong>{{ 'Action required — removed in 6.3.0: ' | translate }}</strong>
       {{ 'The transformation type ' | translate }}
       <strong>{{ 'Substitution as JavaScript (SUBSTITUTION_AS_CODE)' | translate }}</strong>
@@ -56,7 +54,6 @@
     </div>
     } @else {
     <div class="alert alert-info m-t-24" style="min-width:stretch">
-      <i c8yIcon="info-circle" class="m-r-8"></i>
       <strong>{{ 'Already removed in 6.3.0: ' | translate }}</strong>
       {{ 'The transformation type ' | translate }}
       <strong>{{ 'Substitution as JavaScript (SUBSTITUTION_AS_CODE)' | translate }}</strong>

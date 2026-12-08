@@ -34,6 +34,11 @@ import { CellRendererContext, CoreModule } from '@c8y/ngx-components';
         <span class="text-12 tag tag--danger" [attr.data-cy]="'dm-mapping-deployment-none-' + context.item.id">No active connector</span>
       </div>
     }
+    @if (showNotDeployed) {
+      <div>
+        <span class="text-12 tag tag--default" [attr.data-cy]="'dm-mapping-deployment-inactive-' + context.item.id">{{ 'Not deployed' | translate }}</span>
+      </div>
+    }
     `,
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
@@ -48,5 +53,10 @@ export class MappingDeploymentRendererComponent {
 
   get showNoConnectorWarning(): boolean {
     return this.context.item.mapping.active && !this.connectors;
+  }
+
+  /** Inactive mapping without connectors: say so instead of leaving the cell blank. */
+  get showNotDeployed(): boolean {
+    return !this.context.item.mapping.active && !this.connectors;
   }
 }
