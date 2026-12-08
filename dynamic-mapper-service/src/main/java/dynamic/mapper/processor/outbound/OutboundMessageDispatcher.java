@@ -95,7 +95,8 @@ public class OutboundMessageDispatcher implements NotificationCallback {
                 .tag("connectorName", connectorNameTag)
                 .tag("connectorType", connectorTypeTag)
                 .description("Processing time of outbound messages")
-                .publishPercentileHistogram()
+                // TEMP perf test: histogram disabled, re-enable after the CPU comparison
+                // .publishPercentileHistogram()
                 .register(Metrics.globalRegistry);
         this.outboundProcessingCounter = Counter.builder("dynmapper_outbound_message_total")
                 .tag("tenant", connectorClient.getTenant()).description("Total number of outbound messages")

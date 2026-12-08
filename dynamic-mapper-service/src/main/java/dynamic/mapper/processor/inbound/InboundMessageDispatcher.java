@@ -89,7 +89,8 @@ public class InboundMessageDispatcher implements GenericMessageCallback {
                 .tag("connectorName", connectorNameTag)
                 .tag("connectorType", connectorTypeTag)
                 .description("Processing time of inbound messages")
-                .publishPercentileHistogram()
+                // TEMP perf test: histogram disabled, re-enable after the CPU comparison
+                // .publishPercentileHistogram()
                 .register(Metrics.globalRegistry);
         this.inboundProcessingCounter = Counter.builder("dynmapper_inbound_message_total")
                 .tag("tenant", connectorClient.getTenant()).description("Total number of inbound messages")
