@@ -35,6 +35,9 @@
 
     <appender name="OpenTelemetry"
               class="io.opentelemetry.instrumentation.logback.appender.v1_0.OpenTelemetryAppender">
+        <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+            <level>WARN</level>
+        </filter>
         <mdcAttributesIncluded>mapperTenant</mdcAttributesIncluded>
     </appender>
 
