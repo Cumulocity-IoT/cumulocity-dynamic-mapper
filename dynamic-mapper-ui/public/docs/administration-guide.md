@@ -109,7 +109,7 @@ For problems that do not appear there, see
 | **Clear flow state** | Service configuration, **Caching** tab | To reset the state kept by Smart Function and Java Extension mappings. |
 | **Rotate GraalVM Engine** | Service configuration, **Processing** tab | To release memory held by the JavaScript engine. |
 | **Reload mappings in service**, **Reset deployment cache** | **⋮** menu on the mapping page | After a change that the service did not pick up. |
-| **Init internal code templates** | **⋮** menu on the code templates page | After an upgrade, to restore system templates to their defaults. Your own templates are not changed. |
+| **Restore factory templates** | **⋮** menu on the code templates page | After an upgrade, to restore system templates to their defaults. Your own templates are not changed. |
 
 **Handle a broker outage.** Inbound messages are redelivered by the broker where the connector supports it. Outbound
 messages are held while a broker is down and sent when it returns. The behavior differs per connector. See
@@ -131,7 +131,7 @@ store. <!-- TODO(owner): confirm whether connector configuration export is avail
 
 1. Export the service configuration and all mappings, as described above.
 2. Upload the new `dynamic-mapper-service-*.zip` as a new version of the microservice, and update the web application.
-3. After the upgrade, open the code templates page and select **Init internal code templates**. Tenants keep the system
+3. After the upgrade, open the code templates page and select **Restore factory templates**. Tenants keep the system
    templates they had stored, so new defaults appear only after this step.
 4. Open **Monitoring** and check that the connectors reconnect and that the error counts stay at zero.
 

@@ -219,6 +219,7 @@ public class ExplorerService {
             // If a specific device is requested, create a dedicated Notification 2.0 subscription
             // independent of STATIC/DYNAMIC subscriptions, so notifications arrive even when
             // no outbound mapping exists for that device.
+            Map<String, java.util.concurrent.Future<?>> pending = new java.util.LinkedHashMap<>();
             if (resolvedSourceId != null) {
                 ManagedObjectRepresentation mor = c8yAgent.getManagedObjectForId(tenant, resolvedSourceId, false);
                 if (mor != null) {
@@ -231,8 +232,8 @@ public class ExplorerService {
                     if (resolvedDevices.isEmpty()) {
                         // MO didn't look like a device or group (missing c8y_IsDevice/c8y_IsDeviceGroup
                         // fragment) — fall back to subscribing to it directly.
-                        notificationSubscriber.subscribeDeviceAndConnect(tenant, mor, API.ALL,
-                                Utils.EXPLORER_DEVICE_SUBSCRIPTION);
+                        pending.put(resolvedSourceId, notificationSubscriber.subscribeDeviceAndConnect(tenant, mor,
+                                API.ALL, Utils.EXPLORER_DEVICE_SUBSCRIPTION));
                         session.addSubscribedDeviceId(resolvedSourceId);
                     } else {
                         for (Device device : resolvedDevices) {
@@ -240,15 +241,18 @@ public class ExplorerService {
                                     ? mor
                                     : c8yAgent.getManagedObjectForId(tenant, device.getId(), false);
                             if (deviceMor != null) {
-                                notificationSubscriber.subscribeDeviceAndConnect(tenant, deviceMor, API.ALL,
-                                        Utils.EXPLORER_DEVICE_SUBSCRIPTION);
+                                pending.put(device.getId(), notificationSubscriber.subscribeDeviceAndConnect(
+                                        tenant, deviceMor, API.ALL, Utils.EXPLORER_DEVICE_SUBSCRIPTION));
                                 session.addSubscribedDeviceId(device.getId());
                             }
                         }
                     }
-                    // Also open a subscriber WebSocket for this session so events actually arrive
-                    recordWebSocketOutcome(tenant, session, notificationSubscriber
-                            .initializeExplorerDeviceClient(tenant, sessionId, session::setSubscriptionWarning));
+                    // Also open a subscriber WebSocket for this session so events actually arrive,
+                    // but only once the subscriptions exist: they are created asynchronously.
+                    String subscribeFailure = awaitExplorerSubscriptions(tenant, pending);
+                    String wsFailure = notificationSubscriber
+                            .initializeExplorerDeviceClient(tenant, sessionId, session::setSubscriptionWarning);
+                    recordWebSocketOutcome(tenant, session, wsFailure != null ? wsFailure : subscribeFailure);
                     log.info("{} - Explorer subscription created for source {} ({} device(s))",
                             tenant, resolvedSourceId, session.getSubscribedDeviceCount());
                 } else {
@@ -263,13 +267,15 @@ public class ExplorerService {
                         c8yAgent.getManagedObjectsByType(tenant, resolvedDeviceType, false);
                 for (ManagedObjectRepresentation deviceMor : deviceMors) {
                     String devId = deviceMor.getId().getValue();
-                    notificationSubscriber.subscribeDeviceAndConnect(tenant, deviceMor, API.ALL,
-                            Utils.EXPLORER_DEVICE_SUBSCRIPTION);
+                    pending.put(devId, notificationSubscriber.subscribeDeviceAndConnect(tenant, deviceMor,
+                            API.ALL, Utils.EXPLORER_DEVICE_SUBSCRIPTION));
                     session.addSubscribedDeviceId(devId);
                 }
                 if (session.hasSubscribedDevices()) {
-                    recordWebSocketOutcome(tenant, session, notificationSubscriber
-                            .initializeExplorerDeviceClient(tenant, sessionId, session::setSubscriptionWarning));
+                    String subscribeFailure = awaitExplorerSubscriptions(tenant, pending);
+                    String wsFailure = notificationSubscriber
+                            .initializeExplorerDeviceClient(tenant, sessionId, session::setSubscriptionWarning);
+                    recordWebSocketOutcome(tenant, session, wsFailure != null ? wsFailure : subscribeFailure);
                     log.info("{} - Explorer subscribed {} devices of type {} for session {}",
                             tenant, session.getSubscribedDeviceCount(), resolvedDeviceType, sessionId);
                 } else {
@@ -340,6 +346,43 @@ public class ExplorerService {
         }
 
         return sessionId;
+    }
+
+    private static final long EXPLORER_SUBSCRIBE_AWAIT_SECONDS = 15;
+
+    /**
+     * Waits for the asynchronous Notification 2.0 subscriptions of an explorer session. The WebSocket must
+     * not open before they exist, and a failed creation would otherwise leave a session that looks healthy
+     * but never receives anything. A {@code null} result is a skip (already covered), not a failure.
+     *
+     * @return a description of what went wrong, or {@code null}
+     */
+    private String awaitExplorerSubscriptions(String tenant, Map<String, java.util.concurrent.Future<?>> pending) {
+        List<String> failed = new java.util.ArrayList<>();
+        boolean timedOut = false;
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(EXPLORER_SUBSCRIBE_AWAIT_SECONDS);
+        for (Map.Entry<String, java.util.concurrent.Future<?>> entry : pending.entrySet()) {
+            if (entry.getValue() == null) {
+                continue;
+            }
+            try {
+                entry.getValue().get(Math.max(1, deadline - System.nanoTime()), java.util.concurrent.TimeUnit.NANOSECONDS);
+            } catch (java.util.concurrent.TimeoutException e) {
+                timedOut = true;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                timedOut = true;
+                break;
+            } catch (Exception e) {
+                log.warn("{} - Explorer subscription for device {} failed: {}", tenant, entry.getKey(), e.getMessage());
+                failed.add(entry.getKey());
+            }
+        }
+        if (!failed.isEmpty()) {
+            return "The Notification 2.0 subscription could not be created for device(s) " + String.join(", ", failed)
+                    + ", so no messages are received for them.";
+        }
+        return timedOut ? "Creating the Notification 2.0 subscription is taking longer than expected; messages may be missing at first." : null;
     }
 
     /** Keeps why an outbound session's WebSocket did not open, so the UI shows it instead of an idle session. */

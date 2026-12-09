@@ -37,21 +37,21 @@ export class CodeTemplateTabFactory implements TabFactory {
       tabs.push({
         path: `c8y-pkg-dynamic-mapper/${NODE3}/codeTemplate/INBOUND_SMART_FUNCTION`,
         priority: 980,
-        label: gettext('Inbound (Smart Function JavaScript)'),
+        label: gettext('Inbound'),
         icon: 'swipe-right',
         orientation: 'horizontal'
       } as Tab);
       tabs.push({
         path: `c8y-pkg-dynamic-mapper/${NODE3}/codeTemplate/OUTBOUND_SMART_FUNCTION`,
         priority: 970,
-        label: gettext('Outbound (Smart Function JavaScript)'),
+        label: gettext('Outbound'),
         icon: 'swipe-left',
         orientation: 'horizontal'
       } as Tab);
       tabs.push({
         path: `c8y-pkg-dynamic-mapper/${NODE3}/codeTemplate/others`,
         priority: 960,
-        label: gettext('System, shared'),
+        label: gettext('Shared and system code'),
         icon: 'processor',
         orientation: 'horizontal'
       } as Tab);

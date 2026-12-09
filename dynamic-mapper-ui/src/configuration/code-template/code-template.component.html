@@ -25,15 +25,22 @@
   <div class="d-flex">
     <div class="c8y-select-wrapper" style="max-width: 500px">
       <select class="form-control" (change)="onSelectCodeTemplate()" [(ngModel)]="template" name="templateSelect"
-        required>
+        [attr.aria-label]="'Code template' | translate" required>
+        @if (!template) {
         <option [ngValue]="null" disabled translate>Select template...</option>
+        }
         @for (item of codeTemplateEntries$ | async; track item) {
         <option [ngValue]="item.key">
-          {{ item.name }} ({{ item.readonly ? 'read-only' : 'editable' }})
+          {{ item.name | translate }}
         </option>
         }
       </select>
     </div>
+    @if (codeTemplateDecoded?.readonly) {
+    <span class="label label-default m-l-8 a-s-center" data-cy="dm-code-template-readonly-chip">
+      <i c8yIcon="lock" class="m-r-4"></i>{{ 'Read-only' | translate }}
+    </span>
+    }
   </div>
 </c8y-action-bar-item>
 
@@ -44,12 +51,12 @@
     <span>{{ 'AI Assistant' | translate }}</span>
   </button>
   }
-  <button class="btn btn-link" title="{{ 'Rename the template and edit its description' | translate }}" (click)="onRenameCodeTemplate()"
+  <button class="btn btn-link" title="{{ (codeTemplateDecoded?.internal ? readonlyHint : !feature?.userHasMappingAdminRole ? noAdminHint : 'Rename the template and edit its description') | translate }}" (click)="onRenameCodeTemplate()"
     [disabled]="codeTemplateDecoded?.internal || !feature?.userHasMappingAdminRole">
     <i c8yIcon="edit"></i>
     {{ 'Rename' | translate }}
   </button>
-  <button class="btn btn-link" title="{{ 'Duplicate' | translate }}" (click)="onDuplicateCodeTemplate()"
+  <button class="btn btn-link" title="{{ (!feature?.userHasMappingAdminRole ? noAdminHint : codeTemplateDecoded?.templateType === TemplateType.SHARED || codeTemplateDecoded?.templateType === TemplateType.SYSTEM ? 'Shared and system code cannot be duplicated.' : 'Duplicate') | translate }}" (click)="onDuplicateCodeTemplate()"
     [disabled]="codeTemplateDecoded?.templateType === TemplateType.SHARED || codeTemplateDecoded?.templateType === TemplateType.SYSTEM || !feature?.userHasMappingAdminRole">
     <i c8yIcon="duplicate"></i>
     {{ 'Duplicate' | translate }}
@@ -61,18 +68,18 @@
 </c8y-action-bar-item>
 <c8y-action-bar-item [placement]="'more'" [priority]="-100">
   <button
-    title="{{ 'Delete this custom template permanently. System templates cannot be deleted — use Init internal code templates to restore them.' | translate }}"
-    (click)="onDeleteCodeTemplate()" [disabled]="codeTemplateDecoded?.internal || !feature?.userHasMappingAdminRole">
-    <i c8yIcon="minus-circle"></i>
-    {{ 'Delete' | translate }}
+    title="{{ 'Restores all read-only system templates (SHARED, SYSTEM, and built-in transformation types) to their factory defaults. Custom templates you created are not affected.' | translate }}"
+    (click)="onInitSystemCodeTemplate()" [disabled]="!feature?.userHasMappingAdminRole">
+    <i c8yIcon="reset"></i>
+    {{ 'Restore factory templates' | translate }}
   </button>
 </c8y-action-bar-item>
 <c8y-action-bar-item [placement]="'more'" [priority]="-200">
   <button
-    title="{{ 'Restores all read-only system templates (SHARED, SYSTEM, and built-in transformation types) to their factory defaults. Custom templates you created are not affected.' | translate }}"
-    (click)="onInitSystemCodeTemplate()" [disabled]="!feature?.userHasMappingAdminRole">
-    <i c8yIcon="reset"></i>
-    {{ 'Init internal code templates' | translate }}
+    title="{{ (codeTemplateDecoded?.internal ? 'System templates cannot be deleted. Use Restore factory templates to reset them.' : 'Delete this custom template permanently.') | translate }}"
+    (click)="onDeleteCodeTemplate()" [disabled]="codeTemplateDecoded?.internal || !feature?.userHasMappingAdminRole">
+    <i c8yIcon="delete"></i>
+    {{ 'Delete' | translate }}
   </button>
 </c8y-action-bar-item>
 <c8y-action-bar-item [placement]="'right'">
@@ -91,9 +98,16 @@
     (ngModelChange)="onValueCodeChange($event)" (editorInit)="registerCompletionProvider()" class="form-control fit-h">
   </c8y-editor>
 
-  <div class="card-footer separator p-24 text-center flex-no-shrink">
+  <div class="card-footer separator p-t-8 p-b-8 p-l-16 p-r-16 d-flex a-i-center j-c-center gap-16 flex-no-shrink">
+    @if (isDirty && !codeTemplateDecoded?.readonly) {
+    <span class="text-warning" data-cy="dm-code-template-unsaved">{{ 'Unsaved changes' | translate }}</span>
+    <button type="button" name="discard" class="btn btn-default" (click)="onDiscardChanges()" translate>
+      Discard changes
+    </button>
+    }
     <button type="button" name="save" class="btn btn-primary" (click)="onSaveCodeTemplate()"
-      [disabled]="codeTemplateDecoded?.readonly || !feature?.userHasMappingAdminRole || !isDirty" translate>
+      [disabled]="codeTemplateDecoded?.readonly || !feature?.userHasMappingAdminRole || !isDirty"
+      [title]="(codeTemplateDecoded?.readonly ? readonlyHint : !feature?.userHasMappingAdminRole ? noAdminHint : '') | translate" translate>
       Save
     </button>
   </div>

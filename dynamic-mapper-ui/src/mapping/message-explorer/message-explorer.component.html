@@ -110,12 +110,12 @@
 <div class="elevation-sm p-12">
 
   @if (sessionId) {
-    <div class="alert d-flex a-i-center g-8 m-b-8" [class.alert-info]="!paused" [class.alert-warning]="paused" style="min-width: stretch;">
+    <div class="alert d-flex a-i-center gap-8 m-b-8" [class.alert-info]="!paused" [class.alert-warning]="paused" style="min-width: stretch;">
       <i [c8yIcon]="paused ? 'pause' : 'c8y-data-explorer'"></i>
       <!-- One flex row of label/value pairs instead of inline text with commas: Angular drops whitespace-only text
            nodes between elements, which glued "connector:" to its value, and a comma at the start of a line
            collapsed into " ," (or doubled up). The gap between the pairs does the separating. -->
-      <span class="d-flex a-i-center flex-wrap g-24">
+      <span class="d-flex a-i-center flex-wrap gap-8" style="column-gap: 24px">
         <strong>{{ paused ? ('Paused' | translate) : ('Active session' | translate) }}</strong>
         <span class="label" [class.label-success]="sessionDirection === 'INBOUND'" [class.label-info]="sessionDirection === 'OUTBOUND'">
           <i [c8yIcon]="sessionDirection === 'OUTBOUND' ? 'arrow-up' : 'arrow-down'"></i>
@@ -149,7 +149,7 @@
   }
 
   @if (sessionId && sessionSubscriptionWarning) {
-    <div class="alert alert-danger d-flex a-i-center g-8 m-b-8" style="min-width: stretch;">
+    <div class="alert alert-danger d-flex a-i-center gap-8 m-b-8" style="min-width: stretch;">
       <span>
         <strong translate>Subscription problem</strong>
         &mdash;
@@ -178,9 +178,11 @@
 
   <!-- ---- Message list ------------------------------------------------------ -->
   @if (messages.length > 0) {
-    <p class="text-muted small m-b-8" translate>
-      Select 2 to {{ maxSamples }} messages of the same type, for example only JSON or only binary, to generate one Smart Function with AI from all of them.
-    </p>
+    @if (sessionDirection !== 'OUTBOUND') {
+      <p class="text-muted small m-b-8 p-l-16 p-r-16" translate>
+        Select 2 to {{ maxSamples }} messages of the same type, for example only JSON or only binary, to generate one Smart Function with AI from all of them.
+      </p>
+    }
     <c8y-data-grid
       [title]="'Messages' | translate"
       [columns]="columns"

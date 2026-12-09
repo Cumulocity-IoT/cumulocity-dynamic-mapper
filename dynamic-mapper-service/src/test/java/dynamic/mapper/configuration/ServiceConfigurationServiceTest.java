@@ -516,7 +516,7 @@ class ServiceConfigurationServiceTest {
 
     /**
      * The whole point: an upgraded tenant must pick up a corrected SYSTEM template without anyone
-     * clicking "Init internal code templates". Before this, addMissingInternalTemplates() only added
+     * clicking "Restore factory templates". Before this, addMissingInternalTemplates() only added
      * templates absent by @name, so a stored copy naming a Java class that had moved package kept
      * breaking every Smart Function mapping in the tenant.
      */

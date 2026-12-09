@@ -693,9 +693,6 @@ msgstr ""
 msgid "Delete the mapping that could not be loaded"
 msgstr ""
 
-msgid "Delete this custom template permanently. System templates cannot be deleted — use Init internal code templates to restore them."
-msgstr ""
-
 msgid "Delete version {{version}}"
 msgstr ""
 
@@ -799,6 +796,9 @@ msgid "Discard"
 msgstr ""
 
 msgid "Discard and leave"
+msgstr ""
+
+msgid "Discard changes"
 msgstr ""
 
 msgid "Discard draft"
@@ -1486,16 +1486,10 @@ msgstr ""
 msgid "Inbound"
 msgstr ""
 
-msgid "Inbound (Smart Function JavaScript)"
-msgstr ""
-
 msgid "Incomplete ({{detail}})"
 msgstr ""
 
 msgid "Info"
-msgstr ""
-
-msgid "Init internal code templates"
 msgstr ""
 
 msgid "Install sample mapping"
@@ -2141,9 +2135,6 @@ msgstr ""
 msgid "Outbound"
 msgstr ""
 
-msgid "Outbound (Smart Function JavaScript)"
-msgstr ""
-
 msgid "Outbound mapping"
 msgstr ""
 
@@ -2289,10 +2280,10 @@ msgstr ""
 msgid "Raise only while troubleshooting — verbose logging costs throughput."
 msgstr ""
 
-msgid "Re-initialize system code templates"
+msgid "Read Only"
 msgstr ""
 
-msgid "Read Only"
+msgid "Read-only"
 msgstr ""
 
 msgid "Realtime"
@@ -2346,9 +2337,6 @@ msgstr ""
 msgid "Rename"
 msgstr ""
 
-msgid "Rename the template and edit its description"
-msgstr ""
-
 msgid "Repair strategy"
 msgstr ""
 
@@ -2371,6 +2359,9 @@ msgid "Requests (failed)"
 msgstr ""
 
 msgid "Required platform version"
+msgstr ""
+
+msgid "Requires the Dynamic Mapper admin role."
 msgstr ""
 
 msgid "Requires the Mapping Admin or Mapping Create role."
@@ -2398,6 +2389,9 @@ msgid "Resolution of device external IDs to Cumulocity managed objects."
 msgstr ""
 
 msgid "Response"
+msgstr ""
+
+msgid "Restore factory templates"
 msgstr ""
 
 msgid "Restores all read-only system templates (SHARED, SYSTEM, and built-in transformation types) to their factory defaults. Custom templates you created are not affected."
@@ -2673,6 +2667,9 @@ msgstr ""
 msgid "Severity"
 msgstr ""
 
+msgid "Shared and system code"
+msgstr ""
+
 msgid "Shared code with agent:"
 msgstr ""
 
@@ -2892,9 +2889,6 @@ msgid "System code templates have been re-initialized"
 msgstr ""
 
 msgid "System code templates re-initialized."
-msgstr ""
-
-msgid "System, shared"
 msgstr ""
 
 msgid "Target"
@@ -3134,6 +3128,9 @@ msgstr ""
 msgid "This session had an error-driven transition (unexpected disconnect, retry, or failure)"
 msgstr ""
 
+msgid "This template is read-only. Duplicate it to make changes."
+msgstr ""
+
 msgid "This will reset all system code templates (inbound, outbound, smart function) to their factory defaults. Your shared code will NOT be affected. Any customizations made to system templates will be lost. Do you want to proceed?"
 msgstr ""
 
@@ -3198,6 +3195,9 @@ msgid "Unpacked`application`"
 msgstr ""
 
 msgid "Unsaved Changes"
+msgstr ""
+
+msgid "Unsaved changes"
 msgstr ""
 
 msgid "Update Filter Execution Mapping"
