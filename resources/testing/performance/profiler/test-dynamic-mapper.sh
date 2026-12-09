@@ -8,6 +8,11 @@
 #   C8Y_BASEURL or C8Y_URL  - Cumulocity tenant URL
 #
 # Optional env vars:
+#   LOG_LEVEL               - level for dynamic.mapper and GraalVM loggers (default INFO). The memtest profile
+#                             sets DEBUG, which writes ~800 MB per benchmark run and dominates CPU; use
+#                             LOG_LEVEL=DEBUG only when you need those lines.
+#   EXTRA_JVM_ARGS          - extra JVM flags, e.g. "-Dlogging.level.dynamic.mapper.core.mock=WARN"
+#   SERVICE_JAR             - run another build's JAR with these flags
 #   ASYNC_PROFILER_JAR      - path to libasyncProfiler.so for flame-graph capture
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -32,7 +37,7 @@ extract_version() {
     fi
 
     if [ -z "${version}" ]; then
-        version=$(grep 'revision' "${pom_file}" | grep -oP '<revision>\K[^<]+' | head -1)
+        version=$(grep "<revision>" "${pom_file}" | sed -n "s:.*<revision>\(.*\)</revision>.*:\1:p" | head -1)
     fi
 
     if [ -z "${version}" ]; then
@@ -44,17 +49,18 @@ extract_version() {
 }
 
 VERSION=$(extract_version)
-JAR_FILE="${PROJECT_ROOT}/dynamic-mapper-service/target/dynamic-mapper-service-${VERSION}.jar"
+# SERVICE_JAR: run another build (e.g. a release worktree) with this checkout's launcher flags and config.
+JAR_FILE="${SERVICE_JAR:-${PROJECT_ROOT}/dynamic-mapper-service/target/dynamic-mapper-service-${VERSION}.jar}"
 
 mkdir -p "${HEAP_DUMP_PATH}"
 mkdir -p "${GC_LOG_PATH}"
 
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 
-# Resolve Java 21 — required because the JAR is compiled with class file version 65.0.
+# Resolve Java 25 — the build targets JDK 25 (see pom.xml).
 # Priority: JAVA_HOME env var > java_home utility (macOS) > PATH fallback.
 resolve_java() {
-    # 1. Explicit JAVA_HOME already set to 21+
+    # 1. Explicit JAVA_HOME
     if [ -n "${JAVA_HOME}" ] && [ -x "${JAVA_HOME}/bin/java" ]; then
         echo "${JAVA_HOME}/bin/java"
         return
@@ -62,11 +68,11 @@ resolve_java() {
     # 2. SDKMan — glob avoids find's extended-attribute traversal issues on macOS
     if [ -d "${HOME}/.sdkman/candidates/java" ]; then
         local best="" best_minor=0
-        for j in "${HOME}/.sdkman/candidates/java"/21.*/bin/java; do
+        for j in "${HOME}/.sdkman/candidates/java"/25.*/bin/java; do
             if [ -x "${j}" ]; then
-                # Pick the highest 21.x patch
+                # Pick the highest 25.x patch
                 local minor
-                minor=$(echo "${j}" | grep -oE '21\.[0-9]+' | cut -d. -f2)
+                minor=$(echo "${j}" | grep -oE '25\.[0-9]+' | cut -d. -f2)
                 if [ "${minor:-0}" -ge "${best_minor}" ]; then
                     best_minor="${minor:-0}"
                     best="${j}"
@@ -75,19 +81,19 @@ resolve_java() {
         done
         [ -n "${best}" ] && echo "${best}" && return
     fi
-    # 3. macOS java_home utility — verify it actually returns 21+
+    # 3. macOS java_home utility — verify it actually returns 25+
     if [ -x /usr/libexec/java_home ]; then
         local jh
-        jh=$(/usr/libexec/java_home -v 21 2>/dev/null)
+        jh=$(/usr/libexec/java_home -v 25 2>/dev/null)
         if [ -n "${jh}" ] && [ -x "${jh}/bin/java" ]; then
             local v
             v=$("${jh}/bin/java" -version 2>&1 | grep -oE 'version "[0-9]+' | grep -oE '[0-9]+$')
-            [ "${v:-0}" -ge 21 ] 2>/dev/null && echo "${jh}/bin/java" && return
+            [ "${v:-0}" -ge 25 ] 2>/dev/null && echo "${jh}/bin/java" && return
         fi
     fi
     # 4. Homebrew (Apple Silicon and Intel)
     for prefix in /opt/homebrew /usr/local; do
-        local j="${prefix}/opt/openjdk@21/bin/java"
+        local j="${prefix}/opt/openjdk@25/bin/java"
         [ -x "${j}" ] && echo "${j}" && return
     done
     # 5. Fall back to whatever is on PATH and warn
@@ -100,11 +106,11 @@ JAVA_MAJOR=$(echo "${JAVA_ACTUAL_VERSION}" | grep -oE '[0-9]+\.[0-9]+|[0-9]+' | 
 # Treat "1.x" style (pre-9) versions
 [ "${JAVA_MAJOR}" = "1" ] && JAVA_MAJOR=$(echo "${JAVA_ACTUAL_VERSION}" | grep -oE '1\.[0-9]+' | cut -d. -f2)
 
-if [ "${JAVA_MAJOR:-0}" -lt 21 ] 2>/dev/null; then
-    echo "ERROR: Java 21+ is required (found ${JAVA_ACTUAL_VERSION})."
-    echo "Set JAVA_HOME to a Java 21 installation, or install via:"
-    echo "  brew install openjdk@21"
-    echo "  sdk install java 21-tem"
+if [ "${JAVA_MAJOR:-0}" -lt 25 ] 2>/dev/null; then
+    echo "ERROR: Java 25+ is required (found ${JAVA_ACTUAL_VERSION})."
+    echo "Set JAVA_HOME to a Java 25 installation, or install via:"
+    echo "  brew install openjdk@25"
+    echo "  sdk install java 25-zulu"
     exit 1
 fi
 
@@ -163,6 +169,8 @@ echo ""
   -XX:+HeapDumpOnOutOfMemoryError \
   -XX:HeapDumpPath="${HEAP_DUMP_PATH}/oom_heapdump_${TIMESTAMP}.hprof" \
   -XX:+UseG1GC \
+  -XX:+UnlockDiagnosticVMOptions \
+  -XX:+DebugNonSafepoints \
   -Xlog:gc*:file="${GC_LOG_PATH}/gc_${TIMESTAMP}.log":time,level,tags \
   -Xms512m \
   -Xmx2048m \
@@ -170,13 +178,20 @@ echo ""
   -Dgraalvm.locatorDisabled=false \
   -Dpolyglot.engine.WarnInterpreterOnly=false \
   -Dspring.profiles.active="${PROFILE}" \
+  -Dlogging.level.dynamic.mapper="${LOG_LEVEL:-INFO}" \
+  -Dlogging.level.dynamic.mapper.processor="${LOG_LEVEL:-INFO}" \
+  -Dlogging.level.dynamic.mapper.processor.inbound="${LOG_LEVEL:-INFO}" \
+  -Dlogging.level.dynamic.mapper.processor.outbound="${LOG_LEVEL:-INFO}" \
+  -Dlogging.level.org.graalvm="${LOG_LEVEL:-INFO}" \
   -Dspring.config.additional-location="file:${PROJECT_ROOT}/dynamic-mapper-service/src/main/resources/" \
   -DC8Y.baseURL="${C8Y_BASEURL}" \
   -Dspring.autoconfigure.exclude="com.cumulocity.microservice.autoconfigure.MicroserviceSubscriptionAutoConfiguration,com.cumulocity.microservice.notification.autoconfigure.MicroserviceSubscriptionNotificationAutoConfiguration" \
   "${EXTRA_JAVA_ARGS[@]+"${EXTRA_JAVA_ARGS[@]}"}" \
+  ${EXTRA_JVM_ARGS} \
   -jar "${JAR_FILE}" &
 
 SERVICE_PID=$!
 echo "Service PID: ${SERVICE_PID}"
-echo "(attach VisualVM / JFR with: jcmd ${SERVICE_PID} JFR.start filename=/tmp/flight_${TIMESTAMP}.jfr)"
+echo "${SERVICE_PID}" > /tmp/dynamic-mapper-profiler.pid   # read by regression-suite.sh
+echo "(bench.py --pid ${SERVICE_PID} starts/stops JFR itself; manual: jcmd ${SERVICE_PID} JFR.start settings=profile filename=/tmp/flight_${TIMESTAMP}.jfr)"
 wait "${SERVICE_PID}"

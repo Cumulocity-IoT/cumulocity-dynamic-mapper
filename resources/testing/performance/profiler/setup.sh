@@ -20,7 +20,9 @@ BASE_URL="${MAPPER_URL:-http://localhost:8080}"
 EXT_ID="sensor-berlin-01"
 EXT_ID_TYPE="c8y_Serial"
 MAPPING_FILE="${SCRIPT_DIR}/test-inbound-mapping_03.json"
-REQUEST_FILE="${SCRIPT_DIR}/test-inbound-request_03.json"
+REQUEST_FILE="${SCRIPT_DIR}/test-inbound-request_03.json"          # tracked template, never modified
+GENERATED_DIR="${SCRIPT_DIR}/.generated"                            # git-ignored; bench.py prefers files here
+GENERATED_FILE="${GENERATED_DIR}/test-inbound-request_03.json"
 
 # ── Bootstrap auth (same pattern as test-generator / warmup-outbound) ──────────
 resolve_bootstrap_auth() {
@@ -84,16 +86,17 @@ fi
 
 # ── Step 2: Patch deviceId in test request file ────────────────────────────────
 echo ""
-echo "Step 2: Patch test request file"
+echo "Step 2: Generate test request file with the real device ID"
 
 if [ ! -f "${REQUEST_FILE}" ]; then
     echo "  ERROR: ${REQUEST_FILE} not found" >&2; exit 1
 fi
 
-python3 - "${REQUEST_FILE}" "${DEVICE_ID}" << 'PYEOF'
+mkdir -p "${GENERATED_DIR}"
+python3 - "${REQUEST_FILE}" "${DEVICE_ID}" "${GENERATED_FILE}" << 'PYEOF'
 import sys, json
 
-path, device_id = sys.argv[1], sys.argv[2]
+path, device_id, out = sys.argv[1], sys.argv[2], sys.argv[3]
 with open(path) as f:
     data = json.load(f)
 
@@ -101,9 +104,9 @@ payload = json.loads(data['payload'])
 payload['deviceId'] = device_id
 data['payload'] = json.dumps(payload)
 
-with open(path, 'w') as f:
+with open(out, 'w') as f:
     json.dump(data, f, indent=2)
-print(f"  ✓ Patched deviceId={device_id} in {path.split('/')[-1]}")
+print(f"  ✓ Wrote {out} with deviceId={device_id} (tracked template unchanged)")
 PYEOF
 
 # ── Step 3: Load mapping into local mapper service ─────────────────────────────
