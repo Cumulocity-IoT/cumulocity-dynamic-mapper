@@ -25,10 +25,9 @@ import {
   Output,
   ViewEncapsulation, input } from '@angular/core';
 import { IIdentified } from '@c8y/client';
-import { Column, ColumnDataType, CoreModule } from '@c8y/ngx-components';
-import { gettext } from '@c8y/ngx-components/gettext';
+import { Column, CoreModule } from '@c8y/ngx-components';
 import { AssetSelectorModule } from '@c8y/ngx-components/assets-navigator';
-import { DeviceGridModule, DeviceGridService, GroupDeviceGridColumn, RegistrationDateDeviceGridColumn, SystemIdDeviceGridColumn } from '@c8y/ngx-components/device-grid';
+import { DeviceGridModule, DeviceGridService, GroupDeviceGridColumn, NameDeviceGridColumn, RegistrationDateDeviceGridColumn, SystemIdDeviceGridColumn, TypeDeviceGridColumn } from '@c8y/ngx-components/device-grid';
 
 @Component({
   selector: 'd11r-device-selector-table',
@@ -104,28 +103,19 @@ export class DeviceSelectorTableComponent implements OnInit {
   }
 
   getColumns(): Column[] {
-    const cols: Column[] = [
-      // Plain text instead of NameDeviceGridColumn, whose renderer turns the name into a link to the device page
-      {
-        header: gettext('Name'),
-        name: 'name',
-        path: 'name',
-        filterable: true,
-        sortable: true,
-        dataType: ColumnDataType.TextLong
-      },
+    // The library's own Name and Type columns, not hand-written ones: they carry the filteringConfig and
+    // sortingConfig the grid builds its inventory query from. Plain columns with only filterable/sortable
+    // flags left the query without those configs, and the grid failed before sending any request.
+    // Name without its renderer: the default one turns the name into a link to the device page.
+    const name = new NameDeviceGridColumn();
+    name.cellRendererComponent = undefined;
+    name.cellCSSClassName = undefined;
+    return [
+      name,
       new GroupDeviceGridColumn(),
       new RegistrationDateDeviceGridColumn(),
       new SystemIdDeviceGridColumn(),
-      {
-        header: gettext('Type'),
-        name: 'type',
-        path: 'type',
-        filterable: true,
-        sortable: true,
-        dataType: ColumnDataType.TextLong
-      },
+      new TypeDeviceGridColumn()
     ];
-    return cols;
   }
 }

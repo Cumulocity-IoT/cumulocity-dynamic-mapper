@@ -109,14 +109,14 @@
   </button>
 </c8y-action-bar-item>
 
-<div class="alert alert-info a-i-center" role="alert" style="min-width: stretch;">
-  <span translate>Subscriptions are processed asynchronously. Verify the result in the list below or</span>
-  &nbsp;
-  <button class="btn btn-link p-0" (click)="navigateToServiceEvents()" data-cy="dm-subscription-service-events">
-    {{ 'check Service Events' | translate }}
-  </button>
-  &nbsp;
-  <span translate>for subscription and deduplication details.</span>
+<div class="alert alert-info" role="alert" style="min-width: stretch;">
+  <!-- One inline text flow, so the link sits on the same baseline as the words around it. -->
+  <span>
+    <span translate>Subscriptions are processed asynchronously. Verify the result in the list below or</span>
+    <button type="button" class="btn btn-link d-inline p-0 m-l-4 m-r-4 text-baseline" style="vertical-align: baseline; line-height: inherit; min-height: 0; height: auto"
+      (click)="navigateToServiceEvents()" data-cy="dm-subscription-service-events">{{ 'check Service Events' | translate }}</button>
+    <span translate>for subscription and deduplication details.</span>
+  </span>
 </div>
 
 <div class="card">
