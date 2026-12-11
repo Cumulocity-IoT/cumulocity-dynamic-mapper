@@ -498,6 +498,40 @@ return new DeviceMessage[] {
 };
 ```
 
+##### Calling a tenant microservice (custom routing) {#custom-routing}
+
+An extension can send its result to a microservice of the same tenant instead of writing a Cumulocity object or
+publishing to a broker. The path must start with `/service/`, no device is resolved, and the action selects the HTTP
+method (`CREATE` is POST, `UPDATE` is PUT, `PATCH` is PATCH, `DELETE` is DELETE; no action means POST).
+
+For an **inbound** extension, return a `CumulocityObject` of type `CUSTOM` with a `targetPath`. Its `externalSource`
+is ignored:
+
+```java
+CumulocityObject forward = new CumulocityObject();
+forward.setCumulocityType(CumulocityType.CUSTOM);
+forward.setAction(MappingAction.CREATE);                  // HTTP POST
+forward.setTargetPath("/service/my-processor/ingest");    // must start with /service/
+forward.setPayload(Map.of("deviceId", externalId, "reading", temperature));
+```
+
+The array an inbound extension returns can mix such an object with normal ones, for example a measurement and this
+forwarding request.
+
+For an **outbound** extension, return a `DeviceMessage` of type `CUSTOM` and put the service path in its topic:
+
+```java
+DeviceMessage.forTopic("/service/my-processor/execute")   // the service path, not a broker topic
+    .cumulocityType(CumulocityType.CUSTOM)
+    .action(MappingAction.CREATE)
+    .payload(Map.of("deviceId", context.getExternalId(), "command", command))
+    .build();
+```
+
+A path that does not start with `/service/` fails the message with an error. A message with a text or byte payload is
+never routed this way; it is always sent to the broker. See [Custom routing](custom-routing.md) for the same feature
+in Smart Functions.
+
 ##### Key benefits of Java Extensions
 
 - **Type safety:** Compile-time type checking catches many errors in your IDE before deployment.

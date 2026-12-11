@@ -44,6 +44,7 @@ import dynamic.mapper.processor.model.ExternalIdInfo;
 import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.processor.runtime.RoutingContext;
 import dynamic.mapper.processor.util.APITopicUtil;
+import dynamic.mapper.processor.util.CustomRoute;
 import dynamic.mapper.processor.util.OutboundRawPayload;
 import dynamic.mapper.processor.util.OutboundRequestFinalizer;
 import dynamic.mapper.processor.util.ProcessingResultHelper;
@@ -228,21 +229,11 @@ public class FlowResultOutboundProcessor extends AbstractFlowResultProcessor {
             OutboundRawPayload.Raw rawPayload = OutboundRawPayload.resolve(deviceMessage, objectMapper, false);
             // Custom routing: bypass device resolution, call tenant-local microservice directly
             if (rawPayload == null && CumulocityType.CUSTOM.equals(deviceMessage.getCumulocityType())) {
-                String servicePath = deviceMessage.getTopic();
-                if (servicePath == null || !servicePath.startsWith("/service/")) {
-                    throw new ProcessingException(
-                            "Custom routing DeviceMessage.topic must start with /service/, got: " + servicePath);
-                }
-                DynamicMapperRequest customRequest = DynamicMapperRequest.builder()
-                        .predecessor(-1)
-                        .method(ProcessingResultHelper.mapActionToRequestMethod(deviceMessage.getAction()))
-                        .api(API.CUSTOM)
-                        .pathCumulocity(servicePath)
-                        .request(objectMapper.writeValueAsString(deviceMessage.getPayload()))
-                        .build();
+                DynamicMapperRequest customRequest = CustomRoute.request(deviceMessage.getTopic(),
+                        "DeviceMessage.topic", deviceMessage.getAction(), deviceMessage.getPayload(), objectMapper);
                 context.addRequest(customRequest);
                 log.debug("{} - Created CUSTOM route request from DeviceMessage: path={}, method={}",
-                        tenant, servicePath, customRequest.getMethod());
+                        tenant, customRequest.getPathCumulocity(), customRequest.getMethod());
                 return;
             }
 
@@ -398,21 +389,11 @@ public class FlowResultOutboundProcessor extends AbstractFlowResultProcessor {
         try {
             // Custom routing: bypass device resolution, call tenant-local microservice directly
             if (CumulocityType.CUSTOM.equals(cumulocityMessage.getCumulocityType())) {
-                String targetPath = cumulocityMessage.getTargetPath();
-                if (targetPath == null || !targetPath.startsWith("/service/")) {
-                    throw new ProcessingException(
-                            "Custom routing targetPath must start with /service/, got: " + targetPath);
-                }
-                DynamicMapperRequest customRequest = DynamicMapperRequest.builder()
-                        .predecessor(-1)
-                        .method(ProcessingResultHelper.mapActionToRequestMethod(cumulocityMessage.getAction()))
-                        .api(API.CUSTOM)
-                        .pathCumulocity(targetPath)
-                        .request(objectMapper.writeValueAsString(cumulocityMessage.getPayload()))
-                        .build();
+                DynamicMapperRequest customRequest = CustomRoute.request(cumulocityMessage.getTargetPath(),
+                        "targetPath", cumulocityMessage.getAction(), cumulocityMessage.getPayload(), objectMapper);
                 context.addRequest(customRequest);
                 log.debug("{} - Created CUSTOM route request: path={}, method={}",
-                        tenant, targetPath, customRequest.getMethod());
+                        tenant, customRequest.getPathCumulocity(), customRequest.getMethod());
                 return;
             }
 

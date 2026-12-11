@@ -179,9 +179,8 @@ function onMessage(msg, context) {
 - No device identity resolution is performed for `cumulocityType: "custom"` objects. The `externalSource` property
   is ignored.
 - Custom routing works for both **inbound** and **outbound** Smart Functions.
-- Custom routing with `targetPath` is available for **Smart Functions only**. A [Java extension](/c8y-pkg-dynamic-mapper/introduction/javaextension) cannot call a
-  tenant microservice this way: the `targetPath` of a returned object is ignored. A Java extension can still read
-  `topic` and `externalId` from its context, and an outbound Java extension can override the publish topic with the
-  `topic` of its `DeviceMessage`.
+- Custom routing also works in [Java extensions](/c8y-pkg-dynamic-mapper/introduction/javaextension#custom-routing).
+  The rules are the same, but the objects differ: an inbound extension returns a `CumulocityObject` with
+  `targetPath`, and an outbound extension returns a `DeviceMessage` with the service path as its `topic`.
 - The `topic` override (dynamic publish topic) applies only to **outbound** mappings and requires an active
   broker connection.

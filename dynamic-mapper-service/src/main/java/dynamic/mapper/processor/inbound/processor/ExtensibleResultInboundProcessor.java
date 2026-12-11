@@ -45,6 +45,8 @@ import dynamic.mapper.processor.model.ExternalIdInfo;
 import dynamic.mapper.processor.runtime.OutputCollector;
 import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.processor.runtime.RoutingContext;
+import dynamic.mapper.processor.model.CumulocityType;
+import dynamic.mapper.processor.util.CustomRoute;
 import dynamic.mapper.processor.util.ProcessingResultHelper;
 import dynamic.mapper.processor.util.APITopicUtil;
 import dynamic.mapper.mapping.MappingService;
@@ -203,6 +205,16 @@ public class ExtensibleResultInboundProcessor extends AbstractExtensibleResultPr
         Mapping mapping = context.getMapping();
 
         try {
+            // Custom routing: bypass device resolution, call a tenant-local microservice directly
+            if (CumulocityType.CUSTOM.equals(c8yObj.getCumulocityType())) {
+                DynamicMapperRequest customRequest = CustomRoute.request(c8yObj.getTargetPath(), "targetPath",
+                        c8yObj.getAction(), c8yObj.getPayload(), objectMapper);
+                output.addRequest(customRequest);
+                log.debug("{} - Created CUSTOM route request: path={}, method={}",
+                        tenant, customRequest.getPathCumulocity(), customRequest.getMethod());
+                return;
+            }
+
             // Get the API from the cumulocityType
             if (c8yObj.getCumulocityType() == null) {
                 String warnMsg = String.format(

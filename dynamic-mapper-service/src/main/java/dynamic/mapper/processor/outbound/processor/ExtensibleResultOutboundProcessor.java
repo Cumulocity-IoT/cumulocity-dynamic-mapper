@@ -37,6 +37,8 @@ import dynamic.mapper.model.DynamicMapperRequest;
 import dynamic.mapper.processor.runtime.OutputCollector;
 import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.processor.runtime.RoutingContext;
+import dynamic.mapper.processor.model.CumulocityType;
+import dynamic.mapper.processor.util.CustomRoute;
 import dynamic.mapper.processor.util.OutboundRawPayload;
 import dynamic.mapper.processor.util.OutboundRequestFinalizer;
 import dynamic.mapper.processor.util.ProcessingResultHelper;
@@ -166,14 +168,24 @@ public class ExtensibleResultOutboundProcessor extends AbstractExtensibleResultP
                 log.debug("{} - Using explicit sourceId from DeviceMessage: {}", tenant, deviceMsg.getSourceId());
             }
 
+            // A raw payload (text, or bytes) is sent as is and never routed to a Cumulocity API
+            OutboundRawPayload.Raw raw = OutboundRawPayload.resolve(deviceMsg, objectMapper, true);
+
+            // Custom routing: the topic is the path of a tenant-local microservice; no device is resolved
+            if (raw == null && CumulocityType.CUSTOM.equals(deviceMsg.getCumulocityType())) {
+                DynamicMapperRequest customRequest = CustomRoute.request(deviceMsg.getTopic(),
+                        "DeviceMessage.topic", deviceMsg.getAction(), deviceMsg.getPayload(), objectMapper);
+                output.addRequest(customRequest);
+                log.debug("{} - Created CUSTOM route request from DeviceMessage: path={}, method={}",
+                        tenant, customRequest.getPathCumulocity(), customRequest.getMethod());
+                return;
+            }
+
             // Determine the publish topic (from message or context)
             String publishTopic = deviceMsg.getTopic();
             if (publishTopic == null || publishTopic.isEmpty()) {
                 publishTopic = context.getResolvedPublishTopic();
             }
-
-            // A raw payload (text, or bytes) is sent as is and never routed to a Cumulocity API
-            OutboundRawPayload.Raw raw = OutboundRawPayload.resolve(deviceMsg, objectMapper, true);
 
             // Serialize payload if needed
             String payloadString = raw != null ? raw.text() : serializePayload(deviceMsg.getPayload());

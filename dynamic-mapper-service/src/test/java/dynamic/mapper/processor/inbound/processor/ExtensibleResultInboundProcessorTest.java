@@ -274,15 +274,65 @@ class ExtensibleResultInboundProcessorTest {
         assertTrue(context.getWarnings().get(0).contains("missing cumulocityType"), context.getWarnings().get(0));
     }
 
-    @Test
-    void customCumulocityTypeTargetsTheCustomApi() throws Exception {
-        resolvesDevice("dev-1", "4711");
-        CumulocityObject o = measurement("dev-1");
+    private static CumulocityObject customRoute(String targetPath, MappingAction action) {
+        CumulocityObject o = measurement(null);
         o.setCumulocityType(CumulocityType.CUSTOM);
+        o.setTargetPath(targetPath);
+        o.setAction(action);
+        return o;
+    }
+
+    @Test
+    void customCumulocityTypeCallsTheServicePathWithoutDeviceResolution() throws Exception {
+        run(new CumulocityObject[] { customRoute("/service/my-ms/ingest", MappingAction.UPDATE) });
+
+        assertEquals(1, context.getRequests().size());
+        var r = context.getRequests().get(0);
+        assertEquals(API.CUSTOM, r.getApi());
+        assertEquals("/service/my-ms/ingest", r.getPathCumulocity());
+        assertEquals(org.springframework.web.bind.annotation.RequestMethod.PUT, r.getMethod());
+        assertEquals("{\"type\":\"temp\"}", r.getRequest());
+        verify(c8yAgent, never()).resolveExternalId2GlobalId(anyString(), any(), any());
+    }
+
+    @Test
+    void customCumulocityTypeIgnoresExternalSource() throws Exception {
+        CumulocityObject o = customRoute("/service/my-ms/ingest", MappingAction.CREATE);
+        o.setExternalSource(new ArrayList<>(List.of(new ExternalId("unknown-device", EXT_TYPE))));
 
         run(new CumulocityObject[] { o });
 
-        assertEquals(API.CUSTOM, context.getRequests().get(0).getApi());
+        assertEquals(1, context.getRequests().size());
+        assertFalse(context.hasError());
+        verify(c8yAgent, never()).resolveExternalId2GlobalId(anyString(), any(), any());
+    }
+
+    @Test
+    void customCumulocityTypeOutsideTheServicePrefixIsRejected() throws Exception {
+        run(new CumulocityObject[] { customRoute("/inventory/managedObjects", MappingAction.CREATE) });
+
+        assertTrue(context.getRequests().isEmpty());
+        assertTrue(context.hasError());
+        assertTrue(context.getErrors().get(0).getMessage().contains("must start with /service/"),
+                context.getErrors().get(0).getMessage());
+    }
+
+    @Test
+    void customCumulocityTypeWithoutTargetPathIsRejected() throws Exception {
+        run(new CumulocityObject[] { customRoute(null, MappingAction.CREATE) });
+
+        assertTrue(context.getRequests().isEmpty());
+        assertTrue(context.hasError());
+    }
+
+    @Test
+    void aMeasurementAndACustomRouteCanBeReturnedTogether() throws Exception {
+        resolvesDevice("dev-1", "4711");
+
+        run(new CumulocityObject[] { measurement("dev-1"), customRoute("/service/my-ms/ingest", MappingAction.CREATE) });
+
+        assertEquals(List.of(API.MEASUREMENT, API.CUSTOM),
+                context.getRequests().stream().map(dynamic.mapper.model.DynamicMapperRequest::getApi).toList());
     }
 
     @Test

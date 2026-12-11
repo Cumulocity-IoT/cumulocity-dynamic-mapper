@@ -131,6 +131,45 @@ class ExtensibleResultOutboundProcessorTest {
         assertEquals("application/x-protobuf", r.getContentType());
     }
 
+    // ---- custom routing: the topic is the path of a tenant microservice ----------------------------
+
+    @Test
+    void aCustomMessageCallsTheServicePathGivenAsItsTopic() throws Exception {
+        DeviceMessage message = DeviceMessage.forTopic("/service/my-ms/execute").payload(java.util.Map.of("k", "v")).build();
+        message.setCumulocityType(CumulocityType.CUSTOM);
+        message.setAction(MappingAction.UPDATE);
+
+        DynamicMapperRequest r = run(message).get(0);
+
+        assertEquals(API.CUSTOM, r.getApi());
+        assertEquals("/service/my-ms/execute", r.getPathCumulocity());
+        assertEquals(RequestMethod.PUT, r.getMethod());
+        assertEquals("{\"k\":\"v\"}", r.getRequest());
+        assertNull(r.getPublishTopic(), "nothing is published to a broker");
+        assertNull(r.getSourceId(), "no device is involved");
+    }
+
+    @Test
+    void aCustomMessageOutsideTheServicePrefixFailsTheMessage() {
+        DeviceMessage message = DeviceMessage.forTopic("device/out").payload(java.util.Map.of("k", "v")).build();
+        message.setCumulocityType(CumulocityType.CUSTOM);
+
+        org.junit.jupiter.api.Assertions.assertThrows(dynamic.mapper.processor.ProcessingException.class,
+                () -> run(message));
+    }
+
+    @Test
+    void aCustomTextPayloadIsStillSentToTheBrokerAsText() throws Exception {
+        DeviceMessage message = DeviceMessage.forTopic("device/cmd").payload("AT+GTUPD").build();
+        message.setCumulocityType(CumulocityType.CUSTOM);
+
+        DynamicMapperRequest r = run(message).get(0);
+
+        assertEquals("AT+GTUPD", r.getRequest());
+        assertEquals("device/cmd", r.getPublishTopic());
+        assertNull(r.getPathCumulocity());
+    }
+
     @Test
     void anInvalidEncodingFailsTheMessage() {
         DeviceMessage message = DeviceMessage.forTopic("device/fw").payload("zz")
