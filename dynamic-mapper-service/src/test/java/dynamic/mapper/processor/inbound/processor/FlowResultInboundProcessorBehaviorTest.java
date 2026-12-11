@@ -416,6 +416,53 @@ class FlowResultInboundProcessorBehaviorTest {
     }
 
     @Test
+    void theActionDecidesTheHttpMethodOfACustomRoute() throws Exception {
+        List<CumulocityObject> objects = new ArrayList<>();
+        for (MappingAction action : List.of(MappingAction.CREATE, MappingAction.UPDATE, MappingAction.PATCH,
+                MappingAction.DELETE)) {
+            CumulocityObject o = obj(CumulocityType.CUSTOM, map("k", "v"));
+            o.setTargetPath("/service/my-ms/hook");
+            o.setAction(action);
+            objects.add(o);
+        }
+
+        run(objects);
+
+        assertEquals(List.of(RequestMethod.POST, RequestMethod.PUT, RequestMethod.PATCH, RequestMethod.DELETE),
+                context.getRequests().stream().map(DynamicMapperRequest::getMethod).toList());
+    }
+
+    @Test
+    void aMeasurementAndACustomRouteCanBeReturnedTogether() throws Exception {
+        CumulocityObject measurement = obj(CumulocityType.MEASUREMENT, map("type", "c8y_Temp"));
+        CumulocityObject forward = obj(CumulocityType.CUSTOM, map("reading", 21.5));
+        forward.setTargetPath("/service/my-ms/ingest");
+
+        run(List.of(measurement, forward));
+
+        assertEquals(List.of(API.MEASUREMENT, API.CUSTOM),
+                context.getRequests().stream().map(DynamicMapperRequest::getApi).toList());
+        assertEquals("/service/my-ms/ingest", context.getRequests().get(1).getPathCumulocity());
+        assertEquals("4711", context.getRequests().get(0).getSourceId());
+        // The custom route's body is sent as returned: no collection wrapper, no source injected.
+        assertEquals(21.5, body(context.getRequests().get(1)).get("reading"));
+        assertFalse(body(context.getRequests().get(1)).containsKey("source"));
+    }
+
+    @Test
+    void aCustomRouteIgnoresExternalSource() throws Exception {
+        CumulocityObject o = obj(CumulocityType.CUSTOM, map("k", "v"));
+        o.setTargetPath("/service/my-ms/hook");
+        o.setExternalSource(new ArrayList<>(List.of(new ExternalId("unknown-device", EXT_TYPE))));
+
+        run(o);
+
+        assertEquals(1, context.getRequests().size());
+        assertFalse(context.hasError());
+        verify(c8yAgent, never()).resolveExternalId2GlobalId(anyString(), any(), any());
+    }
+
+    @Test
     void customRouteOutsideServicePrefixIsRejected() throws Exception {
         CumulocityObject o = obj(CumulocityType.CUSTOM, map("k", "v"));
         o.setTargetPath("/inventory/managedObjects");

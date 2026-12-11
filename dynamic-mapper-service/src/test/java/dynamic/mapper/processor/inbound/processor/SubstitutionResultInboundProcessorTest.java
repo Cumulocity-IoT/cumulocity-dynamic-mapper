@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -510,6 +511,119 @@ class SubstitutionResultInboundProcessorTest {
 
         // Then - Processing completes with multiple devices
         log.info("Multiple device entries test completed");
+    }
+
+    // ---- The four cases of the cardinality diagram in the JSONata documentation (jsonata.md) ----
+
+    private static SubstituteValue text(String value) {
+        return new SubstituteValue(value, SubstituteValue.TYPE.TEXTUAL, RepairStrategy.DEFAULT, false);
+    }
+
+    private static SubstituteValue number(double value) {
+        return new SubstituteValue(value, SubstituteValue.TYPE.NUMBER, RepairStrategy.DEFAULT, false);
+    }
+
+    /** Each external id resolves to its own device, so a request shows which device it addresses. */
+    private void givenDevicesResolveByExternalId(String... externalIds) {
+        for (String externalId : externalIds) {
+            ManagedObjectRepresentation device = new ManagedObjectRepresentation();
+            device.setId(new GId("c8y-" + externalId));
+            ExternalIDRepresentation representation = new ExternalIDRepresentation();
+            representation.setManagedObject(device);
+            when(c8yAgent.resolveExternalId2GlobalId(eq(TEST_TENANT),
+                    argThat((ID id) -> id != null && externalId.equals(id.getValue())), any(Boolean.class)))
+                    .thenReturn(representation);
+        }
+    }
+
+    private void givenCache(List<SubstituteValue> devices, List<SubstituteValue> values) {
+        Map<String, List<SubstituteValue>> cache = processingContext.getProcessingCache();
+        cache.put("_IDENTITY_.externalId", new ArrayList<>(devices));
+        cache.put("c8y_TemperatureMeasurement.T.value", new ArrayList<>(values));
+    }
+
+    private String requestAt(int index) {
+        return processingContext.getRequests().get(index).getRequest();
+    }
+
+    @Test
+    void singleDeviceSingleValueCreatesOneRequest() throws Exception {
+        givenDevicesResolveByExternalId("d1");
+        givenCache(List.of(text("d1")), List.of(number(10.4)));
+
+        processor.process(processingContext);
+
+        assertEquals(1, processingContext.getRequests().size());
+        assertTrue(requestAt(0).contains("c8y-d1") && requestAt(0).contains("10.4"), requestAt(0));
+    }
+
+    @Test
+    void singleDeviceMultiValueRepeatsTheDeviceForEveryValue() throws Exception {
+        givenDevicesResolveByExternalId("d1");
+        givenCache(List.of(text("d1")), List.of(number(10.4), number(20.9)));
+
+        processor.process(processingContext);
+
+        assertEquals(2, processingContext.getRequests().size());
+        assertTrue(requestAt(0).contains("c8y-d1") && requestAt(0).contains("10.4"), requestAt(0));
+        assertTrue(requestAt(1).contains("c8y-d1") && requestAt(1).contains("20.9"), requestAt(1));
+    }
+
+    @Test
+    void multiDeviceSingleValueSendsTheSameValueToEveryDevice() throws Exception {
+        givenDevicesResolveByExternalId("d1", "d2");
+        givenCache(List.of(text("d1"), text("d2")), List.of(number(10.4)));
+
+        processor.process(processingContext);
+
+        assertEquals(2, processingContext.getRequests().size());
+        assertTrue(requestAt(0).contains("c8y-d1") && requestAt(0).contains("10.4"), requestAt(0));
+        assertTrue(requestAt(1).contains("c8y-d2") && requestAt(1).contains("10.4"), requestAt(1));
+    }
+
+    @Test
+    void multiDeviceMultiValuePairsDevicesAndValuesByPosition() throws Exception {
+        givenDevicesResolveByExternalId("d1", "d2");
+        givenCache(List.of(text("d1"), text("d2")), List.of(number(10.4), number(20.9)));
+
+        processor.process(processingContext);
+
+        assertEquals(2, processingContext.getRequests().size());
+        assertTrue(requestAt(0).contains("c8y-d1") && requestAt(0).contains("10.4"), requestAt(0));
+        assertTrue(requestAt(1).contains("c8y-d2") && requestAt(1).contains("20.9"), requestAt(1));
+    }
+
+    @Test
+    void fewerDevicesThanValuesRepeatTheFirstDevice() throws Exception {
+        givenDevicesResolveByExternalId("d1", "d2");
+        givenCache(List.of(text("d1"), text("d2")), List.of(number(1.0), number(2.0), number(3.0)));
+
+        processor.process(processingContext);
+
+        assertEquals(3, processingContext.getRequests().size());
+        assertTrue(requestAt(2).contains("c8y-d1"), "the missing device is the first one: " + requestAt(2));
+    }
+
+    /**
+     * Only a substitution with exactly ONE value is reused for every request. One that produced two values
+     * where three are needed is not padded with its first value: the third request is marked as missing.
+     */
+    @Test
+    void valueArrayShorterThanCardinalityIsNotPaddedWithItsFirstValue() throws Exception {
+        givenDevicesResolveByExternalId("d1");
+        Map<String, List<SubstituteValue>> cache = processingContext.getProcessingCache();
+        cache.put("_IDENTITY_.externalId", new ArrayList<>(List.of(text("d1"))));
+        cache.put("c8y_TemperatureMeasurement.T.value", new ArrayList<>(List.of(number(1.0), number(2.0), number(3.0))));
+        cache.put("time", new ArrayList<>(List.of(text("2024-01-01T00:00:00.000Z"), text("2024-01-02T00:00:00.000Z"))));
+
+        processor.process(processingContext);
+
+        assertEquals(3, processingContext.getRequests().size());
+        assertTrue(requestAt(0).contains("2024-01-01"), requestAt(0));
+        assertTrue(requestAt(1).contains("2024-01-02"), requestAt(1));
+        assertTrue(requestAt(2).contains("NOT_DEFINED"), requestAt(2));
+        assertFalse(requestAt(2).contains("2024-01-01"), "first value must not be repeated: " + requestAt(2));
+        assertFalse(processingContext.getWarnings().isEmpty(), "the gap is reported as a warning");
     }
 
     /**
