@@ -29,16 +29,18 @@ substitution, and Smart Function mistakes show up there in seconds. See
 Use this section when messages reach the broker but no Cumulocity objects appear. Each cause below stops a mapping
 without an error on the mapping itself.
 
-**Step 1. Read the statistics.** Open
+##### Step 1. Read the statistics {#inbound-step-1}
+
+Open
 [**Monitoring → Statistic processed**](/c8y-pkg-dynamic-mapper/node2/monitoring/statistic/inbound) and publish a
 test message. The counters tell you which stage failed:
 
 | What you see | Meaning | Go to |
 |---|---|---|
-| Neither **Received** nor **Unmapped messages** increases | The message does not reach the connector. | Step 2 |
-| **Unmapped messages** increases, **Received** of your mapping does not | The message arrives, but no active, deployed mapping claims its topic. | Steps 3 to 5 |
-| **Filtered** increases | A filter rejects the message. | Step 6 |
-| **Errors** increases | The mapping runs and fails. | Step 7 |
+| Neither **Received** nor **Unmapped messages** increases | The message does not reach the connector. | [Step 2](#inbound-step-2) |
+| **Unmapped messages** increases, **Received** of your mapping does not | The message arrives, but no active, deployed mapping claims its topic. | [Steps 3 to 5](#inbound-step-3) |
+| **Filtered** increases | A filter rejects the message. | [Step 6](#inbound-step-6) |
+| **Errors** increases | The mapping runs and fails. | [Step 7](#inbound-step-7) |
 | **Processed** increases, but nothing appears in Cumulocity | The transformation ran and built nothing. | [Transformation errors](#transformation-errors) |
 
 ![Statistic processed](../../../resources/image/Dynamic_Mapper_Monitoring_Statistic.png "The Statistic processed (Inbound) view. Two mappings show Failing in the Status column and the Errors counter. The GV350-GTHBM-Alarm row shows the text of its Last error. The bold Unmapped messages row counts messages that no active, deployed mapping claimed.")
@@ -47,33 +49,45 @@ In the view above, **GV350-GTHBM-Alarm** and **Mapping-05** show `Failing (2 in 
 first one shows the error text in **Last error**. The bold **Unmapped messages** row at the bottom counts messages
 that no mapping claimed.
 
-**Step 2. Connector.** Open [**Configuration → Connectors**](/c8y-pkg-dynamic-mapper/node3/connectorConfiguration).
+##### Step 2. Connector {#inbound-step-2}
+
+Open [**Configuration → Connectors**](/c8y-pkg-dynamic-mapper/node3/connectorConfiguration).
 The connector must be **Enabled** and its **Status** must be `CONNECTED`. A new or imported connector starts
 disabled. Status `DISCONNECTED`, `FAILED`, or `RETRYING` means the connector does not deliver messages yet. Open the
 connector and its **Details & logs** page. The page records changes only while **Send connector lifecycle** is on in
 the service configuration. If the status is `CONNECTED` and still nothing arrives, check the broker side: the topic,
 queue, or consumer group the connector reads from, and the credentials it uses.
 
-**Step 3. Deployment.** A mapping runs only on the connectors it is deployed to. A new mapping is deployed
+##### Step 3. Deployment {#inbound-step-3}
+
+A mapping runs only on the connectors it is deployed to. A new mapping is deployed
 nowhere. Open the mapping and check the connector selection (**Add and select connector** step). Importing
 mappings does not carry the deployment either. After **Reset deployment cache** (an Admin action) every mapping is
 undeployed.
 
-**Step 4. Mapping active.** Check that the mapping is activated (**Activate** in the mapping list). A mapping with
+##### Step 4. Mapping active {#inbound-step-4}
+
+Check that the mapping is activated (**Activate** in the mapping list). A mapping with
 **Max failure count** set deactivates itself after that many failures in a row. See
 [Reliability settings](/c8y-pkg-dynamic-mapper/introduction/reliability-settings). Activation also fails when the
 mapping does not pass validation, for example because of an invalid template, a missing device identifier, or an
 invalid topic. The editor lists the reasons.
 
-**Step 5. Topic.** Verify that the **topic pattern** matches the topic your device is publishing to. Wildcards `#`
+##### Step 5. Topic {#inbound-step-5}
+
+Verify that the **topic pattern** matches the topic your device is publishing to. Wildcards `#`
 and `+` follow MQTT semantics. A topic that contains wildcards needs a connector that supports them. The HTTP
 Endpoint uses the URL path after `/httpConnector/` as the topic.
 
-**Step 6. Filters.** Check the **Execution filter** (**Filter execution mapping** on the *Select templates* step).
+##### Step 6. Filters {#inbound-step-6}
+
+Check the **Execution filter** (**Filter execution mapping** on the *Select templates* step).
 If set, it must evaluate to `true` for the incoming payload, otherwise the message is skipped without an error. For
 outbound mappings, also check **Inventory filter**.
 
-**Step 7. Errors.** Read **Last error** in the same view, and the
+##### Step 7. Errors {#inbound-step-7}
+
+Read **Last error** in the same view, and the
 [Service logs](/c8y-pkg-dynamic-mapper/introduction/monitoring#service-logs) for the mapping. If the message is not
 there either, [enable debug mode](#debug-mode) for the mapping and send the message again.
 

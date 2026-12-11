@@ -1805,6 +1805,9 @@ msgid ""
 "                    defined in the AI Agent Manager."
 msgstr ""
 
+msgid "Need help reading these numbers?"
+msgstr ""
+
 msgid "New client: {{selectedClient.name}}"
 msgstr ""
 
@@ -2184,6 +2187,9 @@ msgid "Raise only while troubleshooting — verbose logging costs throughput."
 msgstr ""
 
 msgid "Read Only"
+msgstr ""
+
+msgid "Reading the microservice log"
 msgstr ""
 
 msgid "Received at"

@@ -1899,6 +1899,9 @@ msgid ""
 "                    defined in the AI Agent Manager."
 msgstr ""
 
+msgid "Need help reading these numbers?"
+msgstr ""
+
 msgid "New client: {{selectedClient.name}}"
 msgstr ""
 
@@ -2284,6 +2287,9 @@ msgid "Read Only"
 msgstr ""
 
 msgid "Read-only"
+msgstr ""
+
+msgid "Reading the microservice log"
 msgstr ""
 
 msgid "Realtime"
