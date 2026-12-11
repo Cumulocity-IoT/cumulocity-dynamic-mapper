@@ -929,14 +929,19 @@ Ready-made mappings are in `resources/samples/mappings-INBOUND.json` and `mappin
 the mapping table. They arrive inactive. Each one has a description in its code header. Use this table to find the one
 that shows the feature you need.
 
+Each sample takes the device identity from one place only, never from the topic and the payload at the same time.
+The topic carries the device id in IN-02, IN-03, IN-06, IN-07 to IN-10, and in the outbound samples that publish to
+`<prefix>/<external id>`. The payload carries it in IN-01, IN-04, IN-11, IN-19, and in the outbound samples that
+publish to a fixed topic (OUT-05 and OUT-07). Use the same split in your own mappings.
+
 | Sample | Shows | Related section |
 |--------|-------|-----------------|
 | IN-01 | One measurement, `context.getClientId()`, `context.getConfig()` | [Context methods](#metadata) |
-| IN-02 | Enrich from the inventory with `context.getManagedObject()` and `getManagedObjectByExternalId()` | [Context methods](#metadata) |
+| IN-02 | Device id from the topic, enrich from the inventory with `context.getManagedObjectByExternalId()` | [Context methods](#metadata) |
 | IN-03 | Create the device with type, name, fragments and groups | [Metadata properties](#metadata) |
 | IN-04 | Measurement or event, `context.setState()` and `getState()` | [Flow state](/c8y-pkg-dynamic-mapper/introduction/flow-state) |
 | IN-05 | Many measurements from CSV text | [Code Templates](/c8y-pkg-dynamic-mapper/node3/codeTemplate/INBOUND_SMART_FUNCTION) |
-| IN-06 | Route to the parent device with `sourceId` | [Metadata properties](#metadata) |
+| IN-06 | Device id from the topic, route to the parent device with `sourceId`, look the parent up with `context.getManagedObject()` | [Metadata properties](#metadata) |
 | IN-07 | Per-device running statistics with state | [Flow state](/c8y-pkg-dynamic-mapper/introduction/flow-state) |
 | IN-08 | Alarm with severity from a numeric level, `context.addWarning()` | [Metadata properties](#metadata) |
 | IN-09 | Update an existing device (`managedObject`) | [Metadata properties](#metadata) |
