@@ -94,6 +94,12 @@ DELETE.
 can be called.
 :::
 
+:::caution Caution: do not set `topic` and `targetPath` together
+An object that has a `topic` property is treated as a message for a broker, and `targetPath` is then ignored. If
+that object also has `cumulocityType: "custom"`, its `topic` is used as the service path instead, and it must
+start with `/service/` as well. To forward to a microservice, return `targetPath` and no `topic`.
+:::
+
 #### Return object properties for custom routing {#custom-routing-properties}
 
 | Property | Required | Description |
@@ -101,7 +107,7 @@ can be called.
 | `cumulocityType` | Yes | Must be `"custom"` to activate microservice routing. |
 | `action` | Yes | `"create"` → POST, `"update"` → PUT, `"patch"` → PATCH, `"delete"` → DELETE. |
 | `targetPath` | Yes | Path of the tenant microservice, e.g. `/service/my-processor/ingest`. Must start with `/service/`. |
-| `payload` | Yes* | JSON body sent to the microservice. Can be omitted for `"delete"` if no body is needed. |
+| `payload` | Yes* | JSON body sent to the microservice. For `"delete"` it can be omitted; the request body is then the JSON value `null`. |
 
 #### Inbound example: measurement and microservice forwarding {#custom-routing-inbound}
 
@@ -173,5 +179,9 @@ function onMessage(msg, context) {
 - No device identity resolution is performed for `cumulocityType: "custom"` objects. The `externalSource` property
   is ignored.
 - Custom routing works for both **inbound** and **outbound** Smart Functions.
-- The `topic` override (dynamic publish topic) applies only to **outbound** Smart Functions and requires an active
+- Custom routing with `targetPath` is available for **Smart Functions only**. A [Java extension](/c8y-pkg-dynamic-mapper/introduction/javaextension) cannot call a
+  tenant microservice this way: the `targetPath` of a returned object is ignored. A Java extension can still read
+  `topic` and `externalId` from its context, and an outbound Java extension can override the publish topic with the
+  `topic` of its `DeviceMessage`.
+- The `topic` override (dynamic publish topic) applies only to **outbound** mappings and requires an active
   broker connection.
