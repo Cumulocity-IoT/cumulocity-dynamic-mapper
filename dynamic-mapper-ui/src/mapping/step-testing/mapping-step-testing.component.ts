@@ -144,6 +144,8 @@ export class MappingStepTestingComponent implements OnInit, OnDestroy {
   isLoading = false; // Tracks whether a test request is in progress
   /** Which button started the running test, so only that one shows the spinner. */
   runningTest: 'dryRun' | 'liveTest' | undefined;
+  /** Whether the results on screen come from a Live Test; their empty response is then not a test-mode effect. */
+  private lastRunWasLive = false;
   showResponse = false; // Controls collapsible response section
   showConsole = true; // Controls collapsible console section (expanded by default)
   currentApi: string | undefined;
@@ -370,12 +372,11 @@ export class MappingStepTestingComponent implements OnInit, OnDestroy {
       } else {
         this.testingModel.response = {};
         const testModeMsg = 'INFO ' + this.t(gettext('No response in test mode. Data operations (MEASUREMENT, EVENT, ALARM) are prepared but not executed. Use "Live Test" to get actual responses.'));
-        if (!this.testingModel.logs) {
-          this.testingModel.logs = [];
-        }
-        if (!this.testingModel.logs.includes(testModeMsg)) {
-          this.testingModel.logs = [testModeMsg, ...this.testingModel.logs.filter(l => l !== testModeMsg)];
-        }
+        // The hint belongs to a Dry Run only. A Live Test (for example an outbound publish) has no response
+        // either, and the hint carried over from an earlier Dry Run would tell the user to press the button
+        // they just pressed.
+        const others = (this.testingModel.logs ?? []).filter(l => l !== testModeMsg);
+        this.testingModel.logs = this.lastRunWasLive ? others : [testModeMsg, ...others];
       }
     } else {
       this.testingModel.request = {};
@@ -391,6 +392,7 @@ export class MappingStepTestingComponent implements OnInit, OnDestroy {
     try {
       const result = await this.performTest(sendPayload, assumeDeviceExists);
       await this.handleTestResult(result, sendPayload, assumeDeviceExists);
+      this.lastRunWasLive = sendPayload;
       if (this.testingModel.results.length > 0) {
         this.displayTestResult(0);
       }
@@ -495,7 +497,9 @@ export class MappingStepTestingComponent implements OnInit, OnDestroy {
       staticLogs.push('INFO ' + this.t(gettext('A binary payload is sent as bytes. The text shown is the Base64 or hexadecimal text it was decoded from.')));
     }
     const warningLogs = (result.warnings ?? []).map(w => `WARNING: ${w}`);
-    this.testingModel.logs = [...staticLogs, ...(result.logs ?? []), ...warningLogs];
+    // INFO lines of the previous run are kept above; the notes pushed for this run repeat them on the next
+    // run (Dry Run, then Live Test), so each line is listed once.
+    this.testingModel.logs = [...new Set(staticLogs), ...(result.logs ?? []), ...warningLogs];
 
     return result;
   }

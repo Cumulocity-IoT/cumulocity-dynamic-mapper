@@ -479,6 +479,33 @@ describe('MappingStepTestingComponent – device does not exist (Dry Run)', () =
       expect(component.testingModel.logs).toContain('INFO The mapping produced no request, so nothing was sent.');
     });
 
+    it('a repeated run lists the "not a JSON object" note once', async () => {
+      testingService.testMapping.and.returnValue(Promise.resolve({
+        success: true, errors: [], warnings: [],
+        requests: [{ api: 'OPERATION', request: 'AT+X$', publishTopic: 'command/x' } as DynamicMapperRequest]
+      }));
+
+      await component.onTestTransformation();
+      await component.onSendTest();
+
+      const notes = component.testingModel.logs?.filter(l => l.includes('is not a JSON object')) ?? [];
+      expect(notes.length).toBe(1);
+    });
+
+    it('a Live Test after a Dry Run drops the "No response in test mode" hint', async () => {
+      const publish = {
+        success: true, errors: [], warnings: [],
+        requests: [{ api: 'OPERATION', request: { a: 1 }, publishTopic: 'command/x' } as DynamicMapperRequest]
+      };
+      testingService.testMapping.and.returnValue(Promise.resolve(publish));
+
+      await component.onTestTransformation();
+      expect(component.testingModel.logs?.some(l => l.includes('No response in test mode'))).toBeTrue();
+
+      await component.onSendTest();
+      expect(component.testingModel.logs?.some(l => l.includes('No response in test mode'))).toBeFalse();
+    });
+
     it('expands a collapsed console when a run wrote to it', async () => {
       testingService.testMapping.and.returnValue(Promise.resolve(ok));
       component.showConsole = false;
