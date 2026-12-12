@@ -64,8 +64,9 @@ export function buildFilterFormlyFields(
                     props: {
                         label: gettext('Filter execution mapping'),
                         class: 'input-sm',
+                        // Not tied to allowDefiningSubstitutions: Java extensions have no substitutions but still
+                        // have a filter. Only a read-only stepper or a missing mapping role locks it.
                         disabled: stepperConfiguration.readOnly ||
-                            !stepperConfiguration.allowDefiningSubstitutions ||
                             (!feature?.userHasMappingAdminRole && !feature?.userHasMappingCreateRole),
                         placeholder: '$exists(c8y_TemperatureMeasurement)',
                         description: mapping.direction === Direction.INBOUND
