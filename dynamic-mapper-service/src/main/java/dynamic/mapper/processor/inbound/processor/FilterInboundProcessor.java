@@ -60,6 +60,15 @@ public class FilterInboundProcessor extends BaseProcessor {
      * mapping drops repeats with {@code $not($isDuplicate(deviceId & "|" & time, 60))}. The check fails open:
      * a missing key or an invalid window returns false and logs a warning. Test runs never record a key.</p>
      */
+    /**
+     * Registers {@code $isWillMessage()} for the mapping filter: true for the will message the MQTT Service
+     * publishes when a device disconnects unexpectedly, false for every other message and connector.
+     * {@code $isWillMessage()} selects will messages, {@code $not($isWillMessage())} excludes them.
+     */
+    private void registerIsWillMessage(Jsonata expression, ProcessingContext<Object> context) {
+        expression.registerFunction("isWillMessage", (Jsonata.Fn0<Object>) () -> context.isWillMessage());
+    }
+
     private void registerIsDuplicate(Jsonata expression, ProcessingContext<Object> context) {
         Mapping mapping = context.getMapping();
         String tenant = context.getTenant();
@@ -124,6 +133,7 @@ public class FilterInboundProcessor extends BaseProcessor {
             try {
                 var expr = jsonata(mappingFilter);
                 registerIsDuplicate(expr, context);
+                registerIsWillMessage(expr, context);
                 Object extractedSourceContent = expr.evaluate(payloadObjectNode);
                 if (!Utils.isNodeTrue(extractedSourceContent)) {
                     if (mapping.getDebug()) {

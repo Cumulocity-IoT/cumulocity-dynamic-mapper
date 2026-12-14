@@ -190,6 +190,11 @@ For Smart Function mappings, use `context.isDuplicate` in the script instead. Th
 seconds, the behavior for failed messages, and the memory limits are described in
 [Message de-duplication](/c8y-pkg-dynamic-mapper/introduction/message-deduplication).
 
+For **inbound** mappings on the Cumulocity MQTT Service connector, the function `$isWillMessage()` is `true` for the
+will message of a device that disconnected unexpectedly. Use `$isWillMessage()` to handle only will messages, or
+`$not($isWillMessage())` to ignore them. See
+[Will messages](/c8y-pkg-dynamic-mapper/introduction/connector-c8y-mqtt-service#c8y-mqtt-service-will-messages).
+
 ### Managing mappings {#managing-mappings}
 
 The **Inbound Mappings** / **Outbound Mappings** table is the entry point for working with existing mappings:

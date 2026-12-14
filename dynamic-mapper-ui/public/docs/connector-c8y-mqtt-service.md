@@ -25,6 +25,33 @@ always processes inbound messages at least once, whatever QoS the mapping has.
 Cumulocity MQTT Service supports Sparkplug B only partially, because it does not provide retained messages. See
 [SparkPlug B](/c8y-pkg-dynamic-mapper/introduction/sparkplugb).
 
+#### Will messages (inbound) {#c8y-mqtt-service-will-messages}
+
+A device can connect to the MQTT Service with a will message. If the device disconnects unexpectedly, the MQTT Service
+publishes that message for it. The connector delivers a will message like any other inbound message, on the topic the
+device chose for it, so a mapping on that topic receives it. A clean disconnect sends no will message.
+
+To treat a will message differently from regular data, use `$isWillMessage()` in the **Filter execution mapping** of an
+inbound mapping. It returns `true` for a will message and `false` for every other message.
+
+| Goal | Filter execution mapping |
+|---|---|
+| Handle only will messages, for example to set a device to unavailable | `$isWillMessage()` |
+| Ignore will messages in a regular mapping | `$not($isWillMessage())` |
+| Handle the will messages of one device | `$isWillMessage() and deviceId = "sensor01"` |
+
+A common setup is two mappings on the same topic: one with `$not($isWillMessage())` that maps the regular data, and one
+with `$isWillMessage()` that maps the will message, for example to an alarm or an event.
+
+Things to know:
+
+- `$isWillMessage()` works in the filter of inbound mappings only. The mapping editor always evaluates it as `false`,
+  so a test with a sample payload never matches. Test it with a real disconnect of a device that has a will message.
+- In a Smart Function, the marker is available as `msg.transportFields["property.tx.lastWillMessage"]`. It is
+  absent on regular messages. All other Pulsar message properties, such as MQTT 5 user properties, are available as
+  `property.<name>`.
+- The will message payload is whatever the device registered. The mapping reads it like any other payload.
+
 #### Text and binary payloads (outbound)
 
 A Smart Function or Java Extension can send text or binary instead of JSON (see [Any Payload](/c8y-pkg-dynamic-mapper/introduction/payload-types)). The message is

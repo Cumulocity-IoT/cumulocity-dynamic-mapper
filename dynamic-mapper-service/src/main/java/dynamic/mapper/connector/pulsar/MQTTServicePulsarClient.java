@@ -78,6 +78,11 @@ public class MQTTServicePulsarClient extends PulsarConnectorClient {
     public static final String PULSAR_PROPERTY_TOPIC = "topic";
     public static final String PULSAR_PROPERTY_CHANNEL = "channel";
     public static final String PULSAR_PROPERTY_CLIENT_ID = "clientID";
+    /**
+     * Set by the MQTT Service on the message it publishes when a device that connected with a will message
+     * disconnects unexpectedly. Absent on every other message.
+     */
+    public static final String PULSAR_PROPERTY_LAST_WILL_MESSAGE = "tx.lastWillMessage";
 
     // Topic names
     public static final String PULSAR_TOWARDS_DEVICE_TOPIC = "to-device";
