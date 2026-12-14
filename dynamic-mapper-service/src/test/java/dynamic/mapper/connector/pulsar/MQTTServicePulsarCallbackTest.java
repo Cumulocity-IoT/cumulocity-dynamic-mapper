@@ -8,6 +8,7 @@ package dynamic.mapper.connector.pulsar;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
@@ -109,6 +110,29 @@ class MQTTServicePulsarCallbackTest {
         assertEquals("conn-id", m.getConnectorIdentifier());
         assertArrayEquals("{\"a\":1}".getBytes(StandardCharsets.UTF_8), m.getPayload());
         assertTrue(m.getSendPayload());
+    }
+
+    @Test
+    void pulsarPropertiesIncludingTheWillMarkerAreDeliveredAsMetadata() {
+        dispatcherReturns(this::succeeded);
+        when(message.getProperties()).thenReturn(java.util.Map.of(
+                MQTTServicePulsarClient.PULSAR_PROPERTY_LAST_WILL_MESSAGE, "true", "userProp", "v"));
+
+        callback.received(consumer, message);
+
+        var metadata = dispatched.get().getMetadata();
+        assertEquals("true", metadata.get("property.tx.lastWillMessage"));
+        assertEquals("v", metadata.get("property.userProp"));
+    }
+
+    @Test
+    void regularMessageHasNoWillMarker() {
+        dispatcherReturns(this::succeeded);
+        when(message.getProperties()).thenReturn(java.util.Map.of("userProp", "v"));
+
+        callback.received(consumer, message);
+
+        assertFalse(dispatched.get().getMetadata().containsKey("property.tx.lastWillMessage"));
     }
 
     @Test
