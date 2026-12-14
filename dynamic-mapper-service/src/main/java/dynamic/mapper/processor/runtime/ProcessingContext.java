@@ -21,7 +21,6 @@
 
 package dynamic.mapper.processor.runtime;
 
-import dynamic.mapper.connector.pulsar.MQTTServicePulsarClient;
 import dynamic.mapper.processor.model.ProcessingType;
 
 
@@ -218,6 +217,9 @@ public class ProcessingContext<O> implements AutoCloseable {
 
     /** Broker metadata of the inbound message (Kafka headers, Pulsar properties, ...); may be null. */
     private Map<String, String> transportMetadata;
+
+    /** True if the MQTT Service published this message as the will message of a device that disconnected unexpectedly. */
+    private boolean willMessage;
 
     private String sourceId;
 
@@ -638,18 +640,6 @@ public class ProcessingContext<O> implements AutoCloseable {
             fields.put(Mapping.CONTEXT_DATA_KEY_NAME, key);
         }
         return fields;
-    }
-
-    /**
-     * True if the MQTT Service published this message as the will message of a device that disconnected
-     * unexpectedly (Pulsar property {@code tx.lastWillMessage}, delivered as transport metadata).
-     */
-    public boolean isWillMessage() {
-        if (transportMetadata == null) {
-            return false;
-        }
-        String value = transportMetadata.get("property." + MQTTServicePulsarClient.PULSAR_PROPERTY_LAST_WILL_MESSAGE);
-        return value != null && !"false".equalsIgnoreCase(value.trim());
     }
 
     /**

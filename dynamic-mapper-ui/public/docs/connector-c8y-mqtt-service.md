@@ -47,9 +47,9 @@ Things to know:
 
 - `$isWillMessage()` works in the filter of inbound mappings only. The mapping editor always evaluates it as `false`,
   so a test with a sample payload never matches. Test it with a real disconnect of a device that has a will message.
-- In a Smart Function, the marker is available as `msg.transportFields["property.tx.lastWillMessage"]`. It is
-  absent on regular messages. All other Pulsar message properties, such as MQTT 5 user properties, are available as
-  `property.<name>`.
+- In a Smart Function, use the filter to separate will messages from regular ones, as above. The Pulsar message
+  properties, such as MQTT 5 user properties, are available as `property.<name>` in `msg.transportFields`. At most 50
+  properties are passed on, so do not rely on `property.tx.lastWillMessage` there.
 - The will message payload is whatever the device registered. The mapping reads it like any other payload.
 
 #### Text and binary payloads (outbound)

@@ -59,6 +59,12 @@ public class MQTTServicePulsarCallback extends AbstractPulsarCallback {
         super(tenant, serviceRegistry, callback, connectorIdentifier, connectorName);
     }
 
+    /** True if the MQTT Service marked the message as a device's will message; absent or "false" means regular. */
+    static boolean isWillMessage(Message<?> message) {
+        String value = message.getProperty(MQTTServicePulsarClient.PULSAR_PROPERTY_LAST_WILL_MESSAGE);
+        return value != null && !"false".equalsIgnoreCase(value.trim());
+    }
+
     @Override
     public void received(Consumer<byte[]> consumer, Message<byte[]> message) {
         try (TenantLogContext ignored = TenantLogContext.open(tenant)) {
@@ -78,6 +84,7 @@ public class MQTTServicePulsarCallback extends AbstractPulsarCallback {
                     // all Pulsar properties (MQTT 5 user properties, tx.lastWillMessage, ...) as property.<name>;
                     // a mapping filter tells will messages apart with $isWillMessage()
                     .metadata(PulsarCallback.pulsarMetadata(message))
+                    .willMessage(isWillMessage(message))
                     .build();
 
             if (serviceConfiguration().getLogPayload()) {

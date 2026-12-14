@@ -113,26 +113,47 @@ class MQTTServicePulsarCallbackTest {
     }
 
     @Test
-    void pulsarPropertiesIncludingTheWillMarkerAreDeliveredAsMetadata() {
+    void willMarkerSetsTheWillFlagAndPropertiesAreStillDeliveredAsMetadata() {
         dispatcherReturns(this::succeeded);
-        when(message.getProperties()).thenReturn(java.util.Map.of(
-                MQTTServicePulsarClient.PULSAR_PROPERTY_LAST_WILL_MESSAGE, "true", "userProp", "v"));
+        when(message.getProperties()).thenReturn(java.util.Map.of("userProp", "v"));
+        when(message.getProperty(MQTTServicePulsarClient.PULSAR_PROPERTY_LAST_WILL_MESSAGE)).thenReturn("true");
 
         callback.received(consumer, message);
 
-        var metadata = dispatched.get().getMetadata();
-        assertEquals("true", metadata.get("property.tx.lastWillMessage"));
-        assertEquals("v", metadata.get("property.userProp"));
+        assertTrue(dispatched.get().getWillMessage());
+        assertEquals("v", dispatched.get().getMetadata().get("property.userProp"));
     }
 
     @Test
-    void regularMessageHasNoWillMarker() {
+    void willFlagSurvivesMoreThanTheMetadataCapOfProperties() {
         dispatcherReturns(this::succeeded);
-        when(message.getProperties()).thenReturn(java.util.Map.of("userProp", "v"));
+        var many = new java.util.TreeMap<String, String>();
+        for (int i = 0; i < 80; i++) {
+            many.put(String.format("a%03d", i), "x");
+        }
+        many.put(MQTTServicePulsarClient.PULSAR_PROPERTY_LAST_WILL_MESSAGE, "true"); // sorts after the cap
+        when(message.getProperties()).thenReturn(many);
+        when(message.getProperty(MQTTServicePulsarClient.PULSAR_PROPERTY_LAST_WILL_MESSAGE)).thenReturn("true");
 
         callback.received(consumer, message);
 
-        assertFalse(dispatched.get().getMetadata().containsKey("property.tx.lastWillMessage"));
+        assertFalse(dispatched.get().getMetadata().containsKey("property.tx.lastWillMessage"), "capped out of metadata");
+        assertTrue(dispatched.get().getWillMessage(), "the flag does not depend on the metadata");
+    }
+
+    @Test
+    void regularMessageIsNotAWillMessage() {
+        dispatcherReturns(this::succeeded);
+        callback.received(consumer, message);
+        assertFalse(dispatched.get().getWillMessage());
+    }
+
+    @Test
+    void explicitFalseMarkerIsNotAWillMessage() {
+        dispatcherReturns(this::succeeded);
+        when(message.getProperty(MQTTServicePulsarClient.PULSAR_PROPERTY_LAST_WILL_MESSAGE)).thenReturn("false");
+        callback.received(consumer, message);
+        assertFalse(dispatched.get().getWillMessage());
     }
 
     @Test

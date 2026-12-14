@@ -54,6 +54,7 @@ public abstract class BaseProcessor extends CommonProcessor {
                 .tenant(tenant)
                 .key(connectorMessage.getKey())
                 .transportMetadata(connectorMessage.getMetadata())
+                .willMessage(Boolean.TRUE.equals(connectorMessage.getWillMessage()))
                 .api(mapping.getTargetAPI()).build();
     }
 
@@ -73,6 +74,7 @@ public abstract class BaseProcessor extends CommonProcessor {
                 .tenant(tenant)
                 .key(connectorMessage.getKey())
                 .transportMetadata(connectorMessage.getMetadata())
+                .willMessage(Boolean.TRUE.equals(connectorMessage.getWillMessage()))
                 .api(mapping.getTargetAPI())
                 .build();
     }
