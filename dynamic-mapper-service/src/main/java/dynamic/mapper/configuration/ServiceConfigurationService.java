@@ -202,12 +202,26 @@ public class ServiceConfigurationService {
                 log.debug("{} - Returning service configuration found: {}:", tenant, rt.getLogPayload());
                 log.debug("{} - Found connection configuration: {}", tenant, rt);
             } catch (SDKException exception) {
-                log.warn("{} - No configuration found, returning empty element!", tenant);
-                rt = initialize(tenant);
+                // Only a missing option may create defaults. Any other failure (5xx, 401 or a timeout while
+                // the platform or the new pod is still starting) must NOT write defaults over the stored
+                // configuration: that is how a redeploy used to reset the service configuration and the
+                // AI agent assignment.
+                if (exception.getHttpStatus() == 404) {
+                    log.info("{} - No service configuration stored yet, initializing defaults", tenant);
+                    rt = initialize(tenant);
+                } else {
+                    log.error("{} - Could not read the service configuration (HTTP {}), keeping the stored one: {}",
+                            tenant, exception.getHttpStatus(), exception.getMessage());
+                    throw new IllegalStateException(
+                            "Could not read the service configuration of tenant " + tenant, exception);
+                }
             } catch (Exception e) {
+                // The stored value exists but cannot be parsed: keep it so it can be repaired.
                 Throwable cause = e.getCause() != null ? e.getCause() : e;
-                log.warn("Failed to convert service object. Error: {}", cause.getMessage());
-                rt = initialize(tenant);
+                log.error("{} - Stored service configuration cannot be converted, keeping it unchanged: {}",
+                        tenant, cause.getMessage());
+                throw new IllegalStateException(
+                        "Stored service configuration of tenant " + tenant + " cannot be read", e);
             }
             return rt;
         });

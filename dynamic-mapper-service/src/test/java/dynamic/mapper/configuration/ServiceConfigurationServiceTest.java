@@ -25,7 +25,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -38,6 +43,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.cumulocity.microservice.subscription.service.MicroserviceSubscriptionsService;
+import com.cumulocity.model.option.OptionPK;
+import com.cumulocity.rest.representation.tenant.OptionRepresentation;
+import com.cumulocity.sdk.client.SDKException;
 import com.cumulocity.sdk.client.option.TenantOptionApi;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -818,6 +826,47 @@ class ServiceConfigurationServiceTest {
         stored.samplePayload = "{\"mine\":true}";
         assertFalse(loader.addMissingInternalTemplates(upgraded));
         assertEquals("{\"mine\":true}", stored.samplePayload);
+    }
+
+    // ── getServiceConfiguration must never overwrite a stored configuration ──
+
+    @SuppressWarnings("unchecked")
+    private void callForTenantRunsTheCallable() {
+        when(subscriptionsService.callForTenant(any(String.class), any(java.util.concurrent.Callable.class)))
+                .thenAnswer(inv -> ((java.util.concurrent.Callable<?>) inv.getArgument(1)).call());
+    }
+
+    @Test
+    void getServiceConfiguration_keepsTheStoredOption_whenThePlatformFailsTransiently() {
+        callForTenantRunsTheCallable();
+        when(tenantOptionApi.getOption(any(OptionPK.class))).thenThrow(new SDKException(503, "unavailable"));
+
+        assertThrows(IllegalStateException.class, () -> service.getServiceConfiguration("t1"));
+
+        verify(tenantOptionApi, never()).save(any(OptionRepresentation.class));
+    }
+
+    @Test
+    void getServiceConfiguration_keepsTheStoredOption_whenItCannotBeParsed() {
+        callForTenantRunsTheCallable();
+        OptionRepresentation stored = new OptionRepresentation();
+        stored.setValue("{\"inventoryCacheSize\": \"not-a-number\"}");
+        when(tenantOptionApi.getOption(any(OptionPK.class))).thenReturn(stored);
+
+        assertThrows(IllegalStateException.class, () -> service.getServiceConfiguration("t1"));
+
+        verify(tenantOptionApi, never()).save(any(OptionRepresentation.class));
+    }
+
+    @Test
+    void getServiceConfiguration_initializesDefaults_onlyWhenTheOptionDoesNotExist() {
+        callForTenantRunsTheCallable();
+        when(tenantOptionApi.getOption(any(OptionPK.class))).thenThrow(new SDKException(404, "not found"));
+
+        ServiceConfiguration config = service.getServiceConfiguration("t1");
+
+        assertNotNull(config);
+        verify(tenantOptionApi).save(any(OptionRepresentation.class));
     }
 
 }
