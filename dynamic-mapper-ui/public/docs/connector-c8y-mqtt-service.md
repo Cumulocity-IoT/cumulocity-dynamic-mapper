@@ -45,8 +45,10 @@ with `$isWillMessage()` that maps the will message, for example to an alarm or a
 
 Things to know:
 
-- `$isWillMessage()` works in the filter of inbound mappings only. The mapping editor always evaluates it as `false`,
-  so a test with a sample payload never matches. Test it with a real disconnect of a device that has a will message.
+- `$isWillMessage()` works in the filter of inbound mappings only. A test message is never a will message, so a Dry
+  Run or Live Test does not apply this filter. The mapping runs anyway, and the result shows a warning that the filter
+  is active and whether it would pass or ignore the message in production. The editor's filter preview always
+  evaluates `$isWillMessage()` as `false`. Test the filter itself with a real disconnect of a device that has a will message.
 - In a Smart Function, use the filter to separate will messages from regular ones, as above. The Pulsar message
   properties, such as MQTT 5 user properties, are available as `property.<name>` in `msg.transportFields`. At most 50
   properties are passed on, so do not rely on `property.tx.lastWillMessage` there.

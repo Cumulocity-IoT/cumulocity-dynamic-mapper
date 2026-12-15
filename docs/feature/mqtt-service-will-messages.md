@@ -18,5 +18,6 @@ other message and connector.
 | Will messages of one device | `$isWillMessage() and deviceId = "sensor01"` |
 
 Use the same topic in two mappings, one with each filter, to treat a will message differently from regular data.
-The function works in the execution filter of inbound mappings only. The mapping editor always evaluates it as
-false, so test the will path with a Smart Function or a real disconnect.
+The function works in the execution filter of inbound mappings only. A test message is never a will message, so a Dry
+Run or Live Test skips this filter, runs the mapping and adds a warning saying whether the filter would pass or ignore
+the message in production. The editor's filter preview always evaluates it as false.

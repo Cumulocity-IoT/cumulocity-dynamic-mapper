@@ -52,4 +52,36 @@ class FilterInboundProcessorWillMessageTest {
         assertTrue(dropped(filter, true, Map.of("deviceId", "other")));
         assertTrue(dropped(filter, false, Map.of("deviceId", "sensor01")));
     }
+
+    private ProcessingContext<Object> testRunContext(String filter, boolean will) throws Exception {
+        Mapping mapping = Mapping.builder().identifier("m1").name("m1").debug(false).filterMapping(filter).build();
+        var ctx = ProcessingContext.<Object>builder().tenant("t").mapping(mapping).topic("a/b")
+                .payload(Map.of("v", 1)).willMessage(will).testRun(true).build();
+        processor.process(ctx);
+        return ctx;
+    }
+
+    @Test
+    void testRunIsNotStoppedByTheWillFilterButWarns() throws Exception {
+        for (String filter : new String[] { "$isWillMessage()", "$not($isWillMessage())" }) {
+            var ctx = testRunContext(filter, false);
+            assertFalse(ctx.isIgnoreFurtherProcessing(), filter);
+            assertTrue(ctx.getWarnings().stream().anyMatch(w -> w.contains("$isWillMessage()")), filter);
+        }
+    }
+
+    @Test
+    void testRunWarningSaysWhatTheFilterDoesInProduction() throws Exception {
+        assertTrue(testRunContext("$isWillMessage()", false).getWarnings().get(0).contains("would ignore"));
+        assertTrue(testRunContext("$not($isWillMessage())", false).getWarnings().get(0).contains("would pass"));
+    }
+
+    @Test
+    void testRunStillAppliesOtherFilters() throws Exception {
+        Mapping mapping = Mapping.builder().identifier("m1").name("m1").debug(false).filterMapping("v > 5").build();
+        var ctx = ProcessingContext.<Object>builder().tenant("t").mapping(mapping).topic("a/b")
+                .payload(Map.of("v", 1)).testRun(true).build();
+        processor.process(ctx);
+        assertTrue(ctx.isIgnoreFurtherProcessing());
+    }
 }
