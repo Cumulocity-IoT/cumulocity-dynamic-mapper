@@ -36,6 +36,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 import org.java_websocket.enums.ReadyState;
 import org.springframework.beans.factory.annotation.Value;
@@ -322,7 +323,7 @@ public class NotificationConnectionManager {
 
     /** Subscriber names of the explorer sessions that are open now (including ones still connecting). */
     public Set<String> getActiveExplorerSubscriberNames() {
-        return explorerDeviceSessionMeta.values().stream().map(m -> m[1]).collect(java.util.stream.Collectors.toSet());
+        return explorerDeviceSessionMeta.values().stream().map(m -> m[1]).collect(Collectors.toSet());
     }
 
     public void initializeStaticDeviceClient(String tenant) {

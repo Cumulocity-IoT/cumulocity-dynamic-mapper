@@ -62,8 +62,16 @@ import java.nio.charset.StandardCharsets;
 import java.text.MessageFormat;
 import java.util.Arrays;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.locks.ReentrantLock;
+
+import org.slf4j.LoggerFactory;
+
+import dynamic.mapper.processor.ConnectorNotConnectedException;
 
 /**
  * Cumulocity MQTT Service Pulsar Connector.
@@ -156,7 +164,7 @@ public class MQTTServicePulsarClient extends PulsarConnectorClient {
      * config dumps.
      */
     private static void enablePulsarClientWarnLogging() {
-        if (org.slf4j.LoggerFactory.getLogger("org.apache.pulsar.client") instanceof ch.qos.logback.classic.Logger pulsarLogger) {
+        if (LoggerFactory.getLogger("org.apache.pulsar.client") instanceof ch.qos.logback.classic.Logger pulsarLogger) {
             pulsarLogger.setLevel(ch.qos.logback.classic.Level.WARN);
         }
     }
@@ -245,7 +253,7 @@ public class MQTTServicePulsarClient extends PulsarConnectorClient {
             probe.getPartitionsForTopic(String.format("persistent://%s/%s/%s", tenant,
                     connectorConfiguration.getProperties().getOrDefault("pulsarNamespace", PULSAR_NAMESPACE), PULSAR_TOWARDS_PLATFORM_TOPIC)).get(15, TimeUnit.SECONDS);
             return ConnectionTestResult.ok("Connected to Pulsar", null);
-        } catch (java.util.concurrent.ExecutionException e) {
+        } catch (ExecutionException e) {
             Throwable cause = e.getCause() != null ? e.getCause() : e;
             if (cause instanceof PulsarClientException.AuthenticationException) {
                 return ConnectionTestResult.failed("Authentication failed: " + cause.getMessage(), null);
@@ -255,7 +263,7 @@ public class MQTTServicePulsarClient extends PulsarConnectorClient {
                         "Connected and authenticated (not authorized for the probe topic, which is expected)", null);
             }
             return ConnectionTestResult.failed("Connection failed: " + cause.getMessage(), null);
-        } catch (java.util.concurrent.TimeoutException e) {
+        } catch (TimeoutException e) {
             return ConnectionTestResult.failed("Connection timed out", null);
         } catch (Exception e) {
             return ConnectionTestResult.failed("Connection failed: " + e.getMessage(), null);
@@ -739,7 +747,7 @@ public class MQTTServicePulsarClient extends PulsarConnectorClient {
             log.warn("{} - Pulsar client is closed, attempting reconnect", tenant);
             reconnect();
             // Retry the message instead of acknowledging it unpublished
-            failAllRequestsUnavailable(context, new dynamic.mapper.processor.ConnectorNotConnectedException(connectorName));
+            failAllRequestsUnavailable(context, new ConnectorNotConnectedException(connectorName));
             return;
         }
 
@@ -972,8 +980,8 @@ public class MQTTServicePulsarClient extends PulsarConnectorClient {
         // Schedule periodic Birth Certificate publishing if connected and Sparkplug Host enabled
         if (isConnected() && isSparkplugHost && sparkplugCertificateManager != null) {
             // Use a scheduled executor for periodic Birth certificates
-            java.util.concurrent.ScheduledExecutorService scheduler =
-                java.util.concurrent.Executors.newScheduledThreadPool(1, r -> {
+            ScheduledExecutorService scheduler =
+                Executors.newScheduledThreadPool(1, r -> {
                     Thread t = new Thread(r, "sparkplug-periodic-birth-" + tenant);
                     t.setDaemon(true);
                     return t;

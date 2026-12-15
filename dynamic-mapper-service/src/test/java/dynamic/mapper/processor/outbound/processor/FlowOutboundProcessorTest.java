@@ -37,6 +37,7 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Source;
@@ -458,7 +459,7 @@ class FlowOutboundProcessorTest {
             // Given - JavaScript function returns empty object
             when(resultValue.hasArrayElements()).thenReturn(false);
             when(resultValue.hasMembers()).thenReturn(true);
-            when(resultValue.getMemberKeys()).thenReturn(java.util.Set.of());
+            when(resultValue.getMemberKeys()).thenReturn(Set.of());
 
             // When
             processor.process(processingContext);

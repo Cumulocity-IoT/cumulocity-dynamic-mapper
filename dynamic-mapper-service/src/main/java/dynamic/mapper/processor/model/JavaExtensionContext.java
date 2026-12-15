@@ -21,7 +21,11 @@
 
 package dynamic.mapper.processor.model;
 
+import java.util.List;
+
 import java.util.Map;
+
+import org.graalvm.polyglot.Value;
 
 import dynamic.mapper.model.Mapping;
 
@@ -172,7 +176,7 @@ public interface JavaExtensionContext extends DataPrepContext {
      * Lists the keys of the incomplete collected groups that start with the prefix, oldest first. Pair it with
      * {@link #takeNative}. Empty in a test run.
      */
-    java.util.List<String> openGroupsNative(String prefix);
+    List<String> openGroupsNative(String prefix);
 
     /**
      * Lookup inventory device properties by external id, as a GraalVM {@link org.graalvm.polyglot.Value}.
@@ -183,7 +187,7 @@ public interface JavaExtensionContext extends DataPrepContext {
      * @param externalId The external id to lookup
      * @return the device properties, or null
      */
-    org.graalvm.polyglot.Value getManagedObjectByExternalId(ExternalId externalId);
+    Value getManagedObjectByExternalId(ExternalId externalId);
 
     /**
      * Get the mapping configuration for the current invocation (Java-native access).

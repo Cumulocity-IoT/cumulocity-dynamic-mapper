@@ -43,6 +43,7 @@ import jakarta.jms.Topic;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
 /**
  * Callback handler for incoming AMQP 1.0 messages via JMS.
@@ -216,7 +217,7 @@ public class AMQP10Callback implements MessageListener {
         } catch (JMSException e) {
             // fall back to the payload
         }
-        return address + "#" + java.util.Arrays.hashCode(payload);
+        return address + "#" + Arrays.hashCode(payload);
     }
 
     /** Redeliver the unacknowledged messages of the session, swallowing (and logging) any JMSException. */

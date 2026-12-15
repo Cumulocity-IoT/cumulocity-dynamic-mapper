@@ -21,6 +21,8 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.net.ConnectException;
+
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,8 +31,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -38,24 +42,33 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 
+import org.apache.commons.lang3.mutable.MutableInt;
+
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.ListTopicsResult;
+import org.apache.kafka.clients.consumer.CommitFailedException;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.clients.producer.KafkaProducer;
+import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.KafkaFuture;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.errors.NetworkException;
+import org.apache.kafka.common.errors.RecordTooLargeException;
 import org.apache.kafka.common.errors.WakeupException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import dynamic.mapper.configuration.ConnectorConfiguration;
 import dynamic.mapper.configuration.ServiceConfiguration;
+import dynamic.mapper.connector.core.ConnectorSpecification;
 import dynamic.mapper.connector.core.callback.GenericMessageCallback;
 import dynamic.mapper.connector.core.client.ConnectionStateManager;
 import dynamic.mapper.connector.core.client.ConnectionTestResult;
@@ -308,7 +321,7 @@ class KafkaClientV2BehaviorTest {
 
     @Test
     void theGroupIdPropertyIsOptionalInTheSpecificationAndTheDefaultIsDocumented() {
-        var groupId = ((dynamic.mapper.connector.core.ConnectorSpecification) ReflectionTestUtils
+        var groupId = ((ConnectorSpecification) ReflectionTestUtils
                 .getField(client, "connectorSpecification")).getProperties().get("groupId");
 
         assertFalse(Boolean.TRUE.equals(groupId.required));
@@ -361,11 +374,11 @@ class KafkaClientV2BehaviorTest {
     @Test
     void aBrokerThatCannotBeReachedIsRecognizedThroughTheCauseChain() {
         assertTrue(client.isBrokerUnavailable(new org.apache.kafka.common.errors.TimeoutException("t")));
-        assertTrue(client.isBrokerUnavailable(new org.apache.kafka.common.errors.NetworkException("n")));
-        assertTrue(client.isBrokerUnavailable(new java.net.ConnectException("refused")));
+        assertTrue(client.isBrokerUnavailable(new NetworkException("n")));
+        assertTrue(client.isBrokerUnavailable(new ConnectException("refused")));
         assertTrue(client.isBrokerUnavailable(new RuntimeException("wrapped",
-                new java.util.concurrent.ExecutionException(new org.apache.kafka.common.errors.TimeoutException("t")))));
-        assertFalse(client.isBrokerUnavailable(new org.apache.kafka.common.errors.RecordTooLargeException("big")));
+                new ExecutionException(new org.apache.kafka.common.errors.TimeoutException("t")))));
+        assertFalse(client.isBrokerUnavailable(new RecordTooLargeException("big")));
         assertFalse(client.isBrokerUnavailable(new IllegalStateException("no")));
     }
 
@@ -539,10 +552,10 @@ class KafkaClientV2BehaviorTest {
     }
 
     private static void Mockito_doCountDown(KafkaConsumer<String, String> consumer, CountDownLatch latch) {
-        org.mockito.Mockito.doAnswer(inv -> {
+        Mockito.doAnswer(inv -> {
             latch.countDown();
             return null;
-        }).when(consumer).seek(any(TopicPartition.class), org.mockito.ArgumentMatchers.anyLong());
+        }).when(consumer).seek(any(TopicPartition.class), ArgumentMatchers.anyLong());
     }
 
     @Test
@@ -550,7 +563,7 @@ class KafkaClientV2BehaviorTest {
     void aPollErrorIsCountedPerTopicAndTheLoopStillClosesTheConsumer() throws Exception {
         KafkaConsumer<String, String> consumer = mock(KafkaConsumer.class);
         KafkaConsumerWrapper wrapper = new KafkaConsumerWrapper(consumer, "orders");
-        when(consumer.poll(any(Duration.class))).thenThrow(new org.apache.kafka.common.KafkaException("broker gone"));
+        when(consumer.poll(any(Duration.class))).thenThrow(new KafkaException("broker gone"));
         Map<String, ?> failures = (Map<String, ?>) ReflectionTestUtils.getField(client, "pollFailureCounts");
 
         Thread loop = runLoop(wrapper);
@@ -585,7 +598,7 @@ class KafkaClientV2BehaviorTest {
         KafkaConsumerWrapper wrapper = new KafkaConsumerWrapper(consumer, "orders");
         wrapper.requestCommit(new TopicPartition("orders", 0), new OffsetAndMetadata(9));
         wrapper.requestClose();
-        doThrow(new org.apache.kafka.clients.consumer.CommitFailedException()).when(consumer).commitSync(any(Map.class));
+        doThrow(new CommitFailedException()).when(consumer).commitSync(any(Map.class));
 
         runLoop(wrapper).join(10_000);
 
@@ -599,11 +612,11 @@ class KafkaClientV2BehaviorTest {
         doNothing().when(client).unsubscribe(anyString());
         doNothing().when(client).subscribe(anyString(), any(Qos.class));
         @SuppressWarnings("unchecked")
-        Map<String, org.apache.commons.lang3.mutable.MutableInt> failures = (Map<String, org.apache.commons.lang3.mutable.MutableInt>) ReflectionTestUtils
+        Map<String, MutableInt> failures = (Map<String, MutableInt>) ReflectionTestUtils
                 .getField(client, "pollFailureCounts");
-        failures.put("few", new org.apache.commons.lang3.mutable.MutableInt(2));
-        failures.put("many", new org.apache.commons.lang3.mutable.MutableInt(4));
-        failures.put("zero", new org.apache.commons.lang3.mutable.MutableInt(0));
+        failures.put("few", new MutableInt(2));
+        failures.put("many", new MutableInt(4));
+        failures.put("zero", new MutableInt(0));
 
         client.monitorSubscriptions();
 
@@ -611,7 +624,7 @@ class KafkaClientV2BehaviorTest {
         verify(client).subscribe("few", Qos.AT_MOST_ONCE);
         verify(client, never()).subscribe("many", Qos.AT_MOST_ONCE);
         verify(client, never()).subscribe("zero", Qos.AT_MOST_ONCE);
-        assertEquals(java.util.Set.of("many", "zero"), failures.keySet());
+        assertEquals(Set.of("many", "zero"), failures.keySet());
     }
 
     @Test
@@ -619,9 +632,9 @@ class KafkaClientV2BehaviorTest {
         doNothing().when(client).unsubscribe(anyString());
         doThrow(new ConnectorException("not connected")).when(client).subscribe(anyString(), any(Qos.class));
         @SuppressWarnings("unchecked")
-        Map<String, org.apache.commons.lang3.mutable.MutableInt> failures = (Map<String, org.apache.commons.lang3.mutable.MutableInt>) ReflectionTestUtils
+        Map<String, MutableInt> failures = (Map<String, MutableInt>) ReflectionTestUtils
                 .getField(client, "pollFailureCounts");
-        failures.put("few", new org.apache.commons.lang3.mutable.MutableInt(1));
+        failures.put("few", new MutableInt(1));
 
         client.monitorSubscriptions();
 
@@ -659,8 +672,8 @@ class KafkaClientV2BehaviorTest {
         Map<String, KafkaConsumerWrapper> consumers = (Map<String, KafkaConsumerWrapper>) ReflectionTestUtils
                 .getField(client, "topicConsumers");
         Map<String, Future<?>> tasks = (Map<String, Future<?>>) ReflectionTestUtils.getField(client, "consumerTasks");
-        assertEquals(java.util.Set.of("orders", "sensors/+/temp"), consumers.keySet());
-        assertEquals(java.util.Set.of("orders", "sensors/+/temp"), tasks.keySet());
+        assertEquals(Set.of("orders", "sensors/+/temp"), consumers.keySet());
+        assertEquals(Set.of("orders", "sensors/+/temp"), tasks.keySet());
         verify(client).sendSubscriptionEvents("orders", "Subscribed");
         Future<?> ordersTask = tasks.get("orders");
 
@@ -686,7 +699,7 @@ class KafkaClientV2BehaviorTest {
                 .getField(client, "topicConsumers");
         Future<?> task = ((Map<String, Future<?>>) ReflectionTestUtils.getField(client, "explorerConsumerTasks"))
                 .get("orders");
-        assertEquals(java.util.Set.of("orders"), explorer.keySet());
+        assertEquals(Set.of("orders"), explorer.keySet());
         assertTrue(mappings.isEmpty());
 
         client.unsubscribeExplorer("orders");
@@ -727,9 +740,9 @@ class KafkaClientV2BehaviorTest {
     private AdminClient adminListingTopics(boolean works) throws Exception {
         AdminClient admin = mock(AdminClient.class);
         ListTopicsResult result = mock(ListTopicsResult.class);
-        KafkaFuture<java.util.Set<String>> names = mock(KafkaFuture.class);
+        KafkaFuture<Set<String>> names = mock(KafkaFuture.class);
         if (works) {
-            when(names.get(2, TimeUnit.SECONDS)).thenReturn(java.util.Set.of("t"));
+            when(names.get(2, TimeUnit.SECONDS)).thenReturn(Set.of("t"));
         } else {
             when(names.get(2, TimeUnit.SECONDS)).thenThrow(new java.util.concurrent.TimeoutException("down"));
         }
@@ -783,7 +796,7 @@ class KafkaClientV2BehaviorTest {
 
         client.connectorSpecificHousekeeping("t1");
 
-        assertEquals(java.util.Set.of("running"), tasks.keySet());
+        assertEquals(Set.of("running"), tasks.keySet());
     }
 
     @Test

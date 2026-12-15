@@ -60,6 +60,7 @@ import dynamic.mapper.model.Direction;
 import dynamic.mapper.model.Qos;
 import dynamic.mapper.model.status.ConnectorStatus;
 import dynamic.mapper.processor.runtime.ProcessingContext;
+import dynamic.mapper.util.TestWait;
 
 /**
  * Tests the task rules of {@link ConnectorLifecycleExecutor} against a scripted connector: single flight, connect/disconnect mutual exclusion, cancellation of
@@ -162,7 +163,7 @@ class ConnectorLifecycleExecutorTest {
      * lock), so a negative assertion made afterwards is made while the blocked task is provably waiting.
      */
     private void awaitParkedPoolThreads(int n) {
-        dynamic.mapper.util.TestWait.until(() -> {
+        TestWait.until(() -> {
             synchronized (poolThreads) {
                 return poolThreads.stream()
                         .filter(t -> t.isAlive() && (t.getState() == Thread.State.WAITING

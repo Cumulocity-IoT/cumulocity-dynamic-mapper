@@ -20,6 +20,8 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.concurrent.Callable;
 
+import jakarta.ws.rs.core.MediaType;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -71,7 +73,7 @@ class CertificateServiceTest {
     }
 
     private void serve(String url, TrustedCertificateCollectionRepresentation page) {
-        when(rest.get(eq(url), any(jakarta.ws.rs.core.MediaType.class), eq(TrustedCertificateCollectionRepresentation.class))).thenReturn(page);
+        when(rest.get(eq(url), any(MediaType.class), eq(TrustedCertificateCollectionRepresentation.class))).thenReturn(page);
     }
 
     @Test
@@ -107,7 +109,7 @@ class CertificateServiceTest {
         Certificate result = service.loadCertificateByName("ca", "22", TENANT, "conn");
 
         assertEquals("22", result.getFingerprint());
-        verify(rest).get(eq("/next?page=2"), any(jakarta.ws.rs.core.MediaType.class), eq(TrustedCertificateCollectionRepresentation.class));
+        verify(rest).get(eq("/next?page=2"), any(MediaType.class), eq(TrustedCertificateCollectionRepresentation.class));
     }
 
     @Test
@@ -117,7 +119,7 @@ class CertificateServiceTest {
 
         assertNull(service.loadCertificateByName("ca", "22", TENANT, "conn"));
 
-        verify(rest, times(2)).get(anyString(), any(jakarta.ws.rs.core.MediaType.class), eq(TrustedCertificateCollectionRepresentation.class));
+        verify(rest, times(2)).get(anyString(), any(MediaType.class), eq(TrustedCertificateCollectionRepresentation.class));
     }
 
     @Test
@@ -126,12 +128,12 @@ class CertificateServiceTest {
 
         assertNull(service.loadCertificateByName("ca", "22", TENANT, "conn"));
 
-        verify(rest, times(100)).get(eq(URL), any(jakarta.ws.rs.core.MediaType.class), eq(TrustedCertificateCollectionRepresentation.class));
+        verify(rest, times(100)).get(eq(URL), any(MediaType.class), eq(TrustedCertificateCollectionRepresentation.class));
     }
 
     @Test
     void restFailureYieldsNullInsteadOfThrowing() {
-        when(rest.get(anyString(), any(jakarta.ws.rs.core.MediaType.class), eq(TrustedCertificateCollectionRepresentation.class)))
+        when(rest.get(anyString(), any(MediaType.class), eq(TrustedCertificateCollectionRepresentation.class)))
                 .thenThrow(new RuntimeException("503"));
 
         assertNull(service.loadCertificateByName("ca", "22", TENANT, "conn"));

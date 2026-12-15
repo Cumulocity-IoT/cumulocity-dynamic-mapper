@@ -26,8 +26,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -36,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import com.cumulocity.sdk.client.SDKException;
 import com.hivemq.client.mqtt.datatypes.MqttQos;
 import com.hivemq.client.mqtt.datatypes.MqttTopic;
+import com.hivemq.client.mqtt.datatypes.MqttUtf8String;
 import com.hivemq.client.mqtt.mqtt5.datatypes.Mqtt5UserProperties;
 import com.hivemq.client.mqtt.mqtt5.datatypes.Mqtt5UserProperty;
 import com.hivemq.client.mqtt.mqtt5.message.publish.Mqtt5Publish;
@@ -62,7 +65,7 @@ class MQTT5CallbackTest {
     private static final String TENANT = "t1";
 
     private final AtomicBoolean pipelineFails = new AtomicBoolean();
-    private final List<ConnectorMessage> received = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final List<ConnectorMessage> received = new CopyOnWriteArrayList<>();
     private Qos mappingQos = Qos.AT_LEAST_ONCE;
 
     private MQTT5Callback callback(boolean reconnectOnProcessingError, Runnable reconnect) {
@@ -102,7 +105,7 @@ class MQTT5CallbackTest {
                 ? List.of(new ProcessingException("boom", new SDKException(502, "Bad Gateway")))
                 : List.of());
         return ProcessingResultWrapper.<Object>builder()
-                .processingResult((java.util.concurrent.Future) CompletableFuture
+                .processingResult((Future) CompletableFuture
                         .completedFuture(Collections.singletonList(context)))
                 .consolidatedQos(mappingQos)
                 .pipelineTimeoutMS(0)
@@ -150,7 +153,7 @@ class MQTT5CallbackTest {
         Mqtt5Publish message = publish("a/b", bytes("x"), MqttQos.AT_MOST_ONCE,
                 Mqtt5UserProperty.of("clientId", "sensor-42"), Mqtt5UserProperty.of("site", "berlin"));
         when(message.getContentType()).thenReturn(Optional.of(
-                com.hivemq.client.mqtt.datatypes.MqttUtf8String.of("application/json")));
+                MqttUtf8String.of("application/json")));
         when(message.getResponseTopic()).thenReturn(Optional.of(MqttTopic.of("reply/to")));
         when(message.getCorrelationData()).thenReturn(Optional.of(ByteBuffer.wrap(bytes("corr-1"))));
 

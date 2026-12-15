@@ -23,6 +23,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -36,6 +37,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -51,6 +53,7 @@ import com.cumulocity.rest.representation.alarm.AlarmRepresentation;
 import com.cumulocity.rest.representation.event.EventRepresentation;
 import com.cumulocity.rest.representation.identity.ExternalIDRepresentation;
 import com.cumulocity.rest.representation.inventory.ManagedObjectRepresentation;
+import com.cumulocity.rest.representation.measurement.MeasurementCollectionRepresentation;
 import com.cumulocity.rest.representation.measurement.MeasurementRepresentation;
 import com.cumulocity.rest.representation.operation.OperationRepresentation;
 import com.cumulocity.rest.representation.user.UserRepresentation;
@@ -184,7 +187,7 @@ class C8YAgentBehaviorTest {
 
         assertEquals("c8y_Serial", id.getType());
         assertSame(first, second);
-        verify(identityApi, org.mockito.Mockito.times(1)).resolveExternalId2GlobalId(any(), any(), any());
+        verify(identityApi, Mockito.times(1)).resolveExternalId2GlobalId(any(), any(), any());
     }
 
     @Test
@@ -222,7 +225,7 @@ class C8YAgentBehaviorTest {
         ExternalIDRepresentation second = agent.resolveGlobalId2ExternalId(TENANT, gid, "c8y_Serial", false);
 
         assertSame(first, second);
-        verify(identityApi, org.mockito.Mockito.times(1)).resolveGlobalId2ExternalId(any(), any(), any(), any());
+        verify(identityApi, Mockito.times(1)).resolveGlobalId2ExternalId(any(), any(), any(), any());
         assertSame(first, outboundCache.getExternalIdForSource(new OutboundIdKey("55", "c8y_Serial")));
 
         when(identityApi.resolveGlobalId2ExternalId(eq(gid), eq("other"), eq(true), any())).thenReturn(extId("m"));
@@ -247,7 +250,7 @@ class C8YAgentBehaviorTest {
         created.setId(new GId("m-1"));
         when(measurementApi.create(any())).thenReturn(created);
         MeasurementValue mv = new MeasurementValue();
-        java.util.HashMap<String, MeasurementValue> values = new java.util.HashMap<>();
+        HashMap<String, MeasurementValue> values = new HashMap<>();
         values.put("T", mv);
         DateTime time = DateTime.now();
 
@@ -265,7 +268,7 @@ class C8YAgentBehaviorTest {
         when(measurementApi.create(any())).thenThrow(new SDKException(500, "x"));
 
         MeasurementRepresentation result = agent.createMeasurement("n", "t", mo("7"), DateTime.now(),
-                new java.util.HashMap<>(), TENANT);
+                new HashMap<>(), TENANT);
 
         assertNull(result.getId());
         assertEquals(3, agent.getC8ySemaphore().availablePermits());
@@ -275,7 +278,7 @@ class C8YAgentBehaviorTest {
     void createMeasurement_interrupted_doesNotSendAndKeepsTheInterruptFlag() throws Exception {
         Thread.currentThread().interrupt();
 
-        agent.createMeasurement("n", "t", mo("7"), DateTime.now(), new java.util.HashMap<>(), TENANT);
+        agent.createMeasurement("n", "t", mo("7"), DateTime.now(), new HashMap<>(), TENANT);
 
         assertTrue(Thread.currentThread().isInterrupted());
         verify(measurementApi, never()).create(any());
@@ -313,7 +316,7 @@ class C8YAgentBehaviorTest {
         svc.setId("svc-1");
         when(mapperConfiguration.getMapperServiceRepresentation(TENANT)).thenReturn(svc);
         CountDownLatch resultRead = new CountDownLatch(1);
-        Future future = org.mockito.Mockito.mock(Future.class);
+        Future future = Mockito.mock(Future.class);
         when(future.get()).thenAnswer(inv -> {
             resultRead.countDown();
             return null;
@@ -346,7 +349,7 @@ class C8YAgentBehaviorTest {
         svc.setId("svc-1");
         when(mapperConfiguration.getMapperServiceRepresentation(TENANT)).thenReturn(svc);
         CountDownLatch resultRead = new CountDownLatch(1);
-        Future future = org.mockito.Mockito.mock(Future.class);
+        Future future = Mockito.mock(Future.class);
         when(future.get()).thenAnswer(inv -> {
             resultRead.countDown();
             throw new SDKException(500, "async failure is only logged");
@@ -411,7 +414,7 @@ class C8YAgentBehaviorTest {
         AlarmRepresentation alarm = new AlarmRepresentation();
         alarm.setId(new GId("a-1"));
         when(alarmApi.create(any())).thenReturn(alarm);
-        var measurements = new com.cumulocity.rest.representation.measurement.MeasurementCollectionRepresentation();
+        var measurements = new MeasurementCollectionRepresentation();
         when(measurementApi.createBulk(any())).thenReturn(measurements);
         assertSame(alarm, agent.createMEAO(meaoContext(API.ALARM,
                 "{\"type\":\"t\",\"text\":\"x\",\"severity\":\"MAJOR\",\"status\":\"ACTIVE\"}", null), 0));
@@ -654,7 +657,7 @@ class C8YAgentBehaviorTest {
         Thread.currentThread().interrupt();
         agent.storeManagedObjectFragment(TENANT, "42", "frag", "v", false);
         assertTrue(Thread.currentThread().isInterrupted());
-        verify(inventoryApi, org.mockito.Mockito.times(1)).update(any(), anyBoolean());
+        verify(inventoryApi, Mockito.times(1)).update(any(), anyBoolean());
     }
 
     @Test
@@ -692,7 +695,7 @@ class C8YAgentBehaviorTest {
         agent.updateOperationStatus(TENANT, op, OperationStatus.FAILED, "no route");
         assertEquals("FAILED", op.getStatus());
         assertEquals("no route", op.getFailureReason());
-        verify(deviceControlApi, org.mockito.Mockito.times(2)).update(op);
+        verify(deviceControlApi, Mockito.times(2)).update(op);
     }
 
     @Test
@@ -771,7 +774,7 @@ class C8YAgentBehaviorTest {
 
     @Test
     void evictDeletedManagedObject_clearsEveryCacheThatCouldHoldTheId() {
-        InventoryCache inv = org.mockito.Mockito.mock(InventoryCache.class);
+        InventoryCache inv = Mockito.mock(InventoryCache.class);
         when(cacheManager.getInventoryCache(TENANT)).thenReturn(inv);
 
         agent.evictDeletedManagedObjectFromCaches(TENANT, "gone");

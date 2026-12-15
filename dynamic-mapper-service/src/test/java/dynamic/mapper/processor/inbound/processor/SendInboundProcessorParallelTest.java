@@ -41,9 +41,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import com.cumulocity.rest.representation.AbstractExtensibleRepresentation;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -62,6 +64,7 @@ import dynamic.mapper.model.MappingType;
 import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.model.TransformationType;
 import dynamic.mapper.mapping.MappingService;
+import dynamic.mapper.model.Substitution;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -136,7 +139,7 @@ class SendInboundProcessorParallelTest {
         // Use EVENT for req1 to prevent bulkMeasurementRequestsIfNeeded from merging both into one
         DynamicMapperRequest req1 = DynamicMapperRequest.builder()
                 .predecessor(-1)
-                .method(org.springframework.web.bind.annotation.RequestMethod.POST)
+                .method(RequestMethod.POST)
                 .api(API.EVENT)
                 .request("{\"type\":\"c8y_LocationUpdate\",\"text\":\"moved\"}")
                 .sourceId(TEST_DEVICE_ID)
@@ -172,7 +175,7 @@ class SendInboundProcessorParallelTest {
         DynamicMapperRequest failingRequest = buildMeasurementRequest("{\"type\":\"c8y_Temp\",\"value\":21.0}");
         DynamicMapperRequest okRequest = DynamicMapperRequest.builder()
                 .predecessor(-1)
-                .method(org.springframework.web.bind.annotation.RequestMethod.POST)
+                .method(RequestMethod.POST)
                 .api(API.EVENT)
                 .request("{\"type\":\"c8y_LocationUpdate\",\"text\":\"moved\"}")
                 .sourceId(TEST_DEVICE_ID)
@@ -209,7 +212,7 @@ class SendInboundProcessorParallelTest {
         mapping.setCreateNonExistingDevice(createNonExistingDevice);
         DynamicMapperRequest request = DynamicMapperRequest.builder()
                 .predecessor(-1)
-                .method(org.springframework.web.bind.annotation.RequestMethod.POST)
+                .method(RequestMethod.POST)
                 .api(API.ALARM)
                 .externalId("unresolvable-external-id")
                 .externalIdType("c8y_Serial")
@@ -275,7 +278,7 @@ class SendInboundProcessorParallelTest {
 
         // the same situation in a Live Test (real services, but a test run) must stay silent: the
         // alarm would land on the test device, and the problem is already in the test result
-        org.mockito.Mockito.clearInvocations(c8yAgent);
+        Mockito.clearInvocations(c8yAgent);
         processingContext.setTestRun(true);
         processor.process(processingContext);
         verify(c8yAgent, never()).createAlarm(any(), any(), any(), any(), any(), any());
@@ -286,7 +289,7 @@ class SendInboundProcessorParallelTest {
     private DynamicMapperRequest buildMeasurementRequest(String payloadJson) {
         return DynamicMapperRequest.builder()
                 .predecessor(-1)
-                .method(org.springframework.web.bind.annotation.RequestMethod.POST)
+                .method(RequestMethod.POST)
                 .api(API.MEASUREMENT)
                 .request(payloadJson)
                 .sourceId(TEST_DEVICE_ID)
@@ -315,7 +318,7 @@ class SendInboundProcessorParallelTest {
                 .maxFailureCount(0)
                 .qos(Qos.AT_LEAST_ONCE)
                 .lastUpdate(1758263226682L)
-                .substitutions(new dynamic.mapper.model.Substitution[0])
+                .substitutions(new Substitution[0])
                 .build();
     }
 }

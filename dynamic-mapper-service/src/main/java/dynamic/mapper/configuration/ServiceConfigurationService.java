@@ -176,7 +176,7 @@ public class ServiceConfigurationService {
      * @return the merged, saved configuration
      */
     public ServiceConfiguration applyPartialUpdate(String tenant, Map<String, Object> updates)
-            throws java.io.IOException {
+            throws IOException {
         ServiceConfiguration existing = getServiceConfiguration(tenant);
         ServiceConfiguration merged = objectMapper.readerForUpdating(existing)
                 .readValue(objectMapper.writeValueAsBytes(updates));

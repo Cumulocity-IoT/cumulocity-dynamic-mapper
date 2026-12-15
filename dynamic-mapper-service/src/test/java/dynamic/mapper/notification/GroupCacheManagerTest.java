@@ -31,6 +31,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.time.LocalDateTime;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -231,8 +232,8 @@ class GroupCacheManagerTest {
         Field cacheField = GroupCacheManager.class.getDeclaredField("groupCache");
         cacheField.setAccessible(true);
         @SuppressWarnings("unchecked")
-        java.util.Map<String, CachedGroup> cache =
-                (java.util.Map<String, CachedGroup>) cacheField.get(cacheManager);
+        Map<String, CachedGroup> cache =
+                (Map<String, CachedGroup>) cacheField.get(cacheManager);
 
         int total = MAX_CACHE_SIZE + 50;
         LocalDateTime base = LocalDateTime.now();
@@ -272,8 +273,8 @@ class GroupCacheManagerTest {
         Field cacheField = GroupCacheManager.class.getDeclaredField("groupCache");
         cacheField.setAccessible(true);
         @SuppressWarnings("unchecked")
-        java.util.Map<String, CachedGroup> cache =
-                (java.util.Map<String, CachedGroup>) cacheField.get(cacheManager);
+        Map<String, CachedGroup> cache =
+                (Map<String, CachedGroup>) cacheField.get(cacheManager);
 
         // Entry that is clearly expired (25 hours old)
         cache.put("stale-group",

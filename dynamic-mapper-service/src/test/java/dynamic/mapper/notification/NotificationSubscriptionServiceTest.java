@@ -37,11 +37,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
+import org.junit.jupiter.api.Assertions;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.cumulocity.model.idtype.GId;
@@ -156,7 +159,7 @@ class NotificationSubscriptionServiceTest {
         stubMembers("A", device("plain"));
         when(subscriber.getSubscriptionsByDeviceType("t1")).thenThrow(new IllegalStateException("503"));
 
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+        Assertions.assertThrows(IllegalStateException.class,
                 () -> service.deleteGroupSubscription("t1", mo("A", null)));
 
         // Aborted before changing anything: no unsubscribe on the strength of an empty view
@@ -171,7 +174,7 @@ class NotificationSubscriptionServiceTest {
         when(subscriber.getSubscriptionsDevices("t1", null, Utils.STATIC_DEVICE_SUBSCRIPTION))
                 .thenReturn(NotificationSubscriptionResponse.builder()
                         .devices(new ArrayList<>(List.of(device("d1"), device("d2")))).build());
-        org.mockito.Mockito.doThrow(new RuntimeException("503")).when(subscriber)
+        Mockito.doThrow(new RuntimeException("503")).when(subscriber)
                 .unsubscribeDeviceAndDisconnect(eq("t1"), argThat(m -> "d1".equals(idOf(m))), any());
 
         NotificationSubscriptionResponse response = service.updateDeviceSubscription("t1",

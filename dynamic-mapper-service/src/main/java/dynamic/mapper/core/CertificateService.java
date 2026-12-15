@@ -23,6 +23,7 @@ package dynamic.mapper.core;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import org.springframework.stereotype.Component;
 
@@ -107,7 +108,7 @@ public class CertificateService {
                     String normalizedInputFingerprint = normalizeFingerprint(fingerprint);
 
                     // null-safe: a trusted certificate without a name must be skipped, not abort the search
-                    boolean nameMatches = java.util.Objects.equals(certificateIterate.getName(), certificateName);
+                    boolean nameMatches = Objects.equals(certificateIterate.getName(), certificateName);
                     boolean fingerprintMatches = normalizedStoredFingerprint.equals(normalizedInputFingerprint);
 
                     if (nameMatches && fingerprintMatches) {

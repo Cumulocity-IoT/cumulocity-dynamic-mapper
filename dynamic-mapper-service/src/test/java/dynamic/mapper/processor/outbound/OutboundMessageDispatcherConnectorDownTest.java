@@ -31,6 +31,7 @@ import java.util.concurrent.ExecutorService;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -102,6 +103,6 @@ class OutboundMessageDispatcherConnectorDownTest {
         dispatcher.onNotification(Notification.parse(RAW));
 
         // isConnected() probes the broker for Kafka: the per-message guard must use the cheap check instead
-        org.mockito.Mockito.verify(connector, org.mockito.Mockito.never()).isConnected();
+        Mockito.verify(connector, Mockito.never()).isConnected();
     }
 }

@@ -30,6 +30,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,6 +39,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hivemq.client.internal.mqtt.MqttClientConfig;
+import com.hivemq.client.internal.util.collections.ImmutableList;
 import com.hivemq.client.mqtt.MqttClientState;
 import com.hivemq.client.mqtt.MqttGlobalPublishFilter;
 import com.hivemq.client.mqtt.datatypes.MqttQos;
@@ -51,6 +53,7 @@ import com.hivemq.client.mqtt.mqtt5.message.connect.connack.Mqtt5ConnAckReasonCo
 import com.hivemq.client.mqtt.mqtt5.message.publish.Mqtt5Publish;
 import com.hivemq.client.mqtt.mqtt5.message.subscribe.suback.Mqtt5SubAck;
 import com.hivemq.client.mqtt.mqtt5.message.unsubscribe.Mqtt5Unsubscribe;
+import com.hivemq.client.mqtt.mqtt5.message.unsubscribe.unsuback.Mqtt5UnsubAck;
 
 import dynamic.mapper.configuration.ConnectorConfiguration;
 import dynamic.mapper.connector.core.client.ConnectionStateManager;
@@ -228,7 +231,7 @@ class MQTT5ClientTest {
         when(state.isConnected()).thenReturn(true);
         MqttClientConfig cfg = builtConfig();
         client.reconnectBackoff.holdWhileConnected();
-        ((java.util.concurrent.atomic.AtomicLong) ReflectionTestUtils.getField(client, "connectGeneration"))
+        ((AtomicLong) ReflectionTestUtils.getField(client, "connectGeneration"))
                 .incrementAndGet(); // a newer connect() replaced this client
         MqttClientDisconnectedContext ctx = mock(MqttClientDisconnectedContext.class);
         when(ctx.getCause()).thenReturn(new RuntimeException("old"));
@@ -380,7 +383,7 @@ class MQTT5ClientTest {
         assertTrue(client.subscriptionEvents.isEmpty(), "nothing is announced before the SUBACK");
 
         Mqtt5SubAck subAck = mock(Mqtt5SubAck.class);
-        when(subAck.getReasonCodes()).thenReturn(com.hivemq.client.internal.util.collections.ImmutableList.of());
+        when(subAck.getReasonCodes()).thenReturn(ImmutableList.of());
         ack.complete(subAck);
 
         assertEquals(List.of("Subscribed:a/#"), client.subscriptionEvents);
@@ -404,7 +407,7 @@ class MQTT5ClientTest {
     @Test
     void unsubscribeSendsTheTopicFilterAndAnnouncesAfterTheAck() throws Exception {
         useMockClient(true);
-        CompletableFuture<com.hivemq.client.mqtt.mqtt5.message.unsubscribe.unsuback.Mqtt5UnsubAck> ack =
+        CompletableFuture<Mqtt5UnsubAck> ack =
                 new CompletableFuture<>();
         ArgumentCaptor<Mqtt5Unsubscribe> sent = ArgumentCaptor.forClass(Mqtt5Unsubscribe.class);
         when(async.unsubscribe(sent.capture())).thenReturn(ack);
@@ -413,8 +416,8 @@ class MQTT5ClientTest {
         assertEquals("a/#", sent.getValue().getTopicFilters().get(0).toString());
         assertTrue(client.subscriptionEvents.isEmpty());
 
-        var unsubAck = mock(com.hivemq.client.mqtt.mqtt5.message.unsubscribe.unsuback.Mqtt5UnsubAck.class);
-        when(unsubAck.getReasonCodes()).thenReturn(com.hivemq.client.internal.util.collections.ImmutableList.of());
+        var unsubAck = mock(Mqtt5UnsubAck.class);
+        when(unsubAck.getReasonCodes()).thenReturn(ImmutableList.of());
         ack.complete(unsubAck);
         assertEquals(List.of("Unsubscribed:a/#"), client.subscriptionEvents);
     }

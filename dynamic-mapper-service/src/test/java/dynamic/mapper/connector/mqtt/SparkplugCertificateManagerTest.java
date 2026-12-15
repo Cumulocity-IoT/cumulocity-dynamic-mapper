@@ -28,6 +28,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -141,8 +142,8 @@ class SparkplugCertificateManagerTest {
         manager.schedulePeriodicBirthCertificates(scheduler);
 
         ArgumentCaptor<Runnable> run = ArgumentCaptor.forClass(Runnable.class);
-        verify(scheduler, times(1)).scheduleAtFixedRate(run.capture(), org.mockito.ArgumentMatchers.eq(60L),
-                org.mockito.ArgumentMatchers.eq(60L), org.mockito.ArgumentMatchers.eq(TimeUnit.SECONDS));
+        verify(scheduler, times(1)).scheduleAtFixedRate(run.capture(), ArgumentMatchers.eq(60L),
+                ArgumentMatchers.eq(60L), ArgumentMatchers.eq(TimeUnit.SECONDS));
         // nothing published until the scheduler fires the task
         assertTrue(publisher.topics.isEmpty());
         run.getValue().run();

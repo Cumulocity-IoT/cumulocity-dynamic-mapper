@@ -39,6 +39,7 @@ import dynamic.mapper.core.IdentityResolutionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -278,7 +279,7 @@ class SubstitutionResultInboundProcessorTest {
         processor.process(processingContext);
 
         verify(c8yAgent).resolveExternalId2GlobalId(eq(TEST_TENANT),
-                org.mockito.ArgumentMatchers.argThat(id -> id.getValue().equals(ProcessingContext.TEST_EXTERNAL_ID_PREFIX + "test-external-id")),
+                ArgumentMatchers.argThat(id -> id.getValue().equals(ProcessingContext.TEST_EXTERNAL_ID_PREFIX + "test-external-id")),
                 any(Boolean.class));
         assertEquals(ProcessingContext.TEST_EXTERNAL_ID_PREFIX + "test-external-id", processingContext.getExternalId());
     }

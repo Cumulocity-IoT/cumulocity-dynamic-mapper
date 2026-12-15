@@ -21,6 +21,8 @@
 
 package dynamic.mapper.mapping;
 
+import java.util.List;
+
 import com.cumulocity.microservice.subscription.service.MicroserviceSubscriptionsService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -50,6 +52,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+
+import org.mockito.Mockito;
+import org.springframework.context.ApplicationEventPublisher;
+
+import dynamic.mapper.model.status.LoggingEventType;
+import dynamic.mapper.model.validation.ValidationError;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -101,7 +109,7 @@ class MappingServiceActivationTest {
         MappingService real = new MappingService(inventoryApi, mappingRepository, cacheManager, statusService,
                 resolverService, deploymentMapService, deviceToClientMapService, serviceRegistry,
                 subscriptionsService, mappingValidator, flowStateStore, mappingVersionService,
-                org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class));
+                Mockito.mock(ApplicationEventPublisher.class));
         service = spy(real);
 
         lenient().when(serviceRegistry.getC8yAgent()).thenReturn(c8yAgent);
@@ -188,15 +196,15 @@ class MappingServiceActivationTest {
         doReturn(runnable()).when(service).getMapping(TENANT, MO_ID);
         when(mappingVersionService.getVersion(TENANT, IDENTIFIER, "2.0.0")).thenReturn(version(2, "V2", "{\"v\":2}"));
         // Persistence rejects the activation (e.g. validation) -> must propagate, cache untouched.
-        doThrow(new MappingValidationException(java.util.List.of(
-                dynamic.mapper.model.validation.ValidationError.Source_Template_Must_Be_Valid_JSON)))
+        doThrow(new MappingValidationException(List.of(
+                ValidationError.Source_Template_Must_Be_Valid_JSON)))
                 .when(service).updateMapping(eq(TENANT), any(Mapping.class), anyBoolean(), anyBoolean());
 
         assertThrows(MappingValidationException.class, () -> service.setActivationMapping(TENANT, MO_ID, true, "2.0.0"));
 
         verify(cacheManager, never()).replaceMapping(any(), any());
         verify(statusService, never()).resetFailureCount(any(), any());
-        verify(c8yAgent).createLoggingEvent(any(), eq(dynamic.mapper.model.status.LoggingEventType.MAPPING_ACTIVATION_ERROR_EVENT_TYPE),
+        verify(c8yAgent).createLoggingEvent(any(), eq(LoggingEventType.MAPPING_ACTIVATION_ERROR_EVENT_TYPE),
                 any(), eq(TENANT), any());
     }
 

@@ -21,11 +21,14 @@
 
 package dynamic.mapper.connector.core.client;
 
+import java.io.FileInputStream;
+
 import java.security.KeyStore;
 import java.security.cert.X509Certificate;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import javax.net.ssl.HostnameVerifier;
 import javax.net.ssl.SSLContext;
@@ -248,7 +251,7 @@ public class ConnectorSslSupport {
         int systemCertCount = 0;
         if (includeSystemCAs) {
             String cacertsPath = System.getProperty("java.home") + "/lib/security/cacerts";
-            try (java.io.FileInputStream fis = new java.io.FileInputStream(cacertsPath)) {
+            try (FileInputStream fis = new FileInputStream(cacertsPath)) {
                 trustStore.load(fis, CACERTS_PASSWORD.toCharArray());
                 systemCertCount = trustStore.size();
                 log.info("{} - Loaded default cacerts from {} with {} system certificates",
@@ -340,7 +343,7 @@ public class ConnectorSslSupport {
             log.info("{}   Intermediates: {}", tenant,
                     intermediates.stream()
                             .map(Certificate.CertificateInfo::getCommonName)
-                            .collect(java.util.stream.Collectors.joining(", ")));
+                            .collect(Collectors.joining(", ")));
         }
         log.info("{}   Root: {}", tenant, root != null ? root.getCommonName() : "N/A");
     }

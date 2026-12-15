@@ -14,7 +14,10 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
+
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -118,7 +121,7 @@ class DeviceContextTest {
 
     @Test
     void builderCopiesAlarmsSoLaterSourceChangesAreNotVisible() {
-        Set<String> source = new java.util.HashSet<>(Set.of("A"));
+        Set<String> source = new HashSet<>(Set.of("A"));
         DeviceContext d = DeviceContext.builder().alarms(source).build();
         source.add("B");
         assertEquals(Set.of("A"), d.getAlarms());
@@ -135,7 +138,7 @@ class DeviceContextTest {
     void fragmentsAndGroupsAreDefensivelyCopiedAndUnmodifiable() {
         Map<String, Object> fragments = new HashMap<>();
         fragments.put("early", 1);
-        List<String> groups = new java.util.ArrayList<>(List.of("g1"));
+        List<String> groups = new ArrayList<>(List.of("g1"));
         DeviceContext d = DeviceContext.builder().deviceFragments(fragments).deviceGroups(groups).build();
 
         fragments.put("late", 2);

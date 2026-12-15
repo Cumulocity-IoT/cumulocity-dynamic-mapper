@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
+import java.util.LinkedHashMap;
+
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -81,10 +83,10 @@ class FilterInboundProcessorDeduplicationTest {
         assertTrue(dropped(m, Map.of("k", 5)), "5.0 and 5 are the same key");
 
         Mapping o = mapping("$not($isDuplicate(k, 60))");
-        var aThenB = new java.util.LinkedHashMap<String, Object>();
+        var aThenB = new LinkedHashMap<String, Object>();
         aThenB.put("a", 1);
         aThenB.put("b", 2);
-        var bThenA = new java.util.LinkedHashMap<String, Object>();
+        var bThenA = new LinkedHashMap<String, Object>();
         bThenA.put("b", 2);
         bThenA.put("a", 1);
         dropped(o, Map.of("k", aThenB));

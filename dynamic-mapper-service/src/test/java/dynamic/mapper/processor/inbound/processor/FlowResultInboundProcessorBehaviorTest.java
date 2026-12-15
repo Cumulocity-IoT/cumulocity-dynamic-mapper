@@ -18,6 +18,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.nio.charset.StandardCharsets;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -32,6 +34,7 @@ import com.cumulocity.model.ID;
 import com.cumulocity.model.idtype.GId;
 import com.cumulocity.rest.representation.identity.ExternalIDRepresentation;
 import com.cumulocity.rest.representation.inventory.ManagedObjectRepresentation;
+import com.cumulocity.sdk.client.ProcessingMode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import dynamic.mapper.configuration.ServiceConfiguration;
@@ -45,6 +48,7 @@ import dynamic.mapper.model.DynamicMapperRequest;
 import dynamic.mapper.model.Mapping;
 import dynamic.mapper.model.MappingType;
 import dynamic.mapper.model.Qos;
+import dynamic.mapper.model.Substitution;
 import dynamic.mapper.model.TransformationType;
 import dynamic.mapper.model.status.MappingStatus;
 import dynamic.mapper.processor.CommonProcessor;
@@ -94,7 +98,7 @@ class FlowResultInboundProcessorBehaviorTest {
                 .debug(true).active(true).qos(Qos.AT_MOST_ONCE)
                 .useExternalId(true).externalIdType(EXT_TYPE)
                 .createNonExistingDevice(false).updateExistingDevice(true)
-                .substitutions(new dynamic.mapper.model.Substitution[0])
+                .substitutions(new Substitution[0])
                 .build();
         mappingStatus = new MappingStatus("m1", "Mapping 1", "map-1", Direction.INBOUND, "t/#", "out",
                 0L, 0L, 0L, null);
@@ -330,7 +334,7 @@ class FlowResultInboundProcessorBehaviorTest {
 
     @Test
     void uint8ArrayPayloadIsParsedAsJson() throws Exception {
-        byte[] json = "{\"type\":\"fromBytes\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] json = "{\"type\":\"fromBytes\"}".getBytes(StandardCharsets.UTF_8);
         List<Integer> bytes = new ArrayList<>();
         for (byte b : json) {
             bytes.add((int) b);
@@ -378,7 +382,7 @@ class FlowResultInboundProcessorBehaviorTest {
 
         run(o);
 
-        assertEquals(com.cumulocity.sdk.client.ProcessingMode.TRANSIENT, context.getProcessingMode());
+        assertEquals(ProcessingMode.TRANSIENT, context.getProcessingMode());
         assertEquals("f.bin", context.getBinaryInfo().getName());
         assertEquals("application/octet-stream", context.getBinaryInfo().getType());
         assertEquals("AAEC", context.getBinaryInfo().getData());

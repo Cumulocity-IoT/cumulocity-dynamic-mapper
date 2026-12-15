@@ -25,6 +25,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -176,9 +178,9 @@ public class DeviceBootstrapService {
      *                               {@code consumer} stay processed)
      */
     public void forEachManagedObjectByType(String tenant, String type, Boolean testing,
-            java.util.function.Consumer<ManagedObjectRepresentation> consumer) {
-        java.util.concurrent.atomic.AtomicReference<RuntimeException> failure =
-                new java.util.concurrent.atomic.AtomicReference<>();
+            Consumer<ManagedObjectRepresentation> consumer) {
+        AtomicReference<RuntimeException> failure =
+                new AtomicReference<>();
         subscriptionsService.runForTenant(tenant, () -> {
             try {
                 InventoryFilter filter = new InventoryFilter().byType(type);

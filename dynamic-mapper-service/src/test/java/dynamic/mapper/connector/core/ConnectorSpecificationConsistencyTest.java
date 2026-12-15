@@ -44,6 +44,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -72,7 +73,7 @@ class ConnectorSpecificationConsistencyTest {
         return connectors;
     }
 
-    private static void forEachProperty(java.util.function.Consumer<Problem> rule) {
+    private static void forEachProperty(Consumer<Problem> rule) {
         connectors().forEach((name, factory) -> {
             ConnectorSpecification spec = factory.get().getConnectorSpecification();
             spec.getProperties().forEach((key, property) -> rule.accept(new Problem(name, spec, key, property)));

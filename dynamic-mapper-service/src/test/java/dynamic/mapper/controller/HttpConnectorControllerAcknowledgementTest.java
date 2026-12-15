@@ -33,6 +33,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
+import jakarta.servlet.ReadListener;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -50,6 +52,8 @@ import dynamic.mapper.processor.runtime.ProcessingResultWrapper;
 import dynamic.mapper.processor.util.ProcessingResultHelper;
 import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
+
+import com.cumulocity.microservice.context.ContextService;
 
 /**
  * The HTTP connector answers 200 only after the pipeline succeeded, and 500 otherwise, so the sender can
@@ -71,8 +75,8 @@ class HttpConnectorControllerAcknowledgementTest {
         configuration.setProperties(Map.of(HttpClient.PROPERTY_CUTOFF_LEADING_SLASH, true));
         when(client.getConnectorConfiguration()).thenReturn(configuration);
 
-        com.cumulocity.microservice.context.ContextService<UserCredentials> contextService =
-                mock(com.cumulocity.microservice.context.ContextService.class);
+        ContextService<UserCredentials> contextService =
+                mock(ContextService.class);
         UserCredentials credentials = mock(UserCredentials.class);
         when(credentials.getTenant()).thenReturn("t1");
         when(contextService.getContext()).thenReturn(credentials);
@@ -87,7 +91,7 @@ class HttpConnectorControllerAcknowledgementTest {
             @Override public int read() { return in.read(); }
             @Override public boolean isFinished() { return in.available() == 0; }
             @Override public boolean isReady() { return true; }
-            @Override public void setReadListener(jakarta.servlet.ReadListener l) { }
+            @Override public void setReadListener(ReadListener l) { }
         });
     }
 

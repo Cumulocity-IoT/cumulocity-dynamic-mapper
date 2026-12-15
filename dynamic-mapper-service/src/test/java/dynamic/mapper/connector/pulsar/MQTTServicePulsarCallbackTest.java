@@ -20,10 +20,13 @@ import static org.mockito.Mockito.when;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 import org.apache.pulsar.client.api.Consumer;
 import org.apache.pulsar.client.api.Message;
@@ -90,7 +93,7 @@ class MQTTServicePulsarCallbackTest {
         return ProcessingResultHelper.successAsync(future, Qos.AT_LEAST_ONCE, 1000);
     }
 
-    private void dispatcherReturns(java.util.function.Supplier<ProcessingResultWrapper<Object>> result) {
+    private void dispatcherReturns(Supplier<ProcessingResultWrapper<Object>> result) {
         when(dispatcher.onMessage(any())).thenAnswer(inv -> {
             dispatched.set(inv.getArgument(0));
             return result.get();
@@ -115,7 +118,7 @@ class MQTTServicePulsarCallbackTest {
     @Test
     void willMarkerSetsTheWillFlagAndPropertiesAreStillDeliveredAsMetadata() {
         dispatcherReturns(this::succeeded);
-        when(message.getProperties()).thenReturn(java.util.Map.of("userProp", "v"));
+        when(message.getProperties()).thenReturn(Map.of("userProp", "v"));
         when(message.getProperty(MQTTServicePulsarClient.PULSAR_PROPERTY_LAST_WILL_MESSAGE)).thenReturn("true");
 
         callback.received(consumer, message);
@@ -127,7 +130,7 @@ class MQTTServicePulsarCallbackTest {
     @Test
     void willFlagSurvivesMoreThanTheMetadataCapOfProperties() {
         dispatcherReturns(this::succeeded);
-        var many = new java.util.TreeMap<String, String>();
+        var many = new TreeMap<String, String>();
         for (int i = 0; i < 80; i++) {
             many.put(String.format("a%03d", i), "x");
         }

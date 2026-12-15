@@ -20,6 +20,11 @@
  */
 package dynamic.mapper.processor.util;
 
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
+import java.nio.channels.ClosedChannelException;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -41,6 +46,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 import com.cumulocity.model.ID;
 import com.cumulocity.rest.representation.inventory.ManagedObjectRepresentation;
+import com.fasterxml.jackson.core.JacksonException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import dynamic.mapper.configuration.ServiceConfiguration;
@@ -50,8 +56,10 @@ import dynamic.mapper.model.Mapping;
 import dynamic.mapper.model.Qos;
 import dynamic.mapper.model.DynamicMapperRequest;
 import dynamic.mapper.processor.model.MappingAction;
+import dynamic.mapper.processor.runtime.DeviceContext;
 import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.processor.runtime.ProcessingResultWrapper;
+import dynamic.mapper.processor.runtime.RoutingContext;
 
 /**
  * Utility class for creating and managing processing results in the dynamic mapper system.
@@ -572,14 +580,14 @@ public class ProcessingResultHelper {
         }
         Throwable current = error;
         for (int depth = 0; current != null && depth < 10; depth++) {
-            if (current instanceof com.fasterxml.jackson.core.JacksonException) {
+            if (current instanceof JacksonException) {
                 return false; // a problem of the payload, whatever else is in the chain
             }
-            if (current instanceof java.net.SocketException
-                    || current instanceof java.net.SocketTimeoutException
-                    || current instanceof java.net.UnknownHostException
-                    || current instanceof java.nio.channels.ClosedChannelException
-                    || current instanceof java.util.concurrent.TimeoutException) {
+            if (current instanceof SocketException
+                    || current instanceof SocketTimeoutException
+                    || current instanceof UnknownHostException
+                    || current instanceof ClosedChannelException
+                    || current instanceof TimeoutException) {
                 return true;
             }
             if (current.getCause() == current) break;
@@ -645,8 +653,8 @@ public class ProcessingResultHelper {
      * @return the created DynamicMapperRequest (not yet added to any collector)
      */
     public static DynamicMapperRequest createDynamicMapperRequest(
-            dynamic.mapper.processor.runtime.DeviceContext device,
-            dynamic.mapper.processor.runtime.RoutingContext routing,
+            DeviceContext device,
+            RoutingContext routing,
             String payloadJson,
             MappingAction action,
             Mapping mapping) {

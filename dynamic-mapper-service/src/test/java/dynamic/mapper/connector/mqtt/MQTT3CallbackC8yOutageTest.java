@@ -37,11 +37,14 @@ import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import com.cumulocity.sdk.client.SDKException;
 import com.hivemq.client.mqtt.datatypes.MqttQos;
@@ -52,6 +55,7 @@ import dynamic.mapper.configuration.ConnectorConfiguration;
 import dynamic.mapper.configuration.ConnectorConfigurationService;
 import dynamic.mapper.configuration.ServiceConfiguration;
 import dynamic.mapper.connector.core.callback.GenericMessageCallback;
+import dynamic.mapper.core.ConnectorClientServices;
 import dynamic.mapper.core.ServiceRegistry;
 import dynamic.mapper.model.Qos;
 import dynamic.mapper.processor.ProcessingException;
@@ -64,8 +68,8 @@ import dynamic.mapper.processor.runtime.ProcessingResultWrapper;
  * from the platform. The broker is simulated by delivering the unacknowledged message again.
  */
 class MQTT3CallbackC8yOutageTest {
-    private final dynamic.mapper.core.ConnectorClientServices clientServices =
-            org.mockito.Mockito.mock(dynamic.mapper.core.ConnectorClientServices.class);
+    private final ConnectorClientServices clientServices =
+            Mockito.mock(ConnectorClientServices.class);
 
 
     private static final int LIMIT = 3;
@@ -114,7 +118,7 @@ class MQTT3CallbackC8yOutageTest {
                 ? List.of(new ProcessingException("Cumulocity down", new SDKException(502, "Bad Gateway")))
                 : List.of());
         return ProcessingResultWrapper.<Object>builder()
-                .processingResult((java.util.concurrent.Future) CompletableFuture.completedFuture(
+                .processingResult((Future) CompletableFuture.completedFuture(
                         Collections.singletonList(context)))
                 .consolidatedQos(Qos.AT_LEAST_ONCE)
                 .pipelineTimeoutMS(0)
@@ -206,7 +210,7 @@ class MQTT3CallbackC8yOutageTest {
         verify(message, times(1)).acknowledge();
     }
 
-    private MQTT3Callback callbackReturning(java.util.function.Supplier<ProcessingResultWrapper<Object>> result) {
+    private MQTT3Callback callbackReturning(Supplier<ProcessingResultWrapper<Object>> result) {
         ServiceConfiguration configuration = mock(ServiceConfiguration.class);
         when(configuration.getLogPayload()).thenReturn(false);
         when(configuration.getMaxProcessingAttempts()).thenReturn(LIMIT);

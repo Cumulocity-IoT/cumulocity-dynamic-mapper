@@ -45,6 +45,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -79,7 +80,7 @@ public class SendOutboundProcessor extends BaseProcessor {
 
         // The operation is parsed from the raw notification at most once per message: it is needed for the
         // EXECUTING and again for the final status update, and not at all for a mapping without auto-ack.
-        java.util.function.Supplier<OperationRepresentation> operation = memoizedOperation(context);
+        Supplier<OperationRepresentation> operation = memoizedOperation(context);
         try {
             // Auto-acknowledge operation before sending
             autoAckOperation(context, operation, tenant, mapping, OperationStatus.EXECUTING);
@@ -136,9 +137,9 @@ public class SendOutboundProcessor extends BaseProcessor {
     /**
      * Update the operation status (EXECUTING, FAILED, or SUCCESSFUL) around sending the outbound message.
      */
-    private static java.util.function.Supplier<OperationRepresentation> memoizedOperation(
+    private static Supplier<OperationRepresentation> memoizedOperation(
             ProcessingContext<Object> context) {
-        return new java.util.function.Supplier<>() {
+        return new Supplier<>() {
             private OperationRepresentation parsed;
 
             @Override
@@ -153,7 +154,7 @@ public class SendOutboundProcessor extends BaseProcessor {
     }
 
     private void autoAckOperation(ProcessingContext<Object> context,
-            java.util.function.Supplier<OperationRepresentation> operation, String tenant, Mapping mapping,
+            Supplier<OperationRepresentation> operation, String tenant, Mapping mapping,
             OperationStatus operationStatus) {
         if (!API.OPERATION.equals(context.getApi()) || !Boolean.TRUE.equals(mapping.getAutoAckOperation())
                 || Boolean.TRUE.equals(context.isTesting())) {

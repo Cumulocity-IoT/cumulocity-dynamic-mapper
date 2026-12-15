@@ -25,6 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongSupplier;
 
 import org.junit.jupiter.api.Test;
 
@@ -35,7 +37,7 @@ class MetricLRUCacheTest {
             this(size, ttl, tenant, System::currentTimeMillis);
         }
 
-        TestCache(int size, long ttl, String tenant, java.util.function.LongSupplier clock) {
+        TestCache(int size, long ttl, String tenant, LongSupplier clock) {
             super(size, tenant, "test_cache_size", ttl, clock);
         }
 
@@ -59,7 +61,7 @@ class MetricLRUCacheTest {
 
     @Test
     void expiredEntryIsMissingAndReportedToListener() {
-        java.util.concurrent.atomic.AtomicLong now = new java.util.concurrent.atomic.AtomicLong(1_000);
+        AtomicLong now = new AtomicLong(1_000);
         try (TestCache c = new TestCache(10, 20, "ttl", now::get)) {
             List<String> evicted = new ArrayList<>();
             c.setEvictionListener(evicted::add);
@@ -76,7 +78,7 @@ class MetricLRUCacheTest {
 
     @Test
     void ttlZeroDisablesExpiry() {
-        java.util.concurrent.atomic.AtomicLong now = new java.util.concurrent.atomic.AtomicLong(1_000);
+        AtomicLong now = new AtomicLong(1_000);
         try (TestCache c = new TestCache(10, 0, "nottl", now::get)) {
             c.put("a", "1");
             now.addAndGet(1_000_000);

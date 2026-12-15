@@ -25,6 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.HashMap;
+
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -32,6 +34,7 @@ import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.method.MethodToolCallbackProvider;
 
 import dynamic.mapper.ai.MappingResultTools.SubstitutionInput;
+import dynamic.mapper.model.RepairStrategy;
 
 class MappingResultToolsTest {
 
@@ -63,7 +66,7 @@ class MappingResultToolsTest {
 
     @Test
     void acceptsEveryRepairStrategyName() {
-        for (var strategy : dynamic.mapper.model.RepairStrategy.values()) {
+        for (var strategy : RepairStrategy.values()) {
             assertDoesNotThrow(() -> tools.submitSubstitutions(
                     List.of(new SubstitutionInput("a", "b", false, strategy.name()))));
         }
@@ -87,7 +90,7 @@ class MappingResultToolsTest {
     @Test
     void exposesBothToolsWithTheirInputSchema() {
         ToolCallback[] callbacks = MethodToolCallbackProvider.builder().toolObjects(tools).build().getToolCallbacks();
-        var byName = new java.util.HashMap<String, String>();
+        var byName = new HashMap<String, String>();
         for (ToolCallback cb : callbacks)
             byName.put(cb.getToolDefinition().name(), cb.getToolDefinition().inputSchema());
 

@@ -36,10 +36,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.cumulocity.microservice.subscription.service.MicroserviceSubscriptionsService;
 import com.cumulocity.model.idtype.GId;
+import com.cumulocity.rest.representation.inventory.ManagedObjectReferenceCollectionRepresentation;
 import com.cumulocity.rest.representation.inventory.ManagedObjectReferenceRepresentation;
 import com.cumulocity.rest.representation.inventory.ManagedObjectRepresentation;
 import com.cumulocity.rest.representation.reliable.notification.NotificationSubscriptionFilterRepresentation;
 import com.cumulocity.rest.representation.reliable.notification.NotificationSubscriptionRepresentation;
+import com.cumulocity.sdk.client.QueryParam;
 import com.cumulocity.sdk.client.messaging.notifications.NotificationSubscriptionApi;
 import com.cumulocity.sdk.client.messaging.notifications.NotificationSubscriptionCollection;
 import com.cumulocity.sdk.client.messaging.notifications.NotificationSubscriptionFilter;
@@ -125,8 +127,8 @@ class SubscriptionQueryServiceBehaviorTest {
                 ref.setManagedObject(parent);
                 refs.add(ref);
             }
-            com.cumulocity.rest.representation.inventory.ManagedObjectReferenceCollectionRepresentation col =
-                    new com.cumulocity.rest.representation.inventory.ManagedObjectReferenceCollectionRepresentation();
+            ManagedObjectReferenceCollectionRepresentation col =
+                    new ManagedObjectReferenceCollectionRepresentation();
             col.setReferences(refs);
             mor.setAssetParents(col);
         }
@@ -259,7 +261,7 @@ class SubscriptionQueryServiceBehaviorTest {
 
     @Test
     void unknownSortColumn_usesTheServerSidePagedRead() {
-        when(collection.get(anyInt(), any(com.cumulocity.sdk.client.QueryParam[].class))).thenReturn(page);
+        when(collection.get(anyInt(), any(QueryParam[].class))).thenReturn(page);
         when(page.getSubscriptions()).thenReturn(List.of());
         when(page.getPageStatistics()).thenReturn(null);
 
@@ -267,7 +269,7 @@ class SubscriptionQueryServiceBehaviorTest {
                 "bogus", "asc");
 
         assertEquals(3, r.getPaging().getCurrentPage());
-        verify(collection).get(eq(10), any(com.cumulocity.sdk.client.QueryParam[].class));
+        verify(collection).get(eq(10), any(QueryParam[].class));
     }
 
     // ---- listing a subscription as a device ----

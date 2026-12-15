@@ -35,6 +35,8 @@ import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 
+import jakarta.ws.rs.NotSupportedException;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -721,7 +723,7 @@ class WebHookBehaviorTest {
         assertTrue(webHook.supportsWildcardInTopic(Direction.OUTBOUND), "default of the outbound wildcard flag");
         assertFalse(webHook.supportsWildcardInTopic(Direction.INBOUND));
         assertTrue(webHook.supportsConnectionTest());
-        jakarta.ws.rs.NotSupportedException refused = assertThrows(jakarta.ws.rs.NotSupportedException.class,
+        NotSupportedException refused = assertThrows(NotSupportedException.class,
                 () -> ReflectionTestUtils.invokeMethod(webHook, "subscribe", "topic", null));
         assertTrue(refused.getMessage().contains("does not support inbound mappings"));
     }

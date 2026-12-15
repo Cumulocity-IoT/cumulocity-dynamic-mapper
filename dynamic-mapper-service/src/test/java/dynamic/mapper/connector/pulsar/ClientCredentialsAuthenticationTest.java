@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.Map;
 
 import org.apache.pulsar.client.api.AuthenticationDataProvider;
 import org.junit.jupiter.api.Test;
@@ -43,7 +44,7 @@ class ClientCredentialsAuthenticationTest {
     void lifecycleAndConfigureCallsKeepTheConstructorCredentials() throws Exception {
         ClientCredentialsAuthentication auth = new ClientCredentialsAuthentication("a", "b");
 
-        auth.configure(java.util.Map.of("clientId", "other"));
+        auth.configure(Map.of("clientId", "other"));
         auth.start();
         auth.close();
 

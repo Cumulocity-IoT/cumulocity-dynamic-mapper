@@ -33,10 +33,12 @@ import javax.net.ssl.HostnameVerifier;
 import javax.net.ssl.SSLPeerUnverifiedException;
 import javax.net.ssl.SSLSession;
 import javax.net.ssl.TrustManager;
+import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509TrustManager;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import dynamic.mapper.configuration.ConnectorConfiguration;
 import dynamic.mapper.core.C8YAgent;
@@ -79,7 +81,7 @@ class ConnectorSslSupportTest {
         return c;
     }
 
-    private static X509TrustManager x509TrustManager(javax.net.ssl.TrustManagerFactory tmf) {
+    private static X509TrustManager x509TrustManager(TrustManagerFactory tmf) {
         for (TrustManager tm : tmf.getTrustManagers()) {
             if (tm instanceof X509TrustManager x) {
                 return x;
@@ -131,7 +133,7 @@ class ConnectorSslSupportTest {
 
         assertEquals(1, cert.getCertificateCount());
         assertEquals("broker.example.com", cert.getLeafCertificateInfo().getCommonName());
-        assertEquals(0, org.mockito.Mockito.mockingDetails(c8yAgent).getInvocations().size());
+        assertEquals(0, Mockito.mockingDetails(c8yAgent).getInvocations().size());
     }
 
     @Test
@@ -336,7 +338,7 @@ class ConnectorSslSupportTest {
         HostnameVerifier v = support.createHostnameVerifier(config("disableHostnameValidation", true));
 
         assertTrue(v.verify("whatever.invalid", session));
-        assertEquals(0, org.mockito.Mockito.mockingDetails(session).getInvocations().size());
+        assertEquals(0, Mockito.mockingDetails(session).getInvocations().size());
     }
 
     // ---------- diagnostics must not throw ----------

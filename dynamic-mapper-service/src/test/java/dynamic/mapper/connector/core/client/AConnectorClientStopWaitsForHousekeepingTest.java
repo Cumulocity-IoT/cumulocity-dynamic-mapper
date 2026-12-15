@@ -39,6 +39,7 @@ import dynamic.mapper.configuration.ConnectorId;
 import dynamic.mapper.configuration.ServiceConfiguration;
 import dynamic.mapper.connector.core.registry.ConnectorRegistry;
 import dynamic.mapper.mapping.MappingService;
+import dynamic.mapper.util.TestWait;
 
 /**
  * On unsubscribe the tenant's resources are removed right after the connector stopped. That is only safe when
@@ -107,7 +108,7 @@ class AConnectorClientStopWaitsForHousekeepingTest {
         stop.start();
         try {
             // stop must now be parked waiting for the running cycle (or, if broken, already finished)
-            dynamic.mapper.util.TestWait.until(() -> stopTask.isDone() || stop.getState() == Thread.State.WAITING
+            TestWait.until(() -> stopTask.isDone() || stop.getState() == Thread.State.WAITING
                     || stop.getState() == Thread.State.TIMED_WAITING || stop.getState() == Thread.State.BLOCKED,
                     "stop waiting for the housekeeping cycle");
             assertFalse(stopTask.isDone(), "stop returned while the housekeeping cycle was still running");

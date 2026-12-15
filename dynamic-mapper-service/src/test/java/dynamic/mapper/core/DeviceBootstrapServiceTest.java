@@ -22,6 +22,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -29,6 +30,7 @@ import java.util.concurrent.Callable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.cumulocity.microservice.subscription.service.MicroserviceSubscriptionsService;
@@ -67,7 +69,7 @@ class DeviceBootstrapServiceTest {
         when(subscriptions.callForTenant(any(), any(Callable.class))).thenAnswer(inv -> {
             return ((Callable<?>) inv.getArgument(1)).call();
         });
-        org.mockito.Mockito.doAnswer(inv -> {
+        Mockito.doAnswer(inv -> {
             ((Runnable) inv.getArgument(1)).run();
             return null;
         }).when(subscriptions).runForTenant(any(), any(Runnable.class));
@@ -170,7 +172,7 @@ class DeviceBootstrapServiceTest {
 
         assertSame(m, service.getManagedObjectForId(TENANT, "5", false));
         assertEquals("5-with-parents", service.getManagedObjectForId(TENANT, "5", false, true).getId().getValue());
-        verify(subscriptions, org.mockito.Mockito.times(2)).callForTenant(eq(TENANT), any(Callable.class));
+        verify(subscriptions, Mockito.times(2)).callForTenant(eq(TENANT), any(Callable.class));
     }
 
     @Test
@@ -231,7 +233,7 @@ class DeviceBootstrapServiceTest {
         when(collection.get()).thenReturn(page);
         ManagedObjectRepresentation first = mo("1");
         SDKException pageFailure = new SDKException(503, "page 2 failed");
-        when(page.allPages()).thenReturn(() -> new java.util.Iterator<>() {
+        when(page.allPages()).thenReturn(() -> new Iterator<>() {
             private int i;
 
             @Override

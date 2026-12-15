@@ -26,6 +26,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import dynamic.mapper.model.Qos;
@@ -172,7 +173,7 @@ public class ProcessingResultWrapper<O> {
             return true;
         }
         try {
-            boolean drained = workerCompleted.await(drainMillis, java.util.concurrent.TimeUnit.MILLISECONDS);
+            boolean drained = workerCompleted.await(drainMillis, TimeUnit.MILLISECONDS);
             if (!drained) {
                 log.error("Processing worker did NOT finish within {}ms after cancellation — the thread "
                         + "is still running. Check for long-running HTTP calls or other blocking I/O.",

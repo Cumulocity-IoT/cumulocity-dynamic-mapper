@@ -28,6 +28,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -143,8 +144,8 @@ class InboundMessageDispatcherTest {
         ProcessingContext<Object> c = mock(ProcessingContext.class);
         when(c.hasFailure()).thenReturn(failed);
         when(c.getMapping()).thenReturn(mapping);
-        when(c.getRequests()).thenReturn(new java.util.concurrent.CopyOnWriteArrayList<>(requests));
-        when(c.getErrors()).thenReturn(new java.util.concurrent.CopyOnWriteArrayList<>());
+        when(c.getRequests()).thenReturn(new CopyOnWriteArrayList<>(requests));
+        when(c.getErrors()).thenReturn(new CopyOnWriteArrayList<>());
         return c;
     }
 
@@ -362,7 +363,7 @@ class InboundMessageDispatcherTest {
     void a422RecordedOnlyOnTheContextFallsBackToTheContextExternalId() throws Exception {
         Mapping m = mapping(false, true);
         ProcessingContext<Object> ctx = context(m, true);
-        when(ctx.getErrors()).thenReturn(new java.util.concurrent.CopyOnWriteArrayList<>(
+        when(ctx.getErrors()).thenReturn(new CopyOnWriteArrayList<>(
                 List.of(new SDKException(422, "gone"))));
         when(ctx.getExternalId()).thenReturn("dev-4");
         ProcessingContext<Object> ok = context(m, false);

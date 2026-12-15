@@ -33,6 +33,8 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.mockito.Mockito;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 
@@ -52,6 +54,7 @@ import dynamic.mapper.core.ConnectorLifecycleService.Reason;
 import dynamic.mapper.mapping.deployment.DeploymentMapService;
 import dynamic.mapper.model.Direction;
 import dynamic.mapper.notification.NotificationSubscriber;
+import dynamic.mapper.notification.service.SubscriptionManager;
 import dynamic.mapper.processor.inbound.InboundMessageRouter;
 import dynamic.mapper.processor.outbound.OutboundMessageRouter;
 
@@ -265,7 +268,7 @@ class ConnectorLifecycleServiceBehaviorTest {
         service.connect(TENANT, ID);
 
         assertTrue(stored.getEnabled());
-        org.mockito.InOrder order = org.mockito.Mockito.inOrder(connectorConfigs, existing, notifications);
+        InOrder order = Mockito.inOrder(connectorConfigs, existing, notifications);
         order.verify(connectorConfigs).saveConnectorConfiguration(stored);
         order.verify(existing).reconnect();
         order.verify(notifications).notificationSubscriberReconnect(TENANT);
@@ -502,7 +505,7 @@ class ConnectorLifecycleServiceBehaviorTest {
         verify(notifications).removeConnector(TENANT, ID);
 
         serviceConfig.setOutboundMappingEnabled(false);
-        org.mockito.Mockito.clearInvocations(notifications);
+        Mockito.clearInvocations(notifications);
         service.shutdownAndRemoveConnector(TENANT, ID);
         service.disableConnector(TENANT, ID);
         verify(notifications, never()).removeConnector(anyString(), anyString());
@@ -587,7 +590,7 @@ class ConnectorLifecycleServiceBehaviorTest {
     @Test
     void initializeOutboundResources_available_reconnectsAndStartsTokenRefresh_disabledDoesNothing() {
         when(notifications.checkNotificationServiceAvailability(TENANT))
-                .thenReturn(dynamic.mapper.notification.service.SubscriptionManager.ServiceAvailability.AVAILABLE);
+                .thenReturn(SubscriptionManager.ServiceAvailability.AVAILABLE);
 
         service.initializeOutboundResources(TENANT, withOutbound(false));
         verify(notifications, never()).notificationSubscriberReconnect(anyString());
@@ -601,7 +604,7 @@ class ConnectorLifecycleServiceBehaviorTest {
     void initializeOutboundResources_unavailableAndSaveFails_stillDisablesInMemory() throws Exception {
         ServiceConfiguration c = withOutbound(true);
         when(notifications.checkNotificationServiceAvailability(TENANT))
-                .thenReturn(dynamic.mapper.notification.service.SubscriptionManager.ServiceAvailability.UNAVAILABLE);
+                .thenReturn(SubscriptionManager.ServiceAvailability.UNAVAILABLE);
         doThrow(new JsonProcessingException("disk") { }).when(serviceConfigs).saveServiceConfiguration(eq(TENANT), any());
 
         service.initializeOutboundResources(TENANT, c);

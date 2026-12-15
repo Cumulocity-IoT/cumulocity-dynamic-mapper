@@ -66,6 +66,8 @@ import dynamic.mapper.notification.service.DeviceDiscoveryService;
 import dynamic.mapper.processor.flow.FlowStateStore;
 import java.io.IOException;
 
+import org.springframework.context.ApplicationEventPublisher;
+
 /** {@code removeTenant} of the individual {@link TenantScoped} beans. */
 class TenantRemovalImplementationsTest {
 
@@ -176,7 +178,7 @@ class TenantRemovalImplementationsTest {
                 mock(MappingResolverService.class), deployment, mock(DeviceToClientMapService.class),
                 mock(ServiceRegistry.class), mock(MicroserviceSubscriptionsService.class),
                 mock(MappingValidator.class), flow, mock(MappingVersionService.class),
-                mock(org.springframework.context.ApplicationEventPublisher.class));
+                mock(ApplicationEventPublisher.class));
         service.initializeTenant(TENANT);
 
         service.removeTenant(TENANT);

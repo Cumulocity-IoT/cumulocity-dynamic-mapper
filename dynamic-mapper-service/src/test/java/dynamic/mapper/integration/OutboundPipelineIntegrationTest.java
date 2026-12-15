@@ -64,6 +64,10 @@ import org.mockito.quality.Strictness;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Metrics;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import dynamic.mapper.configuration.ServiceConfiguration;
 import dynamic.mapper.connector.core.client.AConnectorClient;
 import dynamic.mapper.connector.core.client.ConnectorType;
@@ -382,7 +386,7 @@ class OutboundPipelineIntegrationTest {
         // A Live Test publishes to the real broker with a mocked identity: the prefix keeps the topic
         // away from real devices.
         C8YMessage routed = routedMessageOfTestNotification(true);
-        assertEquals(dynamic.mapper.processor.runtime.ProcessingContext.TEST_EXTERNAL_ID_PREFIX,
+        assertEquals(ProcessingContext.TEST_EXTERNAL_ID_PREFIX,
                 routed.getTestExternalIdPrefix());
     }
 
@@ -393,17 +397,17 @@ class OutboundPipelineIntegrationTest {
 
     // ========== METRICS ==========
 
-    private double outboundMessageCount(io.micrometer.core.instrument.simple.SimpleMeterRegistry registry) {
+    private double outboundMessageCount(SimpleMeterRegistry registry) {
         return registry.find("dynmapper_outbound_message_total").counters().stream()
-                .mapToDouble(io.micrometer.core.instrument.Counter::count).sum();
+                .mapToDouble(Counter::count).sum();
     }
 
     @Test
     void testDispatcherCountsLiveTrafficButNotTestTraffic() throws Exception {
         // Operational metrics describe real traffic: a Dry Run or Live Test must not move them.
-        io.micrometer.core.instrument.simple.SimpleMeterRegistry registry =
-                new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
-        io.micrometer.core.instrument.Metrics.addRegistry(registry);
+        SimpleMeterRegistry registry =
+                new SimpleMeterRegistry();
+        Metrics.addRegistry(registry);
         try {
             Mapping mapping = findMapping("Mapping - 51");
             when(connectorClient.determineMaxQos(any())).thenReturn(mapping.getQos());
@@ -418,7 +422,7 @@ class OutboundPipelineIntegrationTest {
             dispatcher.onNotification(notification).getProcessingResult().get(10, TimeUnit.SECONDS);
             assertEquals(1.0, outboundMessageCount(registry), "a regular notification is counted");
         } finally {
-            io.micrometer.core.instrument.Metrics.removeRegistry(registry);
+            Metrics.removeRegistry(registry);
         }
     }
 

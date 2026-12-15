@@ -30,8 +30,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -152,12 +154,12 @@ class FlowStateStoreTest {
         }
 
         @Override
-        public java.time.ZoneId getZone() {
+        public ZoneId getZone() {
             return ZoneOffset.UTC;
         }
 
         @Override
-        public Clock withZone(java.time.ZoneId zone) {
+        public Clock withZone(ZoneId zone) {
             return this;
         }
 
@@ -230,7 +232,7 @@ class FlowStateStoreTest {
         clock.advance(Duration.ofSeconds(60));
         s.collect(TENANT, MAPPING, "B", "y", 1, new CollectOptions(3, null, false, 10));
 
-        assertEquals(java.util.List.of("A", "B"), s.openGroups(TENANT, MAPPING, ""));
+        assertEquals(List.of("A", "B"), s.openGroups(TENANT, MAPPING, ""));
     }
 
     @Test
@@ -241,7 +243,7 @@ class FlowStateStoreTest {
         clock.advance(Duration.ofSeconds(60));
         s.collect(TENANT, MAPPING, "B", "y", 1, new CollectOptions(3, null, false, 10));
 
-        assertEquals(java.util.List.of("B"), s.openGroups(TENANT, MAPPING, ""));
+        assertEquals(List.of("B"), s.openGroups(TENANT, MAPPING, ""));
     }
 
     @Test
@@ -253,7 +255,7 @@ class FlowStateStoreTest {
         s.commitChanges(TENANT, MAPPING, true, Map.of(), Set.of());
 
         assertTrue(s.loadState(TENANT, MAPPING).isEmpty());
-        assertEquals(java.util.List.of("G"), s.openGroups(TENANT, MAPPING, ""));
+        assertEquals(List.of("G"), s.openGroups(TENANT, MAPPING, ""));
     }
 
     @Test
@@ -361,7 +363,7 @@ class FlowStateStoreTest {
         store.collect(TENANT, MAPPING, "dev2|t1", "a", 1, 2);
         store.collect(TENANT, MAPPING, "dev1|t3", "a", 1, 1); // complete: not open
 
-        assertEquals(java.util.List.of("dev1|t2", "dev1|t1"), store.openGroups(TENANT, MAPPING, "dev1|"));
+        assertEquals(List.of("dev1|t2", "dev1|t1"), store.openGroups(TENANT, MAPPING, "dev1|"));
         assertEquals(3, store.openGroups(TENANT, MAPPING, "").size());
         assertTrue(store.openGroups(TENANT, "nobody", "").isEmpty());
     }
@@ -371,7 +373,7 @@ class FlowStateStoreTest {
         Instant[] now = { Instant.parse("2026-01-01T00:00:00Z") };
         Clock clock = new Clock() {
             public ZoneOffset getZone() { return ZoneOffset.UTC; }
-            public Clock withZone(java.time.ZoneId z) { return this; }
+            public Clock withZone(ZoneId z) { return this; }
             public Instant instant() { return now[0]; }
         };
         FlowStateStore s = new FlowStateStore(clock);
@@ -383,7 +385,7 @@ class FlowStateStoreTest {
 
         // another group's call sweeps "old"; a late value of "same" finds its group stale and starts over
         assertNull(s.collect(TENANT, MAPPING, "other", "a", 1, aged));
-        assertEquals(java.util.List.of("other"), s.openGroups(TENANT, MAPPING, ""));
+        assertEquals(List.of("other"), s.openGroups(TENANT, MAPPING, ""));
         assertNull(s.collect(TENANT, MAPPING, "same", "b", 2, aged));
         assertEquals(Map.of("b", 2), s.take(TENANT, MAPPING, "same"));
     }

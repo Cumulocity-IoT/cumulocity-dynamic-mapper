@@ -41,6 +41,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+import dynamic.mapper.model.API;
 
 @Service
 @Slf4j
@@ -349,7 +352,7 @@ public class NotificationSubscriptionService {
         for (Map.Entry<String, Future<?>> entry : pending.entrySet()) {
             try {
                 entry.getValue().get(Math.max(1, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
-            } catch (java.util.concurrent.TimeoutException e) {
+            } catch (TimeoutException e) {
                 timedOut = true;
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -381,7 +384,7 @@ public class NotificationSubscriptionService {
     }
 
     private Map<String, Future<?>> processDeviceAdditions(String tenant, List<Device> devices,
-            dynamic.mapper.model.API api, String subscription) {
+            API api, String subscription) {
         Map<String, Future<?>> pending = new LinkedHashMap<>();
         for (Device device : devices) {
             ManagedObjectRepresentation mor = serviceRegistry.getC8yAgent()

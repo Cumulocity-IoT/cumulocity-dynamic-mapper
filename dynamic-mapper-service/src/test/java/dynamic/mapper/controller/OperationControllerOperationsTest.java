@@ -24,11 +24,13 @@ import static org.mockito.Mockito.when;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -38,6 +40,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.cumulocity.microservice.context.ContextService;
 import com.cumulocity.microservice.context.credentials.UserCredentials;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import dynamic.mapper.configuration.CodeTemplateLoader;
@@ -202,7 +205,7 @@ class OperationControllerOperationsTest {
 
         assertCreated(run(Operation.RESET_STATISTICS_MAPPING));
         verify(mappingStatusService).initializeTenant(TENANT, true);
-        verify(mappingService, org.mockito.Mockito.times(2)).sendMappingStatus(TENANT);
+        verify(mappingService, Mockito.times(2)).sendMappingStatus(TENANT);
     }
 
     @Test
@@ -211,8 +214,8 @@ class OperationControllerOperationsTest {
 
         verify(deploymentMapService).initializeTenant(TENANT, true);
         @SuppressWarnings("unchecked")
-        ArgumentCaptor<java.util.function.Predicate<String>> affected = ArgumentCaptor
-                .forClass(java.util.function.Predicate.class);
+        ArgumentCaptor<Predicate<String>> affected = ArgumentCaptor
+                .forClass(Predicate.class);
         verify(orchestration).reconcileConnectors(eq(TENANT), affected.capture());
         assertTrue(affected.getValue().test("any-connector"));
         verify(c8yAgent).createLoggingEvent(anyString(), eq(LoggingEventType.MAPPING_CHANGED_EVENT_TYPE), any(),
@@ -414,7 +417,7 @@ class OperationControllerOperationsTest {
     void initCodeTemplatesSaveFailureIs500AndNothingIsRegistered() throws Exception {
         ServiceConfiguration config = mock(ServiceConfiguration.class);
         when(serviceConfigurationService.getServiceConfiguration(TENANT)).thenReturn(config);
-        doThrow(new com.fasterxml.jackson.core.JsonProcessingException("cannot serialize") {
+        doThrow(new JsonProcessingException("cannot serialize") {
         }).when(serviceConfigurationService).saveServiceConfiguration(TENANT, config);
 
         ResponseStatusException e = runExpectingError(Operation.INIT_CODE_TEMPLATES);

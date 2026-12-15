@@ -22,6 +22,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -34,6 +35,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 
 import dynamic.mapper.configuration.ServiceConfiguration;
 import dynamic.mapper.connector.core.callback.ConnectorMessage;
@@ -206,7 +208,7 @@ class OutboundMessageDispatcherTest {
         assertEquals(TENANT, m.getTenant());
         assertEquals("42", m.getSourceId());
         assertEquals("conn-id", m.getConnectorIdentifier());
-        assertEquals(BODY, new String(m.getPayload(), java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals(BODY, new String(m.getPayload(), StandardCharsets.UTF_8));
     }
 
     @Test
@@ -404,7 +406,7 @@ class OutboundMessageDispatcherTest {
 
         dispatcher.onClose(1000, "normal");
         dispatcher.onClose(1006, null);
-        verify(subscriber, org.mockito.Mockito.times(2)).setDeviceConnectionStatus(eq(TENANT), eq("conn-id"),
+        verify(subscriber, Mockito.times(2)).setDeviceConnectionStatus(eq(TENANT), eq("conn-id"),
                 isNull());
     }
 }

@@ -23,6 +23,9 @@ import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.mockito.InOrder;
+import org.mockito.Mockito;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.server.ResponseStatusException;
@@ -197,7 +200,7 @@ class NotificationSubscriptionControllerEndpointsTest {
 
         assertSame(full, res.getBody());
         verify(subscriber, never()).getSubscriptionsDevices(anyString(), any(), anyString(), anyInt(), anyInt(),
-                org.mockito.ArgumentMatchers.anyBoolean(), any(), any(), any());
+                ArgumentMatchers.anyBoolean(), any(), any(), any());
     }
 
     @Test
@@ -342,7 +345,7 @@ class NotificationSubscriptionControllerEndpointsTest {
                 .updateTypeSubscription(request(null, types));
 
         assertSame(resp, res.getBody());
-        org.mockito.InOrder order = org.mockito.Mockito.inOrder(subscriber);
+        InOrder order = Mockito.inOrder(subscriber);
         order.verify(subscriber).initializeManagementClient(TENANT);
         order.verify(subscriber).updateSubscriptionByType(TENANT, types);
     }

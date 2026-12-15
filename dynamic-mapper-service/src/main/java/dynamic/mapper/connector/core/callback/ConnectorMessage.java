@@ -21,6 +21,8 @@
 
 package dynamic.mapper.connector.core.callback;
 
+import java.util.Map;
+
 import jakarta.validation.constraints.NotNull;
 import lombok.Builder;
 import lombok.Getter;
@@ -41,7 +43,7 @@ public class ConnectorMessage {
      * {@link TransportMetadata}. Delivered to Smart Functions and extensions as transport fields.
      * Null if the connector has none.
      */
-    private java.util.Map<String, String> metadata;
+    private Map<String, String> metadata;
 
     @NotNull
     private String tenant;

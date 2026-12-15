@@ -65,8 +65,14 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.annotation.Order;
+
+import dynamic.mapper.core.TenantInitContext;
+import dynamic.mapper.model.version.MappingVersion;
+import dynamic.mapper.util.Utils;
 
 /**
  * Main orchestrating service for mapping operations.
@@ -112,7 +118,7 @@ public class MappingService implements TenantScoped {
     // Per-line locks guaranteeing the version-activation swap (read -> copy -> persist ->
     // cache) runs atomically, so concurrent activations on the same mapping line cannot
     // interleave (NFR-2 / C-1). Keyed by "tenant:mappingId".
-    private final Map<String, java.util.concurrent.locks.ReentrantLock> activationLocks = new ConcurrentHashMap<>();
+    private final Map<String, ReentrantLock> activationLocks = new ConcurrentHashMap<>();
 
     // Mappings whose maxFailureCount-triggered deactivation has been submitted but not yet
     // finished, keyed "<tenant>:<identifier>" — see increaseAndHandleFailureCount().
@@ -125,7 +131,7 @@ public class MappingService implements TenantScoped {
      * Counterpart of {@link #removeTenant(String)}; mappings are loaded by {@link #loadTenantMappings}.
      */
     @Override
-    public void initializeTenant(dynamic.mapper.core.TenantInitContext ctx) {
+    public void initializeTenant(TenantInitContext ctx) {
         initializeTenant(ctx.tenant());
     }
 
@@ -183,7 +189,7 @@ public class MappingService implements TenantScoped {
         // REST/CLI/scripts arrive without an identifier; persisting that yields a mapping that
         // cannot be deployed, edited (null route segment) or subscribed.
         if (mapping.getIdentifier() == null || mapping.getIdentifier().isBlank()) {
-            mapping.setIdentifier(dynamic.mapper.util.Utils.createCustomUuid());
+            mapping.setIdentifier(Utils.createCustomUuid());
         }
         // Validate using the validator
         List<ValidationIssue> issues = mappingValidator.validate(tenant, mapping, null);
@@ -237,7 +243,7 @@ public class MappingService implements TenantScoped {
         }
 
         // Backfill the version record and sync the MO's version field.
-        dynamic.mapper.model.version.MappingVersion v1;
+        MappingVersion v1;
         try (MappingLogContext ignored = MappingLogContext.open(created.getIdentifier())) {
             v1 = mappingVersionService.ensureBackfilled(tenant, created);
         }
@@ -407,7 +413,7 @@ public class MappingService implements TenantScoped {
     public void addSampleMappings(String tenant, Direction direction, List<Mapping> samples) {
         Set<String> existingIdentifiers = getMappings(tenant, direction).stream()
                 .map(Mapping::getIdentifier)
-                .collect(java.util.stream.Collectors.toSet());
+                .collect(Collectors.toSet());
         for (Mapping sample : samples) {
             if (!existingIdentifiers.contains(sample.getIdentifier())) {
                 sample.setActive(false);
@@ -437,12 +443,12 @@ public class MappingService implements TenantScoped {
         List<Mapping> mappings = getMappings(tenant, direction);
         Set<String> identifiers = mappings.stream()
                 .map(Mapping::getIdentifier)
-                .collect(java.util.stream.Collectors.toSet());
+                .collect(Collectors.toSet());
         Map<String, Long> counts = mappingVersionService.countVersionsForIdentifiers(tenant, identifiers);
         return mappings.stream()
                 .map(m -> new MappingVersionCount(m.getId(),
                         counts.getOrDefault(m.getIdentifier(), 0L)))
-                .collect(java.util.stream.Collectors.toList());
+                .collect(Collectors.toList());
     }
 
     /**
@@ -465,7 +471,7 @@ public class MappingService implements TenantScoped {
     public Mapping deleteMapping(String tenant, String id) {
         // Same per-line lock as publish/activate, so a publish cannot add a version record between
         // the version cleanup and the delete of the line (which would orphan it).
-        java.util.concurrent.locks.ReentrantLock lock = activationLockFor(tenant, id);
+        ReentrantLock lock = activationLockFor(tenant, id);
         lock.lock();
         Mapping mapping;
         try {
@@ -592,7 +598,7 @@ public class MappingService implements TenantScoped {
      */
     public Mapping setActivationMapping(String tenant, String mappingId, Boolean active, String version)
             throws Exception {
-        java.util.concurrent.locks.ReentrantLock lock = activationLockFor(tenant, mappingId);
+        ReentrantLock lock = activationLockFor(tenant, mappingId);
         lock.lock();
         // Every line of this activation (version switch, cache update, warm-up, failure) carries the mapping's
         // identifier; closed in the finally, which also runs after the catch below.
@@ -655,7 +661,7 @@ public class MappingService implements TenantScoped {
                     // Set explicitly: whether the pool carries the caller's scope over is not this code's business.
                     serviceRegistry.getVirtualThreadPool().submit(() -> MappingLogContext.run(identifier, () -> {
                         try {
-                            byte[] decoded = java.util.Base64.getDecoder().decode(b64Code);
+                            byte[] decoded = Base64.getDecoder().decode(b64Code);
                             String code = JavaScriptModuleStripper.toPlainScript(new String(decoded));
                             String sourceName = Mapping.SMART_FUNCTION_NAME + "_" + identifier + ".js";
                             serviceRegistry.getGraalVMContextService()
@@ -715,7 +721,7 @@ public class MappingService implements TenantScoped {
      * stored version record is never aliased.
      */
     private Mapping applyVersion(String tenant, Mapping runnable, String version) {
-        dynamic.mapper.model.version.MappingVersion mv = mappingVersionService.getVersion(tenant,
+        MappingVersion mv = mappingVersionService.getVersion(tenant,
                 runnable.getIdentifier(), version);
         if (mv == null || mv.getSnapshot() == null) {
             throw new IllegalArgumentException(String.format(
@@ -735,9 +741,9 @@ public class MappingService implements TenantScoped {
         return serviceRegistry.getObjectMapper().convertValue(mapping, Mapping.class);
     }
 
-    private java.util.concurrent.locks.ReentrantLock activationLockFor(String tenant, String mappingId) {
+    private ReentrantLock activationLockFor(String tenant, String mappingId) {
         return activationLocks.computeIfAbsent(tenant + ":" + mappingId,
-                k -> new java.util.concurrent.locks.ReentrantLock());
+                k -> new ReentrantLock());
     }
 
     /**
@@ -829,7 +835,7 @@ public class MappingService implements TenantScoped {
         if (runnable == null) {
             throw new IllegalArgumentException("Mapping not found: " + id);
         }
-        dynamic.mapper.model.version.MappingVersion draft = mappingVersionService.getDraft(tenant, runnable.getIdentifier());
+        MappingVersion draft = mappingVersionService.getDraft(tenant, runnable.getIdentifier());
         return draft != null ? draft.getSnapshot() : null;
     }
 
@@ -839,7 +845,7 @@ public class MappingService implements TenantScoped {
      * managed-object id; the draft is keyed by the line's functional identifier.
      */
     public Mapping saveDraftMapping(String tenant, String id, Mapping edits) {
-        java.util.concurrent.locks.ReentrantLock lock = activationLockFor(tenant, id);
+        ReentrantLock lock = activationLockFor(tenant, id);
         lock.lock();
         MappingLogContext scope = null; // the mapping's identifier on every line of this action; closed in the finally
         try {
@@ -850,7 +856,7 @@ public class MappingService implements TenantScoped {
             scope = MappingLogContext.open(runnable.getIdentifier());
             edits.setId(id);
             edits.setIdentifier(runnable.getIdentifier());
-            dynamic.mapper.model.version.MappingVersion draft = mappingVersionService.saveDraft(tenant,
+            MappingVersion draft = mappingVersionService.saveDraft(tenant,
                     runnable.getIdentifier(), edits);
 
             // Mark the line as having unpublished changes so the grid can flag it. Persisting
@@ -878,8 +884,8 @@ public class MappingService implements TenantScoped {
      * none yet (NFR-1a), then the draft snapshot becomes the next version and the
      * draft is cleared. Does not activate the new version.
      */
-    public dynamic.mapper.model.version.MappingVersion publishDraft(String tenant, String id, String version, String note) {
-        java.util.concurrent.locks.ReentrantLock lock = activationLockFor(tenant, id);
+    public MappingVersion publishDraft(String tenant, String id, String version, String note) {
+        ReentrantLock lock = activationLockFor(tenant, id);
         lock.lock();
         MappingLogContext scope = null; // the mapping's identifier on every line of this action; closed in the finally
         try {
@@ -893,14 +899,14 @@ public class MappingService implements TenantScoped {
             // Preserve the currently active config in history before publishing a new version.
             mappingVersionService.ensureBackfilled(tenant, runnable);
 
-            dynamic.mapper.model.version.MappingVersion draft = mappingVersionService.getDraft(tenant, identifier);
+            MappingVersion draft = mappingVersionService.getDraft(tenant, identifier);
             if (draft == null || draft.getSnapshot() == null) {
                 throw new IllegalStateException(
                         String.format("Tenant %s - No draft to publish for mapping %s [%s]", tenant, identifier, id));
             }
 
             String effectiveNote = note != null ? note : draft.getSnapshot().getVersionNote();
-            dynamic.mapper.model.version.MappingVersion published = mappingVersionService.publish(tenant, draft.getSnapshot(),
+            MappingVersion published = mappingVersionService.publish(tenant, draft.getSnapshot(),
                     version, effectiveNote, runnable.getVersion());
 
             // The draft's content now lives in an immutable version; clear the working copy
@@ -924,25 +930,25 @@ public class MappingService implements TenantScoped {
     }
 
     /** Lists all published versions of a mapping line, identified by its managed-object id. */
-    public List<dynamic.mapper.model.version.MappingVersion> listVersions(String tenant, String id) {
+    public List<MappingVersion> listVersions(String tenant, String id) {
         Mapping runnable = getMapping(tenant, id);
         if (runnable == null) {
             throw new IllegalArgumentException("Mapping not found: " + id);
         }
-        List<dynamic.mapper.model.version.MappingVersion> versions = mappingVersionService
+        List<MappingVersion> versions = mappingVersionService
                 .listVersions(tenant, runnable.getIdentifier());
         if (versions.isEmpty()) {
             // Imported / pre-versioning mapping: show its running configuration as the first
             // version without persisting it. A read must not mutate the inventory; the real record
             // is created by the first publish or activation (ensureBackfilled, under the line lock).
-            dynamic.mapper.model.version.MappingVersion virtual = mappingVersionService.previewBackfill(runnable);
+            MappingVersion virtual = mappingVersionService.previewBackfill(runnable);
             return virtual == null ? versions : List.of(virtual);
         }
         return versions;
     }
 
     /** Returns a single published version of a mapping line, or {@code null} if not found. */
-    public dynamic.mapper.model.version.MappingVersion getVersion(String tenant, String id, String version) {
+    public MappingVersion getVersion(String tenant, String id, String version) {
         Mapping runnable = getMapping(tenant, id);
         if (runnable == null) {
             throw new IllegalArgumentException("Mapping not found: " + id);
@@ -951,7 +957,7 @@ public class MappingService implements TenantScoped {
     }
 
     /** Updates the change note of a published version (note is the only mutable field). */
-    public dynamic.mapper.model.version.MappingVersion updateVersionNote(String tenant, String id, String version,
+    public MappingVersion updateVersionNote(String tenant, String id, String version,
             String note) {
         Mapping runnable = getMapping(tenant, id);
         if (runnable == null) {
@@ -966,7 +972,7 @@ public class MappingService implements TenantScoped {
     public void deleteVersion(String tenant, String id, String version) {
         // Under the line lock so "which version is active" cannot change between the check and the
         // delete (a concurrent activation of this very version would otherwise lose its snapshot).
-        java.util.concurrent.locks.ReentrantLock lock = activationLockFor(tenant, id);
+        ReentrantLock lock = activationLockFor(tenant, id);
         lock.lock();
         try {
             Mapping runnable = getMapping(tenant, id);
@@ -994,7 +1000,7 @@ public class MappingService implements TenantScoped {
         // The runnable is read-modify-written below, so this must hold the same per-line lock as
         // save/publish/activate; unlocked, a concurrent activation's state was overwritten with
         // the stale copy read here.
-        java.util.concurrent.locks.ReentrantLock lock = activationLockFor(tenant, id);
+        ReentrantLock lock = activationLockFor(tenant, id);
         lock.lock();
         try {
             Mapping runnable = getMapping(tenant, id);
@@ -1249,7 +1255,7 @@ public class MappingService implements TenantScoped {
      * Sends a mapping loading error event
      */
     public void sendMappingLoadingError(String tenant,
-            com.cumulocity.rest.representation.inventory.ManagedObjectRepresentation mo, String message) {
+            ManagedObjectRepresentation mo, String message) {
         statusService.sendMappingLoadingError(tenant, mo, message);
     }
 }

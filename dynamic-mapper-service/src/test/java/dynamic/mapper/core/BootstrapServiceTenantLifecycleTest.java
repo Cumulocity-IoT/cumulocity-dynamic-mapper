@@ -32,9 +32,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
+
+import org.junit.jupiter.api.Assertions;
 
 import org.junit.jupiter.api.Test;
 
@@ -45,6 +50,7 @@ import com.cumulocity.microservice.subscription.service.MicroserviceSubscription
 
 import dynamic.mapper.configuration.ServiceConfigurationService;
 import dynamic.mapper.mapping.MappingService;
+import dynamic.mapper.util.TestWait;
 
 class BootstrapServiceTenantLifecycleTest {
 
@@ -132,8 +138,8 @@ class BootstrapServiceTenantLifecycleTest {
     private static class TestableService extends BootstrapService {
         final AtomicInteger attempts = new AtomicInteger();
         final int failures;
-        volatile java.util.concurrent.CountDownLatch initStarted;
-        volatile java.util.concurrent.CountDownLatch releaseInit;
+        volatile CountDownLatch initStarted;
+        volatile CountDownLatch releaseInit;
 
         TestableService(BootstrapService proto, int failures, List<TenantScoped> beans,
                 MicroserviceSubscriptionsService subscriptions) {
@@ -148,7 +154,7 @@ class BootstrapServiceTenantLifecycleTest {
             if (initStarted != null) {
                 initStarted.countDown();
                 try {
-                    releaseInit.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                    releaseInit.await(5, TimeUnit.SECONDS);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
@@ -182,7 +188,7 @@ class BootstrapServiceTenantLifecycleTest {
     }
 
     private static void await(BooleanSupplier condition) throws InterruptedException {
-        dynamic.mapper.util.TestWait.until(condition, "bootstrap condition");
+        TestWait.until(condition, "bootstrap condition");
     }
 
     @Test
@@ -222,20 +228,20 @@ class BootstrapServiceTenantLifecycleTest {
 
     @Test
     void unsubscribeDuringInitializationWaitsForItAndThenRemovesWhatItBuilt() throws Exception {
-        List<String> calls = java.util.Collections.synchronizedList(new ArrayList<>());
+        List<String> calls = Collections.synchronizedList(new ArrayList<>());
         TestableService service = new TestableService(null, 0, List.of(new Recording("a", calls, false)),
                 runningSubscriptions());
-        service.initStarted = new java.util.concurrent.CountDownLatch(1);
-        service.releaseInit = new java.util.concurrent.CountDownLatch(1);
+        service.initStarted = new CountDownLatch(1);
+        service.releaseInit = new CountDownLatch(1);
 
         Thread subscribe = new Thread(() -> service.onTenantSubscribed(addedEvent()));
         subscribe.start();
-        assertTrue(service.initStarted.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        assertTrue(service.initStarted.await(5, TimeUnit.SECONDS));
 
         Thread unsubscribe = new Thread(() -> service.onTenantUnsubscribed(removedEvent()));
         unsubscribe.start();
         // unsubscribe must now be parked on the tenant lock held by the initialization
-        dynamic.mapper.util.TestWait.untilBlocked(unsubscribe, "unsubscribe waiting for initialization");
+        TestWait.untilBlocked(unsubscribe, "unsubscribe waiting for initialization");
         assertTrue(calls.isEmpty(), "removal must wait while initialization is still building state");
 
         service.releaseInit.countDown();
@@ -249,7 +255,7 @@ class BootstrapServiceTenantLifecycleTest {
     @Test
     void removeAllRunsEveryStepAndRethrowsTheFirstFailure() {
         List<String> ran = new ArrayList<>();
-        IllegalStateException e = org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+        IllegalStateException e = Assertions.assertThrows(IllegalStateException.class,
                 () -> TenantScoped.removeAll("t1", this,
                         () -> ran.add("1"),
                         () -> { throw new IllegalStateException("first"); },
@@ -314,7 +320,7 @@ class BootstrapServiceTenantLifecycleTest {
                 started2.add("start");
             }
         };
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+        Assertions.assertThrows(IllegalStateException.class,
                 () -> service2.initializeTenantState("t1", mock(MicroserviceCredentials.class)));
         assertTrue(calls2.isEmpty(), "bean a is after the failing one in init order and must not run");
         assertTrue(started2.isEmpty());

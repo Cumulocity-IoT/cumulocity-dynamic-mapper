@@ -39,6 +39,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 import com.cumulocity.model.ID;
 import com.cumulocity.model.idtype.GId;
+import com.cumulocity.rest.representation.event.EventRepresentation;
 import com.cumulocity.rest.representation.identity.ExternalIDRepresentation;
 import com.cumulocity.rest.representation.inventory.ManagedObjectRepresentation;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -262,8 +263,8 @@ class SendInboundProcessorBehaviorTest {
     void createMeaoResult_isStoredAsJsonResponse() throws Exception {
         DynamicMapperRequest ev = req(API.EVENT, "{\"type\":\"e\"}");
         ProcessingContext<Object> c = ctx(mapping(MappingType.JSON), new ArrayList<>(List.of(ev)));
-        com.cumulocity.rest.representation.event.EventRepresentation created =
-                new com.cumulocity.rest.representation.event.EventRepresentation();
+        EventRepresentation created =
+                new EventRepresentation();
         created.setType("created-type");
         when(c8yAgent.createMEAO(c, 0)).thenReturn(created);
 

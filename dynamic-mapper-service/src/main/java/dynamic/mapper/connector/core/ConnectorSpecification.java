@@ -22,7 +22,9 @@
 package dynamic.mapper.connector.core;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -202,7 +204,7 @@ public class ConnectorSpecification implements Cloneable {
 			return removed;
 		}
 		// decide on a snapshot, so removing one value does not change the outcome for the others
-		Map<String, Object> snapshot = new java.util.HashMap<>(configured);
+		Map<String, Object> snapshot = new HashMap<>(configured);
 		for (String key : new ArrayList<>(configured.keySet())) {
 			if (!isPropertyActive(key, snapshot)) {
 				configured.remove(key);
@@ -218,17 +220,17 @@ public class ConnectorSpecification implements Cloneable {
 			ConnectorSpecification cloned = (ConnectorSpecification) super.clone();
 			// Deep clone mutable collections
 			if (this.properties != null) {
-				cloned.properties = new java.util.LinkedHashMap<>();
+				cloned.properties = new LinkedHashMap<>();
 				for (Map.Entry<String, ConnectorProperty> entry : this.properties.entrySet()) {
 					cloned.properties.put(entry.getKey(),
 							entry.getValue() != null ? entry.getValue().clone() : null);
 				}
 			}
 			if (this.supportedDirections != null) {
-				cloned.supportedDirections = new java.util.ArrayList<>(this.supportedDirections);
+				cloned.supportedDirections = new ArrayList<>(this.supportedDirections);
 			}
 			if (this.supportedQos != null) {
-				cloned.supportedQos = new java.util.ArrayList<>(this.supportedQos);
+				cloned.supportedQos = new ArrayList<>(this.supportedQos);
 			}
 			return cloned;
 		} catch (CloneNotSupportedException e) {

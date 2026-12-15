@@ -34,7 +34,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,8 +46,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import com.cumulocity.model.operation.OperationStatus;
+
 import dynamic.mapper.configuration.ServiceConfiguration;
 import dynamic.mapper.connector.core.client.AConnectorClient;
+import dynamic.mapper.connector.core.client.ConnectorType;
 import dynamic.mapper.connector.core.registry.ConnectorRegistry;
 import dynamic.mapper.core.C8YAgent;
 import dynamic.mapper.model.API;
@@ -56,7 +61,11 @@ import dynamic.mapper.model.MappingType;
 import dynamic.mapper.model.TransformationType;
 import dynamic.mapper.model.status.MappingStatus;
 import dynamic.mapper.mapping.MappingService;
+import dynamic.mapper.processor.ConnectorNotConnectedException;
+import dynamic.mapper.processor.ProcessingException;
 import dynamic.mapper.processor.runtime.ProcessingContext;
+import dynamic.mapper.processor.runtime.ProcessingResultWrapper;
+import dynamic.mapper.processor.util.ProcessingResultHelper;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -187,7 +196,7 @@ class SendOutboundProcessorTest {
 
     private AConnectorClient realClient(String name, boolean connected, boolean deployed) {
         AConnectorClient client = mock(AConnectorClient.class);
-        when(client.getConnectorType()).thenReturn(dynamic.mapper.connector.core.client.ConnectorType.MQTT);
+        when(client.getConnectorType()).thenReturn(ConnectorType.MQTT);
         when(client.getConnectorName()).thenReturn(name);
         when(client.isConnected()).thenReturn(connected);
         when(client.isMappingAssignedToConnector(mapping)).thenReturn(deployed);
@@ -198,7 +207,7 @@ class SendOutboundProcessorTest {
     void liveTest_withoutAConnectedConnector_failsInsteadOfPretendingToPublish() throws Exception {
         useLiveTestContext();
         AConnectorClient offline = realClient("Broker A", false, true);
-        when(connectorRegistry.getClientsForTenant(TEST_TENANT)).thenReturn(java.util.Map.of("c1", offline));
+        when(connectorRegistry.getClientsForTenant(TEST_TENANT)).thenReturn(Map.of("c1", offline));
 
         processor.process(context, TEST_CONNECTOR);
 
@@ -213,7 +222,7 @@ class SendOutboundProcessorTest {
         useLiveTestContext();
         mapping.setActive(false);
         AConnectorClient publishing = realClient("Broker B", true, true);
-        when(connectorRegistry.getClientsForTenant(TEST_TENANT)).thenReturn(java.util.Map.of("b", publishing));
+        when(connectorRegistry.getClientsForTenant(TEST_TENANT)).thenReturn(Map.of("b", publishing));
 
         processor.process(context, TEST_CONNECTOR);
 
@@ -227,7 +236,7 @@ class SendOutboundProcessorTest {
         AConnectorClient notDeployed = realClient("Broker A", true, false);
         AConnectorClient publishing = realClient("Broker B", true, true);
         when(connectorRegistry.getClientsForTenant(TEST_TENANT))
-                .thenReturn(new java.util.LinkedHashMap<>(java.util.Map.of("a", notDeployed, "b", publishing)));
+                .thenReturn(new LinkedHashMap<>(Map.of("a", notDeployed, "b", publishing)));
 
         processor.process(context, TEST_CONNECTOR);
 
@@ -242,7 +251,7 @@ class SendOutboundProcessorTest {
         useLiveTestContext();
         AConnectorClient failing = realClient("Broker A", true, true);
         doThrow(new RuntimeException("socket closed")).when(failing).publishMEAO(context);
-        when(connectorRegistry.getClientsForTenant(TEST_TENANT)).thenReturn(java.util.Map.of("a", failing));
+        when(connectorRegistry.getClientsForTenant(TEST_TENANT)).thenReturn(Map.of("a", failing));
 
         processor.process(context, TEST_CONNECTOR);
 
@@ -263,11 +272,11 @@ class SendOutboundProcessorTest {
 
         // without an error nothing said the message was not delivered: it was acknowledged and lost
         assertTrue(context.hasError());
-        assertTrue(context.getErrors().get(0) instanceof dynamic.mapper.processor.ConnectorNotConnectedException);
-        assertEquals(503, ((dynamic.mapper.processor.ProcessingException) context.getErrors().get(0))
+        assertTrue(context.getErrors().get(0) instanceof ConnectorNotConnectedException);
+        assertEquals(503, ((ProcessingException) context.getErrors().get(0))
                 .getHttpStatusCode());
         assertTrue(context.getRequests().get(0).getError()
-                instanceof dynamic.mapper.processor.ConnectorNotConnectedException);
+                instanceof ConnectorNotConnectedException);
         verify(connectorClient, never()).publishMEAO(any());
     }
 
@@ -278,11 +287,11 @@ class SendOutboundProcessorTest {
         when(connectorClient.getConnectorName()).thenReturn("Local Kafka (test)");
         processor.process(context, TEST_CONNECTOR);
 
-        dynamic.mapper.processor.runtime.ProcessingResultWrapper<Object> result =
-                dynamic.mapper.processor.util.ProcessingResultHelper.success(List.of(context));
+        ProcessingResultWrapper<Object> result =
+                ProcessingResultHelper.success(List.of(context));
 
-        assertEquals(dynamic.mapper.processor.util.ProcessingResultHelper.AckOutcome.RETRY_CONNECTOR_UNAVAILABLE,
-                dynamic.mapper.processor.util.ProcessingResultHelper.awaitOutcome(result, TEST_TENANT, "topic",
+        assertEquals(ProcessingResultHelper.AckOutcome.RETRY_CONNECTOR_UNAVAILABLE,
+                ProcessingResultHelper.awaitOutcome(result, TEST_TENANT, "topic",
                         log, null, true));
     }
 
@@ -331,8 +340,8 @@ class SendOutboundProcessorTest {
         processor.process(operationContext, TEST_CONNECTOR);
 
         verify(c8yAgent, never()).updateOperationStatus(any(), any(),
-                eq(com.cumulocity.model.operation.OperationStatus.SUCCESSFUL), any());
+                eq(OperationStatus.SUCCESSFUL), any());
         verify(c8yAgent).updateOperationStatus(any(), any(),
-                eq(com.cumulocity.model.operation.OperationStatus.FAILED), any());
+                eq(OperationStatus.FAILED), any());
     }
 }

@@ -35,7 +35,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiPredicate;
 
 import org.junit.jupiter.api.Test;
 
@@ -60,7 +65,7 @@ class JavaExtensionContextApiTest {
     }
 
     private JavaExtensionContextImpl context(C8YAgent agent, FlowStateStore withStore,
-            java.util.function.BiPredicate<String, Integer> duplicateCheck) {
+            BiPredicate<String, Integer> duplicateCheck) {
         return new JavaExtensionContextImpl(null, agent, TENANT, false, mapping(), processing, withStore,
                 withStore == null ? null : store.loadState(TENANT, MAPPING), duplicateCheck);
     }
@@ -129,8 +134,8 @@ class JavaExtensionContextApiTest {
     @Test
     void incrementNativeStateCountsAtomicallyAcrossMessages() throws Exception {
         int threads = 8, perThread = 400;
-        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(threads);
-        List<java.util.concurrent.Future<?>> done = new ArrayList<>();
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        List<Future<?>> done = new ArrayList<>();
         for (int t = 0; t < threads; t++) {
             done.add(pool.submit(() -> {
                 for (int i = 0; i < perThread; i++) {
@@ -197,8 +202,8 @@ class JavaExtensionContextApiTest {
         assertEquals(3, processing.getWarnings().size());
     }
 
-    private final java.util.concurrent.atomic.AtomicReference<String> lastKey =
-            new java.util.concurrent.atomic.AtomicReference<>();
+    private final AtomicReference<String> lastKey =
+            new AtomicReference<>();
 
     @Test
     void isDuplicateIsAlwaysFalseWithoutACheck() {

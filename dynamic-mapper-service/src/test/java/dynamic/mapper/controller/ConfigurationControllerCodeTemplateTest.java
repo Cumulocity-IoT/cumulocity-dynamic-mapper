@@ -31,12 +31,15 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.Base64;
+
 import java.util.HashMap;
 import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -188,7 +191,7 @@ class ConfigurationControllerCodeTemplateTest {
 
         assertEquals(HttpStatus.NOT_ACCEPTABLE, thrown.getStatusCode());
         assertEquals("Y29kZQ==", codeTemplates.get("locked").code, "the stored template must be untouched");
-        verify(serviceConfigurationService, never()).saveServiceConfiguration(anyString(), org.mockito.ArgumentMatchers.any());
+        verify(serviceConfigurationService, never()).saveServiceConfiguration(anyString(), ArgumentMatchers.any());
     }
 
     @Test
@@ -201,7 +204,7 @@ class ConfigurationControllerCodeTemplateTest {
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         // the real header service now runs, so the stored code is the new body under a regenerated header
-        String stored = new String(java.util.Base64.getDecoder().decode(codeTemplates.get("custom").code));
+        String stored = new String(Base64.getDecoder().decode(codeTemplates.get("custom").code));
         assertTrue(stored.endsWith("other"), stored);
     }
 

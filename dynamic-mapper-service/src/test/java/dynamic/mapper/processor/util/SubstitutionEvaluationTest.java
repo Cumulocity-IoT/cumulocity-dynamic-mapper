@@ -12,6 +12,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.math.BigDecimal;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -67,7 +69,7 @@ class SubstitutionEvaluationTest {
 
     @Test
     void allNumberKindsAreNumber() {
-        for (Object n : new Object[] { 1, 2L, 3.5d, 4.5f, new java.math.BigDecimal("5.5") }) {
+        for (Object n : new Object[] { 1, 2L, 3.5d, 4.5f, new BigDecimal("5.5") }) {
             SubstituteValue v = process(new ArrayList<>(), n, substitution(RepairStrategy.DEFAULT, false));
             assertEquals(TYPE.NUMBER, v.getType(), "type of " + n.getClass());
             assertEquals(n, v.getValue());

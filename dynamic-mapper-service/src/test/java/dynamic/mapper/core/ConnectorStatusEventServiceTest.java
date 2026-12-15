@@ -37,6 +37,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import com.cumulocity.microservice.context.ContextService;
+import com.cumulocity.microservice.subscription.model.MicroserviceSubscriptionRemovedEvent;
 import com.cumulocity.microservice.subscription.service.MicroserviceSubscriptionsService;
 import com.cumulocity.sdk.client.event.EventApi;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -117,8 +118,8 @@ class ConnectorStatusEventServiceTest {
     @Test
     void anUnsubscribedTenantReportsItsFirstStatusAgainAfterResubscribing() {
         service.sendNotificationLifecycle(TENANT, ConnectorStatus.CONNECTED, null);
-        com.cumulocity.microservice.subscription.model.MicroserviceSubscriptionRemovedEvent event =
-                mock(com.cumulocity.microservice.subscription.model.MicroserviceSubscriptionRemovedEvent.class);
+        MicroserviceSubscriptionRemovedEvent event =
+                mock(MicroserviceSubscriptionRemovedEvent.class);
         when(event.getTenant()).thenReturn(TENANT);
 
         service.onTenantUnsubscribed(event);

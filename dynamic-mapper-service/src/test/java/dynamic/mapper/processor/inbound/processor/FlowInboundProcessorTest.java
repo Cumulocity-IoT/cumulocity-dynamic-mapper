@@ -28,6 +28,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+
 import dynamic.mapper.processor.ProcessingException;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -41,6 +44,8 @@ import java.util.List;
 import java.util.Map;
 
 import org.graalvm.polyglot.Context;
+import org.graalvm.polyglot.HostAccess;
+import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -70,6 +75,8 @@ import dynamic.mapper.model.TransformationType;
 import dynamic.mapper.processor.util.JavaScriptInteropHelper;
 import dynamic.mapper.core.GraalVMContextService;
 import dynamic.mapper.mapping.MappingService;
+import dynamic.mapper.model.Substitution;
+import dynamic.mapper.processor.model.InputMessage;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
@@ -194,7 +201,7 @@ class FlowInboundProcessorTest {
                         "{\"c8y_TemperatureMeasurement\":{\"T\":{\"value\":110,\"unit\":\"C\"}},\"time\":\"2022-08-05T00:14:49.389+02:00\",\"type\":\"c8y_TemperatureMeasurement\"}")
                 .mappingType(MappingType.JSON)
                 .transformationType(TransformationType.SMART_FUNCTION)
-                .substitutions(new dynamic.mapper.model.Substitution[0])
+                .substitutions(new Substitution[0])
                 .active(false)
                 .debug(false)
                 .eventWithAttachment(false)
@@ -260,7 +267,7 @@ class FlowInboundProcessorTest {
         return real;
     }
 
-    private final java.util.List<Context> realGraalContexts = new java.util.ArrayList<>();
+    private final List<Context> realGraalContexts = new ArrayList<>();
 
     @AfterEach
     void closeRealGraalContexts() {
@@ -327,9 +334,9 @@ class FlowInboundProcessorTest {
                 }
                 """);
         processingContext.setSharedSource(
-                org.graalvm.polyglot.Source.create("js", "function sharedFunction() { return 'shared'; }"));
+                Source.create("js", "function sharedFunction() { return 'shared'; }"));
         processingContext.setSystemSource(
-                org.graalvm.polyglot.Source.create("js", "function systemFunction() { return 'system'; }"));
+                Source.create("js", "function systemFunction() { return 'system'; }"));
 
         processor.process(processingContext);
 
@@ -523,7 +530,7 @@ class FlowInboundProcessorTest {
 
     /** Invokes the package-private processResult method under test via reflection. */
     private void invokeProcessResult(Value result) throws Exception {
-        java.lang.reflect.Method processResultMethod = FlowInboundProcessor.class
+        Method processResultMethod = FlowInboundProcessor.class
                 .getDeclaredMethod("processResult", Value.class, ProcessingContext.class, String.class);
         processResultMethod.setAccessible(true);
         processResultMethod.invoke(processor, result, processingContext, TEST_TENANT);
@@ -799,7 +806,7 @@ class FlowInboundProcessorTest {
     void testMultiResultOnMessageCodeExecutesForRealAgainstProxyObjectPayload() {
         // Mirrors the allowPublicAccess HostAccess config GraalVMContextService uses in
         // production, so msg.getPayload() resolves the same way it does at runtime.
-        org.graalvm.polyglot.HostAccess hostAccess = org.graalvm.polyglot.HostAccess.newBuilder()
+        HostAccess hostAccess = HostAccess.newBuilder()
                 .allowPublicAccess(true)
                 .build();
         try (Context realContext = Context.newBuilder("js").allowHostAccess(hostAccess).build()) {
@@ -814,7 +821,7 @@ class FlowInboundProcessorTest {
 
             Object jsPayload = JavaScriptInteropHelper.toJsInterop(sourcePayload);
             Value msgValue = realContext.asValue(
-                    new dynamic.mapper.processor.model.InputMessage(jsPayload, "flow/test", "test-client", null));
+                    new InputMessage(jsPayload, "flow/test", "test-client", null));
             Value contextValue = realContext.asValue(new Object());
 
             Value result = onMessageFn.execute(msgValue, contextValue);

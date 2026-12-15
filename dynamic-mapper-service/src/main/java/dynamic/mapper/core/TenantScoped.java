@@ -21,6 +21,8 @@
 
 package dynamic.mapper.core;
 
+import org.slf4j.LoggerFactory;
+
 /**
  * A bean that holds per-tenant state or runs per-tenant activity.
  *
@@ -76,7 +78,7 @@ public interface TenantScoped {
             try {
                 step.run();
             } catch (RuntimeException e) {
-                org.slf4j.LoggerFactory.getLogger(owner.getClass())
+                LoggerFactory.getLogger(owner.getClass())
                         .error("{} - Error removing tenant state: {}", tenant, e.getMessage(), e);
                 if (first == null) {
                     first = e;

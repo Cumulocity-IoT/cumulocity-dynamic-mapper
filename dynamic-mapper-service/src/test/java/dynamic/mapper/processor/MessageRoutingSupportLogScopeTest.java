@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.mock;
 
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 
 import ch.qos.logback.classic.Logger;
@@ -56,7 +57,7 @@ class MessageRoutingSupportLogScopeTest {
 
     @Test
     void theNotDeployedLineNamesItsMappingInTheLogContext() {
-        Logger logger = (Logger) org.slf4j.LoggerFactory.getLogger(MessageRoutingSupport.class);
+        Logger logger = (Logger) LoggerFactory.getLogger(MessageRoutingSupport.class);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
         appender.start();
         logger.addAppender(appender);

@@ -32,6 +32,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Engine;
@@ -48,6 +49,9 @@ import dynamic.mapper.processor.runtime.PooledGraalContext;
 import dynamic.mapper.processor.util.JavaScriptModuleStripper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.annotation.Order;
+
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Metrics;
 
 /**
  * Manages per-tenant GraalVM {@link Engine} instances and pre-compiled
@@ -184,7 +188,7 @@ public class GraalVMContextService implements TenantScoped {
     // Optional per-tenant supplier of mapping JS code — called after each Engine rotation
     // so the new Engine has parsed and initialised all active mapping code before the first message.
     // Registered by BootstrapService during tenant initialisation.
-    private final Map<String, java.util.function.Supplier<Map<String, String>>> mappingCodeSuppliers =
+    private final Map<String, Supplier<Map<String, String>>> mappingCodeSuppliers =
             new ConcurrentHashMap<>();
 
     /**
@@ -483,11 +487,11 @@ public class GraalVMContextService implements TenantScoped {
         }
     }
 
-    private static io.micrometer.core.instrument.Counter poolCounter(String name, String tenant) {
-        return io.micrometer.core.instrument.Counter.builder(name)
+    private static Counter poolCounter(String name, String tenant) {
+        return Counter.builder(name)
                 .description("GraalVM context pool: " + name)
                 .tag("tenant", tenant)
-                .register(io.micrometer.core.instrument.Metrics.globalRegistry);
+                .register(Metrics.globalRegistry);
     }
 
     /**
@@ -690,7 +694,7 @@ public class GraalVMContextService implements TenantScoped {
         }
         // Re-warm all active mapping codes on the new Engine so the first real message after
         // rotation does not pay the full warm-up cost (class init, parsing, AST specialisation).
-        java.util.function.Supplier<Map<String, String>> codeSupplier = mappingCodeSuppliers.get(tenant);
+        Supplier<Map<String, String>> codeSupplier = mappingCodeSuppliers.get(tenant);
         if (codeSupplier != null) {
             try {
                 warmupMappingCodes(tenant, codeSupplier.get());
@@ -725,7 +729,7 @@ public class GraalVMContextService implements TenantScoped {
      * @param supplier returns a {@code sourceName → plainJS} map for all active SmartFunction mappings
      */
     public void setMappingCodeSupplier(String tenant,
-            java.util.function.Supplier<Map<String, String>> supplier) {
+            Supplier<Map<String, String>> supplier) {
         mappingCodeSuppliers.put(tenant, supplier);
     }
 

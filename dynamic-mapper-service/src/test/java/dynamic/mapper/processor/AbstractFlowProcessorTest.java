@@ -26,6 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
+import java.nio.charset.StandardCharsets;
+
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
@@ -41,6 +43,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
@@ -612,7 +615,7 @@ class AbstractFlowProcessorTest {
         // Given - Add non-string element to warnings (though shouldn't happen in practice)
         // A context other than SmartFunctionContext (a Java extension) still hands them over through getState
         Value warningsArray = graalContext.eval("js", "[\"Valid warning\", 123, null]");
-        DataPrepContext other = org.mockito.Mockito.mock(DataPrepContext.class);
+        DataPrepContext other = Mockito.mock(DataPrepContext.class);
         when(other.getState(DataPrepContext.WARNINGS)).thenReturn(warningsArray);
 
         // Create OutputCollector
@@ -633,7 +636,7 @@ class AbstractFlowProcessorTest {
     void testExtractLogHandlesNonStringElements() {
         // Given - Add non-string element to logs
         Value logsArray = graalContext.eval("js", "[\"Valid log\", 456, undefined]");
-        DataPrepContext other = org.mockito.Mockito.mock(DataPrepContext.class);
+        DataPrepContext other = Mockito.mock(DataPrepContext.class);
         when(other.getState(DataPrepContext.LOGS)).thenReturn(logsArray);
 
         // Create OutputCollector
@@ -679,7 +682,7 @@ class AbstractFlowProcessorTest {
         // Given
         String original = "Hello, IoT!";
         String encoded = Base64.getEncoder().encodeToString(
-                original.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                original.getBytes(StandardCharsets.UTF_8));
         processor.loadSharedCode(graalContext, processingContext);
 
         // When
@@ -694,7 +697,7 @@ class AbstractFlowProcessorTest {
         // Given
         String original = "Hello, IoT!";
         String expected = Base64.getEncoder().encodeToString(
-                original.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                original.getBytes(StandardCharsets.UTF_8));
         processor.loadSharedCode(graalContext, processingContext);
 
         // When
@@ -722,7 +725,7 @@ class AbstractFlowProcessorTest {
         // (mirrors the documented example in the UI)
         String original = "{\"deviceId\":\"abc\",\"temp\":23.5}";
         String encoded = Base64.getEncoder().encodeToString(
-                original.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                original.getBytes(StandardCharsets.UTF_8));
 
         String jsCode = String.format("""
                 function onMessage(message, flowContext) {

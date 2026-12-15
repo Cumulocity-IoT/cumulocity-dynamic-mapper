@@ -23,6 +23,8 @@ package dynamic.mapper.processor.util;
 
 
 
+import java.lang.reflect.Array;
+
 import dynamic.mapper.processor.model.SubstituteValue;
 
 import java.util.ArrayList;
@@ -202,10 +204,10 @@ public final class SubstitutionEvaluation {
         if (obj == null || !obj.getClass().isArray()) {
             return obj;
         }
-        int length = java.lang.reflect.Array.getLength(obj);
+        int length = Array.getLength(obj);
         List<Object> list = new ArrayList<>(length);
         for (int i = 0; i < length; i++) {
-            list.add(java.lang.reflect.Array.get(obj, i));
+            list.add(Array.get(obj, i));
         }
         return list;
     }

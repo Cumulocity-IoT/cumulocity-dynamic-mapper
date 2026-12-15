@@ -26,10 +26,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import java.util.ArrayList;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -67,7 +70,7 @@ class NotificationSubscriptionControllerTest {
         ServiceConfiguration config = mock(ServiceConfiguration.class);
         when(config.getOutboundMappingEnabled()).thenReturn(true);
         when(serviceConfigurationService.getServiceConfiguration("t1")).thenReturn(config);
-        controller = new NotificationSubscriptionController(c8yAgent, contextService, serviceRegistry, org.mockito.Mockito.mock(dynamic.mapper.notification.NotificationSubscriber.class),
+        controller = new NotificationSubscriptionController(c8yAgent, contextService, serviceRegistry, Mockito.mock(NotificationSubscriber.class),
                 serviceConfigurationService, subscriptionService);
     }
 
@@ -97,7 +100,7 @@ class NotificationSubscriptionControllerTest {
     void deviceEndpoints_rejectBucketsThatAreNotStaticOrDynamic() {
         NotificationSubscriptionRequest request = new NotificationSubscriptionRequest();
         request.setApi(API.ALL);
-        request.setDevices(new java.util.ArrayList<>());
+        request.setDevices(new ArrayList<>());
 
         for (String bucket : new String[] { Utils.MANAGEMENT_SUBSCRIPTION, Utils.CACHE_INVENTORY_SUBSCRIPTION }) {
             assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
@@ -126,7 +129,7 @@ class NotificationSubscriptionControllerTest {
     void updateSubscription_emptyDeviceList_isAllowedAndClearsAll() {
         NotificationSubscriptionRequest request = new NotificationSubscriptionRequest();
         request.setApi(API.ALL);
-        request.setDevices(new java.util.ArrayList<>());
+        request.setDevices(new ArrayList<>());
         when(subscriptionService.updateDeviceSubscription("t1", request, Utils.STATIC_DEVICE_SUBSCRIPTION))
                 .thenReturn(NotificationSubscriptionResponse.builder().build());
 

@@ -21,6 +21,8 @@ import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Method;
 import java.net.InetSocketAddress;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
@@ -285,11 +287,11 @@ class AIAgentServiceTest {
     @Test
     void notAvailableAndDoesNotHangWhenTheServerAcceptsButNeverAnswers() throws Exception {
         // A half-open connection must not block the caller: the health check has a read timeout.
-        java.util.concurrent.CountDownLatch never = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch never = new CountDownLatch(1);
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", ex -> {
             try {
-                never.await(30, java.util.concurrent.TimeUnit.SECONDS);
+                never.await(30, TimeUnit.SECONDS);
             } catch (InterruptedException ignored) {
                 Thread.currentThread().interrupt();
             }

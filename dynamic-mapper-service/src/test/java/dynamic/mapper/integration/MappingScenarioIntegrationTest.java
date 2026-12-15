@@ -31,10 +31,16 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -48,6 +54,7 @@ import dynamic.mapper.model.Substitution;
 import dynamic.mapper.model.Direction;
 import dynamic.mapper.model.Mapping;
 import dynamic.mapper.model.MappingType;
+import dynamic.mapper.model.Qos;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -76,8 +83,8 @@ class MappingScenarioIntegrationTest {
         inboundMappings = loadMappingsFromFile(INBOUND_MAPPINGS_PATH);
         outboundMappings = loadMappingsFromFile(OUTBOUND_MAPPINGS_PATH);
 
-        org.junit.jupiter.api.Assertions.assertFalse(inboundMappings.isEmpty(), "inbound fixture must be found");
-        org.junit.jupiter.api.Assertions.assertFalse(outboundMappings.isEmpty(), "outbound fixture must be found");
+        Assertions.assertFalse(inboundMappings.isEmpty(), "inbound fixture must be found");
+        Assertions.assertFalse(outboundMappings.isEmpty(), "outbound fixture must be found");
         log.info("Loaded {} inbound mappings and {} outbound mappings",
                 inboundMappings.size(), outboundMappings.size());
     }
@@ -553,8 +560,8 @@ class MappingScenarioIntegrationTest {
         assertEquals(API.EVENT, mapping.getTargetAPI());
         assertEquals("flatfile/quec_msg", mapping.getMappingTopic());
         assertEquals(List.of("_IDENTITY_.externalId", "c8y_Position.lng", "c8y_Position.alt", "c8y_Position.lat", "time"),
-                java.util.Arrays.stream(mapping.getSubstitutions()).map(Substitution::getPathTarget).toList());
-        assertTrue(java.util.Arrays.stream(mapping.getSubstitutions()).noneMatch(Substitution::getExpandArray),
+                Arrays.stream(mapping.getSubstitutions()).map(Substitution::getPathTarget).toList());
+        assertTrue(Arrays.stream(mapping.getSubstitutions()).noneMatch(Substitution::getExpandArray),
                 "a single record per message needs no array expansion");
     }
 
@@ -595,7 +602,7 @@ class MappingScenarioIntegrationTest {
     void testQoSLevels() {
         // every sample mapping uses (or defaults to) AT_LEAST_ONCE
         for (Mapping mapping : inboundMappings) {
-            assertEquals(dynamic.mapper.model.Qos.AT_LEAST_ONCE, mapping.getQos(), "QoS of " + mapping.getName());
+            assertEquals(Qos.AT_LEAST_ONCE, mapping.getQos(), "QoS of " + mapping.getName());
         }
     }
 
@@ -609,27 +616,27 @@ class MappingScenarioIntegrationTest {
 
     @Test
     void testRepairStrategies() {
-        java.util.Map<String, java.util.TreeSet<String>> mappingsPerStrategy = new java.util.TreeMap<>();
+        Map<String, TreeSet<String>> mappingsPerStrategy = new TreeMap<>();
         for (Mapping mapping : inboundMappings) {
             for (var sub : mapping.getSubstitutions()) {
-                mappingsPerStrategy.computeIfAbsent(sub.getRepairStrategy().name(), k -> new java.util.TreeSet<>())
+                mappingsPerStrategy.computeIfAbsent(sub.getRepairStrategy().name(), k -> new TreeSet<>())
                         .add(mapping.getName());
             }
         }
-        assertEquals(java.util.Set.of("Mapping - 08", "Mapping - 09", "Mapping - 18"),
+        assertEquals(Set.of("Mapping - 08", "Mapping - 09", "Mapping - 18"),
                 mappingsPerStrategy.get("REMOVE_IF_MISSING_OR_NULL"));
-        assertEquals(java.util.Set.of("Mapping - 21", "Mapping - 22"), mappingsPerStrategy.get("CREATE_IF_MISSING"));
-        assertEquals(java.util.Set.of("DEFAULT", "REMOVE_IF_MISSING_OR_NULL", "CREATE_IF_MISSING"),
+        assertEquals(Set.of("Mapping - 21", "Mapping - 22"), mappingsPerStrategy.get("CREATE_IF_MISSING"));
+        assertEquals(Set.of("DEFAULT", "REMOVE_IF_MISSING_OR_NULL", "CREATE_IF_MISSING"),
                 mappingsPerStrategy.keySet(), "strategies used by the samples");
     }
 
     @Test
     void testContextDataMapping() {
         // no inbound sample writes _CONTEXT_DATA_; the outbound Mapping 54 sets the broker message key
-        assertTrue(inboundMappings.stream().flatMap(m -> java.util.Arrays.stream(m.getSubstitutions()))
+        assertTrue(inboundMappings.stream().flatMap(m -> Arrays.stream(m.getSubstitutions()))
                 .noneMatch(sub -> sub.getPathTarget().contains("_CONTEXT_DATA_")));
         List<String> contextTargets = outboundMappings.stream()
-                .flatMap(m -> java.util.Arrays.stream(m.getSubstitutions()))
+                .flatMap(m -> Arrays.stream(m.getSubstitutions()))
                 .map(Substitution::getPathTarget).filter(t -> t.contains("_CONTEXT_DATA_")).toList();
         assertEquals(List.of("_CONTEXT_DATA_.key"), contextTargets);
     }
@@ -639,7 +646,7 @@ class MappingScenarioIntegrationTest {
         // the advanced JSONata functions are only exercised by the datalogger sample, Mapping 23
         for (String function : List.of("$spread", "$merge", "$lookup", "$keys")) {
             List<String> mappingsUsing = inboundMappings.stream()
-                    .filter(m -> java.util.Arrays.stream(m.getSubstitutions())
+                    .filter(m -> Arrays.stream(m.getSubstitutions())
                             .anyMatch(sub -> sub.getPathSource().contains(function)))
                     .map(Mapping::getName).toList();
             assertEquals(List.of("Mapping - 23"), mappingsUsing, "mappings using " + function);
@@ -649,12 +656,12 @@ class MappingScenarioIntegrationTest {
     @Test
     void testMultiLevelArrayExpansion() {
         List<String> expanding = inboundMappings.stream()
-                .filter(m -> java.util.Arrays.stream(m.getSubstitutions()).anyMatch(Substitution::getExpandArray))
+                .filter(m -> Arrays.stream(m.getSubstitutions()).anyMatch(Substitution::getExpandArray))
                 .map(Mapping::getName).toList();
         assertEquals(List.of("Mapping - 02", "Mapping - 06", "Mapping - 07", "Mapping - 22"), expanding);
         // Mapping 02 expands a nested $map over the timestamps of every mea item
         Mapping mapping02 = findMappingByName(inboundMappings, "Mapping - 02");
-        assertTrue(java.util.Arrays.stream(mapping02.getSubstitutions())
+        assertTrue(Arrays.stream(mapping02.getSubstitutions())
                 .anyMatch(sub -> sub.getExpandArray() && sub.getPathSource().startsWith("$map($map(mea.values[0].timestamp")));
     }
 

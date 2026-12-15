@@ -20,6 +20,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.Arrays;
+
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
@@ -101,7 +103,7 @@ class ConfigurationControllerTest {
     }
 
     private static void grant(String... roles) {
-        List<SimpleGrantedAuthority> authorities = java.util.Arrays.stream(roles)
+        List<SimpleGrantedAuthority> authorities = Arrays.stream(roles)
                 .map(SimpleGrantedAuthority::new).toList();
         SecurityContextHolder.getContext()
                 .setAuthentication(new UsernamePasswordAuthenticationToken("u", "n/a", authorities));

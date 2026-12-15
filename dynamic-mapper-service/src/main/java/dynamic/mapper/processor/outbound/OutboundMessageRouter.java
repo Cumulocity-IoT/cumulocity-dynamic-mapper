@@ -22,7 +22,9 @@ package dynamic.mapper.processor.outbound;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 
@@ -34,6 +36,7 @@ import dynamic.mapper.util.MappingLogContext;
 import dynamic.mapper.connector.core.client.AConnectorClient;
 import dynamic.mapper.connector.core.registry.ConnectorRegistry;
 import dynamic.mapper.model.Mapping;
+import dynamic.mapper.processor.ProcessingException;
 import dynamic.mapper.processor.model.C8YMessage;
 import dynamic.mapper.processor.outbound.processor.DeserializationOutboundProcessor;
 import dynamic.mapper.processor.outbound.processor.EnrichmentOutboundProcessor;
@@ -131,7 +134,7 @@ public class OutboundMessageRouter extends MessageRoutingSupport {
         if (validMappings.isEmpty()) {
             log.info("{} - All {} candidate mapping(s) filtered out for connector {} (inactive or not deployed to it): {} - no processing will occur",
                     tenant, mappings.size(), connectorIdentifier,
-                    mappings.stream().filter(java.util.Objects::nonNull)
+                    mappings.stream().filter(Objects::nonNull)
                             .map(m -> m.getName() + " [" + m.getId() + ", active=" + m.getActive() + "]").toList());
             return new ArrayList<>();
         }
@@ -175,7 +178,7 @@ public class OutboundMessageRouter extends MessageRoutingSupport {
             } catch (CancellationException | InterruptedException e) {
                 log.warn("{} - Mapping worker cancelled before completing (timeout/shutdown)", tenant);
                 Thread.currentThread().interrupt();
-            } catch (java.util.concurrent.ExecutionException e) {
+            } catch (ExecutionException e) {
                 Throwable cause = e.getCause();
                 throw (cause instanceof RuntimeException re) ? re : new RuntimeException(cause);
             }
@@ -241,7 +244,7 @@ public class OutboundMessageRouter extends MessageRoutingSupport {
         } catch (Exception e) {
             handleRouteException(e, "OUTBOUND");
             if (context != null) {
-                context.addError(new dynamic.mapper.processor.ProcessingException(e.getMessage(), e));
+                context.addError(new ProcessingException(e.getMessage(), e));
                 try {
                     consolidationProcessor.process(context);
                 } catch (Exception closeError) {

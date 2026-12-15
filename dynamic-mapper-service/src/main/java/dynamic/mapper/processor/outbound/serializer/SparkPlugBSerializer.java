@@ -30,6 +30,7 @@ import org.springframework.stereotype.Component;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.protobuf.ByteString;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -227,7 +228,7 @@ public class SparkPlugBSerializer {
                     break;
                 case 17: // Bytes
                     if (value instanceof byte[]) {
-                        b.setBytesValue(com.google.protobuf.ByteString.copyFrom((byte[]) value));
+                        b.setBytesValue(ByteString.copyFrom((byte[]) value));
                     } else {
                         log.warn("SparkPlugBSerializer: metric '{}' type Bytes but value is not byte[], skipping value", name);
                     }

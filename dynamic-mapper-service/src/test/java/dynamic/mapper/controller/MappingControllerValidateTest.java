@@ -27,6 +27,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.util.concurrent.Callable;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -59,8 +61,8 @@ class MappingControllerValidateTest {
     @BeforeEach
     void setUp() throws Exception {
         MicroserviceSubscriptionsService subscriptions = mock(MicroserviceSubscriptionsService.class);
-        when(subscriptions.callForTenant(eq(TENANT), any(java.util.concurrent.Callable.class)))
-                .thenAnswer(inv -> ((java.util.concurrent.Callable<?>) inv.getArgument(1)).call());
+        when(subscriptions.callForTenant(eq(TENANT), any(Callable.class)))
+                .thenAnswer(inv -> ((Callable<?>) inv.getArgument(1)).call());
         MappingValidator validator = new MappingValidator(subscriptions, null, null);
 
         mappingService = mock(MappingService.class);

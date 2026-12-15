@@ -37,6 +37,7 @@ import java.util.concurrent.CompletableFuture;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.cumulocity.sdk.client.SDKException;
@@ -83,7 +84,7 @@ class HttpPollingConnectorSkipTest {
     void aProcessedPageIsSettledWithoutAnError() {
         assertTrue(client.settlePage(mapping, TOPIC, "{}", PageOutcome.PROCESSED));
 
-        verify(status, never()).recordError(anyLong(), org.mockito.ArgumentMatchers.any());
+        verify(status, never()).recordError(anyLong(), ArgumentMatchers.any());
     }
 
     @Test
@@ -92,7 +93,7 @@ class HttpPollingConnectorSkipTest {
 
         assertFalse(client.settlePage(mapping, TOPIC, "{\"a\":1}", PageOutcome.FAILED));
         assertFalse(client.settlePage(mapping, TOPIC, "{\"a\":1}", PageOutcome.FAILED));
-        verify(status, never()).recordError(anyLong(), org.mockito.ArgumentMatchers.any());
+        verify(status, never()).recordError(anyLong(), ArgumentMatchers.any());
 
         assertTrue(client.settlePage(mapping, TOPIC, "{\"a\":1}", PageOutcome.FAILED), "third failure: skip");
         verify(status).recordError(anyLong(), contains("Skipped polled data of topic [" + TOPIC + "] after 3"));
@@ -147,7 +148,7 @@ class HttpPollingConnectorSkipTest {
                     "a server error holds the cursor");
         }
 
-        verify(status, never()).recordError(anyLong(), org.mockito.ArgumentMatchers.any());
+        verify(status, never()).recordError(anyLong(), ArgumentMatchers.any());
         assertFalse(client.settlePage(mapping, TOPIC, "{}", PageOutcome.FAILED), "the page still has its full budget");
         assertFalse(client.settlePage(mapping, TOPIC, "{}", PageOutcome.FAILED));
         assertTrue(client.settlePage(mapping, TOPIC, "{}", PageOutcome.FAILED));

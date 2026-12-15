@@ -21,6 +21,8 @@
 
 package dynamic.mapper.mapping;
 
+import java.nio.charset.StandardCharsets;
+
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -652,7 +654,7 @@ public class MappingTestService {
                 log.debug("Test payload for ANY_PAYLOAD mapping '{}' is not canonical base64, sending as text", mapping.getName());
             }
         }
-        return payloadMessage.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        return payloadMessage.getBytes(StandardCharsets.UTF_8);
     }
 
 

@@ -38,6 +38,8 @@ import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
+import org.mockito.Mockito;
 
 import dynamic.mapper.configuration.ConnectorConfiguration;
 import dynamic.mapper.configuration.ConnectorId;
@@ -114,7 +116,7 @@ class MappingOrchestrationServiceTest {
         service.onMappingCreated(TENANT, mapping(Direction.OUTBOUND));
         service.onMappingUpdated(TENANT, mapping(Direction.OUTBOUND));
 
-        verify(mappingService, org.mockito.Mockito.times(2)).rebuildMappingCaches(TENANT, ConnectorId.INTERNAL);
+        verify(mappingService, Mockito.times(2)).rebuildMappingCaches(TENANT, ConnectorId.INTERNAL);
         verify(c, never()).updateSubscriptionForInbound(any(), anyBoolean(), anyBoolean());
     }
 
@@ -189,7 +191,7 @@ class MappingOrchestrationServiceTest {
 
         service.reloadMappings(TENANT);
 
-        org.mockito.InOrder order = org.mockito.Mockito.inOrder(mappingService, c);
+        InOrder order = Mockito.inOrder(mappingService, c);
         order.verify(mappingService).rebuildMappingCaches(TENANT, ConnectorId.INTERNAL);
         order.verify(c).reconcileSubscriptions();
     }

@@ -33,6 +33,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -390,10 +391,10 @@ public class MappingCacheManager {
      * removed during the scan may or may not be seen), the same guarantee the copy gave for a change
      * right after it was taken.
      */
-    public java.util.Collection<Mapping> outboundMappingsView(String tenant) {
+    public Collection<Mapping> outboundMappingsView(String tenant) {
         return outbound(tenant)
-                .map(s -> java.util.Collections.unmodifiableCollection(s.byId.values()))
-                .orElseGet(java.util.Collections::emptyList);
+                .map(s -> Collections.unmodifiableCollection(s.byId.values()))
+                .orElseGet(Collections::emptyList);
     }
 
     // ========== Generic Operations ==========

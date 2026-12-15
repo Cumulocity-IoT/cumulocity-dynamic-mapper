@@ -39,9 +39,12 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,6 +57,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import com.cumulocity.model.idtype.GId;
 import com.cumulocity.rest.representation.identity.ExternalIDRepresentation;
@@ -226,18 +230,18 @@ class MappingOutboundExecutionIntegrationTest {
         assertEquals(expectedTopic, request.getPublishTopic(), mappingName + ": topic carried by the request");
         assertEquals(SOURCE_ID, request.getSourceId(), mappingName + ": source id on the request");
         assertEquals(api, request.getApi(), mappingName + ": request API");
-        assertEquals(org.springframework.web.bind.annotation.RequestMethod.POST, request.getMethod());
+        assertEquals(RequestMethod.POST, request.getMethod());
         assertEquals(expectedKey, context.getKey(), mappingName + ": broker message key");
         assertJson(expectedBody, request.getRequest(), mappingName);
     }
 
-    static java.util.stream.Stream<Arguments> expectedRequests() {
+    static Stream<Arguments> expectedRequests() {
         Map<String, Object> busEvent = new HashMap<>(Map.of("id", "999", "type", "c8y_BusEvent",
                 "text", "Bus was stopped", "time", "2025-01-19T10:00:00.000Z", "bus_event", "stop_event",
                 "source", new HashMap<>(Map.of("id", SOURCE_ID))));
         Map<String, Object> busOperation = new HashMap<>(Map.of("deviceId", SOURCE_ID,
                 "bus_opp", "New engine restart operation!", "c8y_Restart", new HashMap<>()));
-        return java.util.stream.Stream.of(
+        return Stream.of(
                 // wildcard topic: '#' is replaced by the source id (_TOPIC_LEVEL_[2])
                 Arguments.of("Mapping - 51", API.EVENT, busEvent, "evt/outbound/12345",
                         j("{'deviceId':'berlin_01','description':'This is a new test event.','time':'<NOW>',"
@@ -325,7 +329,7 @@ class MappingOutboundExecutionIntegrationTest {
         ProcessingContext<Object> context = newContext(mapping, eventPayload("c8y_BusEvent"), API.EVENT);
         context.setTopic(mapping.getPublishTopic());
         jsonataProcessor.extractFromSource(context);
-        context.getProcessingCache().put("_TOPIC_LEVEL_[2]", new java.util.ArrayList<>());
+        context.getProcessingCache().put("_TOPIC_LEVEL_[2]", new ArrayList<>());
 
         substitutionProcessor.process(context);
 
@@ -343,7 +347,7 @@ class MappingOutboundExecutionIntegrationTest {
         ProcessingContext<Object> context = newContext(mapping, eventPayload("c8y_BusEvent"), API.EVENT);
         context.setTopic(mapping.getPublishTopic());
         jsonataProcessor.extractFromSource(context);
-        context.getProcessingCache().put("bus_event", new java.util.ArrayList<>());
+        context.getProcessingCache().put("bus_event", new ArrayList<>());
 
         substitutionProcessor.process(context);
 
@@ -392,7 +396,7 @@ class MappingOutboundExecutionIntegrationTest {
                 .repairStrategy(RepairStrategy.DEFAULT)
                 .expandArray(false)
                 .build();
-        Substitution[] withOverride = java.util.Arrays.copyOf(mapping.getSubstitutions(),
+        Substitution[] withOverride = Arrays.copyOf(mapping.getSubstitutions(),
                 mapping.getSubstitutions().length + 1);
         withOverride[withOverride.length - 1] = override;
         mapping.setSubstitutions(withOverride);
@@ -520,7 +524,7 @@ class MappingOutboundExecutionIntegrationTest {
     }
 
     private static List<String> fieldNames(JsonNode node) {
-        List<String> names = new java.util.ArrayList<>();
+        List<String> names = new ArrayList<>();
         node.fieldNames().forEachRemaining(names::add);
         return names.stream().sorted().toList();
     }

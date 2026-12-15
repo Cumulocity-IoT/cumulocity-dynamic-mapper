@@ -291,7 +291,7 @@ public class MappingController {
         ),
         @ApiResponse(responseCode = "400", description = "Invalid mapping configuration", content = @Content),
         @ApiResponse(responseCode = "403", description = "Insufficient permissions to create mapping", content = @Content),
-        @ApiResponse(responseCode = "422", description = "Mapping validation failed (invalid topic structure, conflicting configuration)", content = @Content(mediaType = "application/json", schema = @Schema(implementation = dynamic.mapper.model.validation.ValidationErrorResponse.class))),
+        @ApiResponse(responseCode = "422", description = "Mapping validation failed (invalid topic structure, conflicting configuration)", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ValidationErrorResponse.class))),
         @ApiResponse(responseCode = "500", description = "Internal server error", content = @Content)
     })
     @PreAuthorize("hasAnyRole('ROLE_DYNAMIC_MAPPER_ADMIN', 'ROLE_DYNAMIC_MAPPER_CREATE')")
@@ -377,7 +377,7 @@ public class MappingController {
         @ApiResponse(responseCode = "403", description = "Insufficient permissions to update mapping", content = @Content),
         @ApiResponse(responseCode = "404", description = "Mapping not found", content = @Content),
         @ApiResponse(responseCode = "406", description = "Active mappings cannot be updated", content = @Content),
-        @ApiResponse(responseCode = "422", description = "Mapping validation failed (invalid topic structure, conflicting configuration)", content = @Content(mediaType = "application/json", schema = @Schema(implementation = dynamic.mapper.model.validation.ValidationErrorResponse.class))),
+        @ApiResponse(responseCode = "422", description = "Mapping validation failed (invalid topic structure, conflicting configuration)", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ValidationErrorResponse.class))),
         @ApiResponse(responseCode = "500", description = "Internal server error", content = @Content)
     })
     @PreAuthorize("hasAnyRole('ROLE_DYNAMIC_MAPPER_ADMIN', 'ROLE_DYNAMIC_MAPPER_CREATE')")
@@ -568,7 +568,7 @@ public class MappingController {
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = MappingVersion.class))),
         @ApiResponse(responseCode = "404", description = "Mapping not found", content = @Content),
         @ApiResponse(responseCode = "409", description = "No draft to publish", content = @Content),
-        @ApiResponse(responseCode = "422", description = "Draft failed validation", content = @Content(mediaType = "application/json", schema = @Schema(implementation = dynamic.mapper.model.validation.ValidationErrorResponse.class)))
+        @ApiResponse(responseCode = "422", description = "Draft failed validation", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ValidationErrorResponse.class)))
     })
     @PreAuthorize("hasAnyRole('ROLE_DYNAMIC_MAPPER_ADMIN', 'ROLE_DYNAMIC_MAPPER_CREATE')")
     @PostMapping(value = "/{id}/publish", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -636,11 +636,11 @@ public class MappingController {
     })
     @PreAuthorize("hasAnyRole('ROLE_DYNAMIC_MAPPER_ADMIN', 'ROLE_DYNAMIC_MAPPER_CREATE')")
     @GetMapping(value = "/{id}/version/suggest", produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<java.util.Map<String, String>> suggestNextVersions(@PathVariable String id) {
+    public ResponseEntity<Map<String, String>> suggestNextVersions(@PathVariable String id) {
         String tenant = getTenant();
         try {
             String[] suggestions = mappingService.suggestNextVersions(tenant, id);
-            return ResponseEntity.ok(java.util.Map.of(
+            return ResponseEntity.ok(Map.of(
                 "patch", suggestions[0],
                 "minor", suggestions[1],
                 "major", suggestions[2]

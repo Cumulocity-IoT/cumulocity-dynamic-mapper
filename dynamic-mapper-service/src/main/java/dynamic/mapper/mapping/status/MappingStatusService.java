@@ -44,6 +44,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+import jakarta.ws.rs.ProcessingException;
+
+import org.apache.hc.core5.http.NoHttpResponseException;
+
+import dynamic.mapper.core.TenantCredentials;
+
 /**
  * Manages mapping status tracking and reporting for the dynamic mapper service.
  *
@@ -309,7 +315,7 @@ public class MappingStatusService {
      * @param tenant the tenant identifier
      */
     public void sendStatusToInventory(String tenant) {
-        if (dynamic.mapper.core.TenantCredentials.isRevoked(tenant)) {
+        if (TenantCredentials.isRevoked(tenant)) {
             log.debug("{} - Skipping status send: tenant unsubscribed", tenant);
             return;
         }
@@ -538,8 +544,8 @@ public class MappingStatusService {
         subscriptionsService.runForTenant(tenant, () -> {
             try {
                 inventoryApi.update(updateMor, false);
-            } catch (jakarta.ws.rs.ProcessingException e) {
-                if (e.getCause() instanceof org.apache.hc.core5.http.NoHttpResponseException
+            } catch (ProcessingException e) {
+                if (e.getCause() instanceof NoHttpResponseException
                         || CumulocityErrors.isTransientConnectionError(e)) {
                     log.warn("{} - Stale connection detected, retrying inventory update", tenant);
                     inventoryApi.update(updateMor, false);

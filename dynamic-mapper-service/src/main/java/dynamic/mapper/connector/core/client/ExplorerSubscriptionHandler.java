@@ -23,6 +23,8 @@ package dynamic.mapper.connector.core.client;
 
 import java.util.function.Predicate;
 
+import jakarta.ws.rs.NotSupportedException;
+
 import dynamic.mapper.model.Qos;
 import lombok.extern.slf4j.Slf4j;
 
@@ -78,7 +80,7 @@ class ExplorerSubscriptionHandler {
             subscribeAction.subscribe(topic, Qos.AT_LEAST_ONCE);
             log.info("{} - Explorer subscribed to topic: [{}] on connector: {}", tenant, topic, connectorName);
             return null;
-        } catch (jakarta.ws.rs.NotSupportedException e) {
+        } catch (NotSupportedException e) {
             // Some connectors (HTTP, WebHook) don't support topic subscriptions at all — that's fine
             log.debug("{} - Explorer topic subscription not applicable for connector {}: {}", tenant, connectorName, e.getMessage());
             return null;

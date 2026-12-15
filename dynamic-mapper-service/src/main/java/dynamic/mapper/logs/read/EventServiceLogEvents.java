@@ -26,6 +26,7 @@ import dynamic.mapper.logs.store.ServiceLogSourceLocator;
 import dynamic.mapper.util.MappingLogContext;
 
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -143,7 +144,7 @@ public class EventServiceLogEvents implements ServiceLogReader.Events {
                     Instant.parse(m.get("dateTo").toString()),
                     m.get("instance") == null ? null : m.get("instance").toString(), number(m.get("lines")),
                     number(m.get("omitted")), m.get("logs") == null ? "" : m.get("logs").toString());
-        } catch (java.time.format.DateTimeParseException e) {
+        } catch (DateTimeParseException e) {
             return null;
         }
     }

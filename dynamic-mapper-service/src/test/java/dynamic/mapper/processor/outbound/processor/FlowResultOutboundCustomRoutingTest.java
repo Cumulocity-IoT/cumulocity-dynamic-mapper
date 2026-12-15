@@ -53,6 +53,7 @@ import dynamic.mapper.model.DynamicMapperRequest;
 import dynamic.mapper.model.Mapping;
 import dynamic.mapper.model.MappingType;
 import dynamic.mapper.model.Qos;
+import dynamic.mapper.model.Substitution;
 import dynamic.mapper.model.TransformationType;
 import dynamic.mapper.model.status.MappingStatus;
 import dynamic.mapper.processor.model.CumulocityObject;
@@ -91,7 +92,7 @@ class FlowResultOutboundCustomRoutingTest {
                 .targetAPI(API.MEASUREMENT).direction(Direction.OUTBOUND)
                 .debug(true).active(true).qos(Qos.AT_MOST_ONCE)
                 .publishTopic("out/topic")
-                .substitutions(new dynamic.mapper.model.Substitution[0])
+                .substitutions(new Substitution[0])
                 .build();
         when(mappingService.getMappingStatus(TENANT, mapping)).thenReturn(
                 new MappingStatus("m1", "Mapping 1", "map-1", Direction.OUTBOUND, "t/#", "out", 0L, 0L, 0L, null));

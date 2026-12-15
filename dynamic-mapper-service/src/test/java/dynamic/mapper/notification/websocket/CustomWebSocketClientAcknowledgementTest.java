@@ -40,12 +40,15 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
+import org.junit.jupiter.api.Assertions;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import dynamic.mapper.configuration.ConnectorId;
 import dynamic.mapper.configuration.ServiceConfiguration;
+import dynamic.mapper.connector.core.callback.MessageFailureTracker;
 import dynamic.mapper.core.ServiceRegistry;
 import dynamic.mapper.model.DynamicMapperRequest;
 import dynamic.mapper.model.Qos;
@@ -242,7 +245,7 @@ class CustomWebSocketClientAcknowledgementTest {
     @Test
     void waitsBeforeReconnectingAfterAFailure() {
         ReflectionTestUtils.setField(client, "failureTracker",
-                new dynamic.mapper.connector.core.callback.MessageFailureTracker(() -> 3, 150, 150));
+                new MessageFailureTracker(() -> 3, 150, 150));
         returning(() -> atLeastOnce(failed()));
 
         long start = System.nanoTime();
@@ -250,7 +253,7 @@ class CustomWebSocketClientAcknowledgementTest {
         long waitedMs = (System.nanoTime() - start) / 1_000_000;
 
         verify(client).reconnect();
-        org.junit.jupiter.api.Assertions.assertTrue(waitedMs >= 120,
+        Assertions.assertTrue(waitedMs >= 120,
                 "a reconnect redelivers at once: it must wait first, waited " + waitedMs + " ms");
     }
 
@@ -258,7 +261,7 @@ class CustomWebSocketClientAcknowledgementTest {
     void doesNotWaitWhenTheMessageIsDroppedAtTheLimit() {
         // the limit is 1: the first failure drops the message, there is nothing to redeliver and nothing to wait for
         ReflectionTestUtils.setField(client, "failureTracker",
-                new dynamic.mapper.connector.core.callback.MessageFailureTracker(() -> 1, 5_000, 5_000));
+                new MessageFailureTracker(() -> 1, 5_000, 5_000));
         returning(() -> atLeastOnce(failed()));
 
         long start = System.nanoTime();
@@ -267,6 +270,6 @@ class CustomWebSocketClientAcknowledgementTest {
 
         verify(client).send(ACK);
         verify(client, never()).reconnect();
-        org.junit.jupiter.api.Assertions.assertTrue(waitedMs < 1_000, "waited " + waitedMs + " ms");
+        Assertions.assertTrue(waitedMs < 1_000, "waited " + waitedMs + " ms");
     }
 }

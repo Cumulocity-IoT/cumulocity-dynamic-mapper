@@ -39,6 +39,7 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -100,7 +101,7 @@ class ServiceLogsControllerTest {
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals(true, response.getBody().empty());
-        verify(events).list(org.mockito.ArgumentMatchers.eq("tenantA"), any(), any(), anyBoolean(), anyInt(), anyInt());
+        verify(events).list(ArgumentMatchers.eq("tenantA"), any(), any(), anyBoolean(), anyInt(), anyInt());
     }
 
     @Test
@@ -120,11 +121,11 @@ class ServiceLogsControllerTest {
         when(events.list(any(), any(), any(), anyBoolean(), anyInt(), anyInt())).thenReturn(ServiceLogReader.Batch.of(List.of()));
 
         controller.read(null, null, "l19zjk");
-        verify(events).list(org.mockito.ArgumentMatchers.eq("tenantA"), any(), any(), anyBoolean(), anyInt(), anyInt(),
-                org.mockito.ArgumentMatchers.eq("l19zjk"));
+        verify(events).list(ArgumentMatchers.eq("tenantA"), any(), any(), anyBoolean(), anyInt(), anyInt(),
+                ArgumentMatchers.eq("l19zjk"));
 
         controller.read(null, null, "  ");
-        verify(events).list(org.mockito.ArgumentMatchers.eq("tenantA"), any(), any(), anyBoolean(), anyInt(), anyInt());
+        verify(events).list(ArgumentMatchers.eq("tenantA"), any(), any(), anyBoolean(), anyInt(), anyInt());
     }
 
     @Test

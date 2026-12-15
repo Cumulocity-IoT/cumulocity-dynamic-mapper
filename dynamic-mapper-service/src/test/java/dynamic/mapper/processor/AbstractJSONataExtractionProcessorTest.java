@@ -21,6 +21,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -314,7 +315,7 @@ class AbstractJSONataExtractionProcessorTest {
 
     @Test
     void nonJsonataExceptionDuringEvaluationIsAWarningToo() throws Exception {
-        Map<String, Object> hostile = new java.util.HashMap<>() {
+        Map<String, Object> hostile = new HashMap<>() {
             @Override
             public Object get(Object key) {
                 throw new IllegalStateException("boom");

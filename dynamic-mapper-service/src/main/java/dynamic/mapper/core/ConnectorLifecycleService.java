@@ -23,6 +23,7 @@ package dynamic.mapper.core;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
@@ -679,7 +680,7 @@ public class ConnectorLifecycleService {
      * (while Notification 2.0 is not connected) initializes every connector again and opens the device
      * and management clients. The new configuration is published to the {@link ServiceRegistry} last.
      */
-    public void updateServiceConfiguration(String tenant, java.util.Map<String, Object> updates) {
+    public void updateServiceConfiguration(String tenant, Map<String, Object> updates) {
         ServiceConfiguration previous = serviceRegistry.getServiceConfiguration(tenant);
         try {
             ServiceConfiguration updated = serviceConfigurationService.applyPartialUpdate(tenant, updates);

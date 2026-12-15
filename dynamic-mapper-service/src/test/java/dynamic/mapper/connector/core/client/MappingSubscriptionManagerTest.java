@@ -27,6 +27,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import org.junit.jupiter.api.Assertions;
 
 import org.junit.jupiter.api.Test;
 
@@ -145,8 +149,8 @@ class MappingSubscriptionManagerTest {
         List<Mapping> mappings = List.of(outbound("o1"), outbound("o2"), outbound("o3"));
         manager.updateSubscriptionsOutbound(mappings, mapping -> true);
 
-        java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean();
-        java.util.concurrent.atomic.AtomicInteger emptyReads = new java.util.concurrent.atomic.AtomicInteger();
+        AtomicBoolean stop = new AtomicBoolean();
+        AtomicInteger emptyReads = new AtomicInteger();
         Thread reader = new Thread(() -> {
             while (!stop.get()) {
                 if (manager.getEffectiveMappingsOutbound().isEmpty()) {
@@ -290,7 +294,7 @@ class MappingSubscriptionManagerTest {
         Mapping m1 = inbound("m1", "topic/a");
 
         callback.failing = true;
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+        Assertions.assertThrows(IllegalStateException.class,
                 () -> manager.addSubscriptionInbound(m1, Qos.AT_LEAST_ONCE));
         assertTrue(manager.getEffectiveMappingsInbound().isEmpty());
         assertTrue(manager.getSubscriptionCountsView().isEmpty());
@@ -308,7 +312,7 @@ class MappingSubscriptionManagerTest {
         manager.addSubscriptionInbound(m1, Qos.AT_LEAST_ONCE);
 
         callback.failing = true;
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+        Assertions.assertThrows(IllegalStateException.class,
                 () -> manager.removeSubscriptionInbound(m1));
         assertTrue(manager.getSubscriptionCountsView().containsKey("topic/a"));
 

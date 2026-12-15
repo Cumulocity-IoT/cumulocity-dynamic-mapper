@@ -27,6 +27,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.reflect.InvocationTargetException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.LinkedHashMap;
@@ -372,7 +373,7 @@ public class ExtensionManager implements TenantScoped {
         } catch (InstantiationException | IllegalAccessException e) {
             failEntry(tenant, extensionEntry, false, String.format("Could not instantiate extension class %s:%s: %s",
                     definition.getEventName(), definition.getClassName(), e.getMessage()), e);
-        } catch (java.lang.reflect.InvocationTargetException e) {
+        } catch (InvocationTargetException e) {
             String exceptionMsg = e.getCause() != null ? e.getCause().getMessage() : e.getMessage();
             failEntry(tenant, extensionEntry, false, String.format("Extension constructor threw exception for %s:%s: %s",
                     definition.getEventName(), definition.getClassName(), exceptionMsg), e);

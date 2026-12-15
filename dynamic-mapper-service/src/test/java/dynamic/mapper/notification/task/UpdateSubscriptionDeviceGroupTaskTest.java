@@ -54,6 +54,7 @@ import com.cumulocity.rest.representation.reliable.notification.NotificationSubs
 import dynamic.mapper.core.C8YAgent;
 import dynamic.mapper.core.ServiceRegistry;
 import dynamic.mapper.model.API;
+import dynamic.mapper.model.device.Device;
 import dynamic.mapper.notification.GroupCacheManager;
 import dynamic.mapper.notification.NotificationSubscriber;
 import dynamic.mapper.notification.NotificationSubscriptionResponse;
@@ -178,7 +179,7 @@ class UpdateSubscriptionDeviceGroupTaskTest {
         ManagedObjectRepresentation subGroup = group("sub-1");
         when(c8yAgent.getManagedObjectForId(eq(TENANT), eq("sub-1"), anyBoolean())).thenReturn(subGroup);
         when(c8yAgent.getManagedObjectForId(eq(TENANT), eq(DEVICE_A), anyBoolean())).thenReturn(device(DEVICE_A));
-        dynamic.mapper.model.device.Device inSub = new dynamic.mapper.model.device.Device();
+        Device inSub = new Device();
         inSub.setId(DEVICE_A);
         when(notificationSubscriber.findAllRelatedDevicesByMO(eq(TENANT), eq(subGroup), any(), eq(false)))
                 .thenReturn(List.of(inSub));
@@ -223,12 +224,12 @@ class UpdateSubscriptionDeviceGroupTaskTest {
         groupCacheManager.updateSubscribedDevices(GROUP_ID, Set.of(DEVICE_A));
         // group-2 is subscribed but its cache entry does not know device-a
         ManagedObjectRepresentation group2 = group("group-2");
-        dynamic.mapper.model.device.Device g2 = new dynamic.mapper.model.device.Device();
+        Device g2 = new Device();
         g2.setId("group-2");
         when(notificationSubscriber.getSubscriptionsByDeviceGroup(TENANT)).thenReturn(
                 NotificationSubscriptionResponse.builder().devices(List.of(g2)).build());
         when(c8yAgent.getManagedObjectForId(eq(TENANT), eq("group-2"), anyBoolean())).thenReturn(group2);
-        dynamic.mapper.model.device.Device inG2 = new dynamic.mapper.model.device.Device();
+        Device inG2 = new Device();
         inG2.setId(DEVICE_A);
         when(notificationSubscriber.findAllRelatedDevicesByMO(eq(TENANT), eq(group2), any(), eq(false)))
                 .thenReturn(List.of(inG2));

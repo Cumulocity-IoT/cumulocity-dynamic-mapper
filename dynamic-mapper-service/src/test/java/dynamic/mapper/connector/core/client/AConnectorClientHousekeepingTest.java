@@ -46,6 +46,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
+import org.mockito.Mockito;
 
 import dynamic.mapper.configuration.ConnectorConfiguration;
 import dynamic.mapper.mapping.MappingService;
@@ -306,7 +307,7 @@ class AConnectorClientHousekeepingTest {
 
     @Test
     void cycle_mappingServiceFailure_isSwallowed() {
-        org.mockito.Mockito.doThrow(new RejectedExecutionException("pool closed"))
+        Mockito.doThrow(new RejectedExecutionException("pool closed"))
                 .when(mappingService).cleanDirtyMappings("t1");
         connector.submitHousekeeping();
 

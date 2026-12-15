@@ -43,6 +43,8 @@ import org.springframework.web.client.RestTemplate;
 
 import java.util.Arrays;
 
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+
 import static com.dashjoin.jsonata.Jsonata.jsonata;
 import static dynamic.mapper.model.Substitution.toPrettyJsonString;
 
@@ -114,8 +116,8 @@ public class AIAgentService {
         try {
             String serverUrl = clientProperties.getBaseURL() + AI_AGENT_HEALTH_ENDPOINT;
             // A health check must never hang a thread on a half-open connection: bound connect and read.
-            org.springframework.http.client.SimpleClientHttpRequestFactory requestFactory =
-                    new org.springframework.http.client.SimpleClientHttpRequestFactory();
+            SimpleClientHttpRequestFactory requestFactory =
+                    new SimpleClientHttpRequestFactory();
             requestFactory.setConnectTimeout(healthCheckTimeoutMs);
             requestFactory.setReadTimeout(healthCheckTimeoutMs);
             RestTemplate restTemplate = new RestTemplate(requestFactory);

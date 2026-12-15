@@ -25,6 +25,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.server.ResponseStatusException;
@@ -287,9 +288,9 @@ class MappingControllerCrudTest {
         assertEquals(HttpStatus.NO_CONTENT, res.getStatusCode());
         verify(mappingService).deleteDraftMapping(TENANT, "m1");
 
-        org.mockito.Mockito.doThrow(new IllegalArgumentException("nf")).when(mappingService)
+        Mockito.doThrow(new IllegalArgumentException("nf")).when(mappingService)
                 .deleteDraftMapping(TENANT, "nf");
-        org.mockito.Mockito.doThrow(new IllegalStateException("io")).when(mappingService)
+        Mockito.doThrow(new IllegalStateException("io")).when(mappingService)
                 .deleteDraftMapping(TENANT, "err");
         assertEquals(404, status(assertThrows(ResponseStatusException.class, () -> controller.deleteDraft("nf"))));
         assertEquals(500, status(assertThrows(ResponseStatusException.class, () -> controller.deleteDraft("err"))));
@@ -372,9 +373,9 @@ class MappingControllerCrudTest {
 
     @Test
     void deleteVersionErrorMapping() {
-        org.mockito.Mockito.doThrow(new IllegalStateException("active version")).when(mappingService)
+        Mockito.doThrow(new IllegalStateException("active version")).when(mappingService)
                 .deleteVersion(TENANT, "m1", "1.0.0");
-        org.mockito.Mockito.doThrow(new IllegalArgumentException("nf")).when(mappingService)
+        Mockito.doThrow(new IllegalArgumentException("nf")).when(mappingService)
                 .deleteVersion(TENANT, "m1", "9.0.0");
 
         assertEquals(406, status(assertThrows(ResponseStatusException.class,

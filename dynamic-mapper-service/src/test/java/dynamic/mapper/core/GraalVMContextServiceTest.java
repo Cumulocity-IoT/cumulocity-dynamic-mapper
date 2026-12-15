@@ -30,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
@@ -46,6 +47,8 @@ import dynamic.mapper.configuration.ServiceConfiguration;
 import dynamic.mapper.configuration.TemplateType;
 import lombok.extern.slf4j.Slf4j;
 import org.graalvm.polyglot.Context;
+
+import dynamic.mapper.processor.runtime.PooledGraalContext;
 
 /**
  * Unit tests for {@link GraalVMContextService} covering:
@@ -306,7 +309,7 @@ class GraalVMContextServiceTest {
 
         // The engine is closed — creating a new Context from it should fail
         assertThrows(Exception.class, () -> {
-            org.graalvm.polyglot.Context.newBuilder("js").engine(engine).build();
+            Context.newBuilder("js").engine(engine).build();
         }, "Closed engine should reject new Context creation");
 
         log.info("✅ releaseEngine closes retired engine when fully drained");
@@ -322,7 +325,7 @@ class GraalVMContextServiceTest {
 
         // Engine should NOT be closed; should still accept new contexts
         assertDoesNotThrow(() -> {
-            try (org.graalvm.polyglot.Context ctx = org.graalvm.polyglot.Context.newBuilder("js")
+            try (Context ctx = Context.newBuilder("js")
                     .engine(engine)
                     .allowHostAccess(service.getHostAccess())
                     .build()) {
@@ -384,7 +387,7 @@ class GraalVMContextServiceTest {
 
         // Engine was idle: should have been closed immediately
         assertThrows(Exception.class, () -> {
-            org.graalvm.polyglot.Context.newBuilder("js").engine(engine).build();
+            Context.newBuilder("js").engine(engine).build();
         }, "Idle engine should be closed by removeTenant");
 
         log.info("✅ removeTenant closes idle engine immediately");
@@ -433,11 +436,11 @@ class GraalVMContextServiceTest {
     // -------------------------------------------------------------------------
 
     private static String b64(String code) {
-        return java.util.Base64.getEncoder()
-                .encodeToString(code.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return Base64.getEncoder()
+                .encodeToString(code.getBytes(StandardCharsets.UTF_8));
     }
 
-    private dynamic.mapper.processor.runtime.PooledGraalContext borrow(String code, boolean supportESM) {
+    private PooledGraalContext borrow(String code, boolean supportESM) {
         Engine engine = service.peekGraalEngine(TENANT);
         return service.borrowOrCreateContext(
                 "pool:" + System.nanoTime(), TENANT, engine, supportESM,

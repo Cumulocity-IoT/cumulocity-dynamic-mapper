@@ -34,11 +34,17 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+
 import java.util.concurrent.CompletableFuture;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
+import org.mockito.Mockito;
+import org.mockito.stubbing.Stubber;
 
 import dynamic.mapper.configuration.ConnectorConfiguration;
 import dynamic.mapper.configuration.ConnectorConfigurationService;
@@ -51,6 +57,9 @@ import dynamic.mapper.core.ConnectorLifecycleService.ConnectorOperationException
 import dynamic.mapper.core.ConnectorLifecycleService.Reason;
 import dynamic.mapper.mapping.deployment.DeploymentMapService;
 import dynamic.mapper.notification.NotificationSubscriber;
+import dynamic.mapper.notification.service.SubscriptionManager;
+import dynamic.mapper.processor.inbound.InboundMessageRouter;
+import dynamic.mapper.processor.outbound.OutboundMessageRouter;
 
 /**
  * The connector flows that used to live in the controllers: what is refused, and which steps always run.
@@ -75,8 +84,8 @@ class ConnectorLifecycleServiceTest {
         when(serviceConfigs.getServiceConfiguration(TENANT)).thenReturn(config);
         service = new ConnectorLifecycleService(registry, mock(ConnectorClientFactory.class), serviceRegistry,
                 connectorConfigs, serviceConfigs, deploymentMapService, notifications,
-                mock(dynamic.mapper.processor.inbound.InboundMessageRouter.class),
-                mock(dynamic.mapper.processor.outbound.OutboundMessageRouter.class), "");
+                mock(InboundMessageRouter.class),
+                mock(OutboundMessageRouter.class), "");
     }
 
     private ConnectorConfiguration config(ConnectorType type, boolean enabled) {
@@ -92,7 +101,7 @@ class ConnectorLifecycleServiceTest {
     void outboundIsDisabledOnlyWhenNotificationServiceIsDefinitelyAbsent() throws Exception {
         ServiceConfiguration config = serviceConfigs.getServiceConfiguration(TENANT);
         when(notifications.checkNotificationServiceAvailability(TENANT))
-                .thenReturn(dynamic.mapper.notification.service.SubscriptionManager.ServiceAvailability.UNAVAILABLE);
+                .thenReturn(SubscriptionManager.ServiceAvailability.UNAVAILABLE);
 
         service.initializeOutboundResources(TENANT, config);
 
@@ -104,7 +113,7 @@ class ConnectorLifecycleServiceTest {
     void outboundStaysEnabledWhenTheAvailabilityProbeIsInconclusive() throws Exception {
         ServiceConfiguration config = serviceConfigs.getServiceConfiguration(TENANT);
         when(notifications.checkNotificationServiceAvailability(TENANT))
-                .thenReturn(dynamic.mapper.notification.service.SubscriptionManager.ServiceAvailability.UNKNOWN);
+                .thenReturn(SubscriptionManager.ServiceAvailability.UNKNOWN);
 
         service.initializeOutboundResources(TENANT, config);
 
@@ -220,7 +229,7 @@ class ConnectorLifecycleServiceTest {
         when(connectorConfigs.getConnectorConfiguration(ID, TENANT)).thenReturn(stored);
         AConnectorClient client = mock(AConnectorClient.class);
         when(registry.getClientForTenant(TENANT, ID)).thenReturn(client);
-        when(client.supportedDirections()).thenReturn(java.util.List.of());
+        when(client.supportedDirections()).thenReturn(List.of());
         doReturn(CompletableFuture.completedFuture(null)).when(client).reconnect();
 
         service.connect(TENANT, ID);
@@ -268,7 +277,7 @@ class ConnectorLifecycleServiceTest {
         when(serviceConfigs.applyPartialUpdate(anyString(), any())).thenReturn(outbound(false));
         when(notifications.getDeviceConnectionStatus(TENANT)).thenReturn(200);
 
-        service.updateServiceConfiguration(TENANT, java.util.Map.of("outboundMappingEnabled", false));
+        service.updateServiceConfiguration(TENANT, Map.of("outboundMappingEnabled", false));
 
         verify(notifications).disconnect(TENANT);
         verify(notifications, never()).initializeDeviceClient(anyString());
@@ -281,9 +290,9 @@ class ConnectorLifecycleServiceTest {
         ServiceConfiguration updated = outbound(true);
         when(serviceConfigs.applyPartialUpdate(anyString(), any())).thenReturn(updated);
         when(notifications.getDeviceConnectionStatus(TENANT)).thenReturn(null);
-        when(connectorConfigs.getConnectorConfigurations(TENANT)).thenReturn(java.util.List.of());
+        when(connectorConfigs.getConnectorConfigurations(TENANT)).thenReturn(List.of());
 
-        service.updateServiceConfiguration(TENANT, java.util.Map.of("outboundMappingEnabled", true));
+        service.updateServiceConfiguration(TENANT, Map.of("outboundMappingEnabled", true));
 
         verify(notifications).initializeDeviceClient(TENANT);
         verify(notifications).initializeManagementClient(TENANT);
@@ -297,7 +306,7 @@ class ConnectorLifecycleServiceTest {
         when(serviceConfigs.applyPartialUpdate(anyString(), any())).thenReturn(updated);
         when(notifications.getDeviceConnectionStatus(TENANT)).thenReturn(200);
 
-        service.updateServiceConfiguration(TENANT, java.util.Map.of("logPayload", true));
+        service.updateServiceConfiguration(TENANT, Map.of("logPayload", true));
 
         verify(notifications, never()).disconnect(anyString());
         verify(notifications, never()).initializeDeviceClient(anyString());
@@ -307,16 +316,16 @@ class ConnectorLifecycleServiceTest {
     @Test
     void aFailedConfigurationUpdateIsReportedAndNotPublished() throws Exception {
         when(serviceRegistry.getServiceConfiguration(TENANT)).thenReturn(outbound(true));
-        when(serviceConfigs.applyPartialUpdate(anyString(), any())).thenThrow(new java.io.IOException("bad field"));
+        when(serviceConfigs.applyPartialUpdate(anyString(), any())).thenThrow(new IOException("bad field"));
 
         ConnectorOperationException e = assertThrows(ConnectorOperationException.class,
-                () -> service.updateServiceConfiguration(TENANT, java.util.Map.of("x", 1)));
+                () -> service.updateServiceConfiguration(TENANT, Map.of("x", 1)));
 
         assertEquals(Reason.FAILED, e.getReason());
         verify(serviceRegistry, never()).addServiceConfiguration(anyString(), any());
     }
 
-    private static <T> org.mockito.stubbing.Stubber doReturn(T value) {
-        return org.mockito.Mockito.doReturn(value);
+    private static <T> Stubber doReturn(T value) {
+        return Mockito.doReturn(value);
     }
 }

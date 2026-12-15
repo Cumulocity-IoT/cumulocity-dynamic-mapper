@@ -20,6 +20,10 @@
 
 package dynamic.mapper.processor.util;
 
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Set;
+
 /**
  * What to show for an exception in a log or error message. Many exceptions have no message
  * ({@code ConcurrentModificationException}, {@code NullPointerException} without helpful NPE text), so a message built
@@ -32,8 +36,8 @@ public final class ExceptionText {
 
     /** The exception's message, else its cause's, else its class name. */
     public static String of(Throwable e) {
-        java.util.Set<Throwable> seen =
-                java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        Set<Throwable> seen =
+                Collections.newSetFromMap(new IdentityHashMap<>());
         for (Throwable t = e; t != null && seen.add(t); t = t.getCause()) {
             String message = t.getMessage();
             if (message != null && !message.isBlank()) {

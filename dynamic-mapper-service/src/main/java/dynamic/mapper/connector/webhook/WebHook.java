@@ -76,6 +76,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
+import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.WebClientRequestException;
+
+import dynamic.mapper.core.TenantCredentials;
+
 /**
  * WebHook Connector Client.
  * Sends outbound messages to a configured REST endpoint via HTTP
@@ -435,7 +440,7 @@ public class WebHook extends AConnectorClient {
             connectionStateManager.setConnected(false);
             connectionStateManager.updateStatus(ConnectorStatus.DISCONNECTED, true, true);
 
-            if (dynamic.mapper.core.TenantCredentials.isRevoked(tenant)) {
+            if (TenantCredentials.isRevoked(tenant)) {
                 // unsubscribed: mappings can no longer be read, and nothing will use the caches
                 log.info("{} - WebHook connector disconnected (tenant unsubscribed)", tenant);
                 return;
@@ -486,10 +491,10 @@ public class WebHook extends AConnectorClient {
             if (current instanceof ProcessingException processing && processing.getHttpStatusCode() > 0) {
                 return false;
             }
-            if (current instanceof java.io.IOException
+            if (current instanceof IOException
                     || current instanceof java.util.concurrent.TimeoutException
                     || current instanceof io.netty.handler.timeout.TimeoutException
-                    || current instanceof org.springframework.web.reactive.function.client.WebClientRequestException) {
+                    || current instanceof WebClientRequestException) {
                 return true;
             }
             if (current.getCause() == current) {
@@ -921,7 +926,7 @@ public class WebHook extends AConnectorClient {
      * Handle client errors (4xx)
      */
     private Mono<Throwable> handleClientError(
-            org.springframework.web.reactive.function.client.ClientResponse response) {
+            ClientResponse response) {
         String error = "Client error: " + response.statusCode();
         if (response.statusCode().value() == 401) {
             log.error("{} - {} for {} {} (WWW-Authenticate: {})", tenant, error,
@@ -938,7 +943,7 @@ public class WebHook extends AConnectorClient {
      * Handle server errors (5xx)
      */
     private Mono<Throwable> handleServerError(
-            org.springframework.web.reactive.function.client.ClientResponse response) {
+            ClientResponse response) {
         String error = "Server error: " + response.statusCode();
         log.error("{} - {}", tenant, error);
         return Mono.error(new ProcessingException(error, response.statusCode().value()));

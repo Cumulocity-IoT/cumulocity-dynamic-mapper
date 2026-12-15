@@ -31,9 +31,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -395,12 +401,12 @@ class GraalVMContextCancellationRaceTest {
                 Future<?> future) {
         }
 
-        java.util.List<Integer> indices = new java.util.ArrayList<>();
+        List<Integer> indices = new ArrayList<>();
         for (int i = 0; i < workerCount; i++) {
             indices.add(i);
         }
-        java.util.Collections.shuffle(indices, new java.util.Random(42));
-        java.util.Set<Integer> toCancel = new java.util.HashSet<>(indices.subList(0, workerCount / 2));
+        Collections.shuffle(indices, new Random(42));
+        Set<Integer> toCancel = new HashSet<>(indices.subList(0, workerCount / 2));
 
         ExecutorService concurrentExecutor = Executors.newFixedThreadPool(workerCount, r -> {
             Thread t = new Thread(r, "cancel-race-concurrent-worker");
@@ -408,7 +414,7 @@ class GraalVMContextCancellationRaceTest {
             return t;
         });
 
-        java.util.List<Worker> workers = new java.util.ArrayList<>();
+        List<Worker> workers = new ArrayList<>();
         try {
             for (int i = 0; i < workerCount; i++) {
                 boolean cancel = toCancel.contains(i);
@@ -462,7 +468,7 @@ class GraalVMContextCancellationRaceTest {
             // Cancel the chosen half concurrently (not sequentially) — this is what actually
             // stresses the shared bookkeeping; cancelling one at a time would barely differ from
             // the single-worker test above.
-            java.util.List<Future<Boolean>> drainFutures = new java.util.ArrayList<>();
+            List<Future<Boolean>> drainFutures = new ArrayList<>();
             ExecutorService cancellingExecutor = Executors.newFixedThreadPool(Math.max(1, workerCount / 2));
             try {
                 for (Worker w : workers) {

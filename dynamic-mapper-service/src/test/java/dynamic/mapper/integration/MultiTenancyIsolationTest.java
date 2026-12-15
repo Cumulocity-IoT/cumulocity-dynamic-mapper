@@ -36,6 +36,8 @@ import dynamic.mapper.core.cache.InboundExternalIdCache;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.cumulocity.model.idtype.GId;
+
 /**
  * Verifies that tenant-level cache isolation is enforced by {@link CacheManager}:
  * entries stored for tenant A must not be visible to tenant B, and clearing
@@ -173,7 +175,7 @@ class MultiTenancyIsolationTest {
         rep.setExternalId(value);
         rep.setType(type);
         ManagedObjectRepresentation mo = new ManagedObjectRepresentation();
-        mo.setId(new com.cumulocity.model.idtype.GId(moId));
+        mo.setId(new GId(moId));
         rep.setManagedObject(mo);
         return rep;
     }

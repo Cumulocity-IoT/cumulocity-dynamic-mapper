@@ -25,11 +25,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Engine;
 import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Value;
+import org.graalvm.polyglot.proxy.ProxyExecutable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -142,15 +145,15 @@ class TenantRegistryGraalVMSandboxSecurityTest {
     @Timeout(10)  // overall test must complete within 10 s
     void infiniteLoop_canBeInterrupted() throws InterruptedException {
         // The script signals once it is running; only then is the interrupt sent.
-        java.util.concurrent.CountDownLatch started = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch started = new CountDownLatch(1);
         context.getBindings("js").putMember("started",
-                (org.graalvm.polyglot.proxy.ProxyExecutable) args -> {
+                (ProxyExecutable) args -> {
                     started.countDown();
                     return null;
                 });
         Thread interrupter = new Thread(() -> {
             try {
-                if (!started.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                if (!started.await(5, TimeUnit.SECONDS)) {
                     return; // script never started; the eval below fails the test via @Timeout
                 }
             } catch (InterruptedException e) {

@@ -65,6 +65,7 @@ import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.model.TransformationType;
 import dynamic.mapper.mapping.MappingService;
 import dynamic.mapper.mapping.resolver.MappingResolverService;
+import dynamic.mapper.model.Substitution;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
@@ -176,7 +177,7 @@ class FlowResultInboundProcessorTest {
                 .lastUpdate(System.currentTimeMillis())
                 .sourceTemplate("{\"ID\": \"string\", \"meas\": {}, \"ts\": \"string\"}")
                 .targetTemplate("{\"source\": {\"id\": \"\"}, \"type\": \"c8y_TemperatureMeasurement\"}")
-                .substitutions(new dynamic.mapper.model.Substitution[0])
+                .substitutions(new Substitution[0])
                 .build();
     }
 

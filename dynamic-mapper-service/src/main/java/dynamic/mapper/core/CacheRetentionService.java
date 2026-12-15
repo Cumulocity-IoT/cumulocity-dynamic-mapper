@@ -25,6 +25,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
 
 import org.springframework.core.annotation.Order;
@@ -130,7 +131,7 @@ public class CacheRetentionService implements TenantScoped {
 
     /** Clears one cache when its retention has elapsed, restarts its clock, and logs old and new size. */
     private void clearIfExpired(String tenant, String cacheName, Map<String, Instant> retentionStartMap,
-            int retentionDays, IntSupplier sizeOf, java.util.function.IntConsumer clear) {
+            int retentionDays, IntSupplier sizeOf, IntConsumer clear) {
         Instant retentionStart = retentionStartMap.get(tenant);
         if (retentionStart == null || !shouldClearCache(retentionStart, retentionDays)) {
             return;

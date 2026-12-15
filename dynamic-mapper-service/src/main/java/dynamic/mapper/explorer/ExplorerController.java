@@ -21,6 +21,10 @@
 
 package dynamic.mapper.explorer;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+
 import dynamic.mapper.connector.core.registry.ConnectorRegistryException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -114,7 +118,7 @@ public class ExplorerController {
                     request.getSessionTTLMinutes());
             log.info("{} - Explorer session created: {}", tenant, sessionId);
             String subscriptionWarning = explorerService.getSubscriptionWarning(tenant, sessionId);
-            Map<String, String> body = new java.util.HashMap<>();
+            Map<String, String> body = new HashMap<>();
             body.put("sessionId", sessionId);
             if (subscriptionWarning != null) {
                 body.put("subscriptionWarning", subscriptionWarning);
@@ -175,7 +179,7 @@ public class ExplorerController {
         if (warning != null) {
             // Header values are single-line ASCII
             response.header(SUBSCRIPTION_WARNING_HEADER,
-                    java.net.URLEncoder.encode(warning, java.nio.charset.StandardCharsets.UTF_8));
+                    URLEncoder.encode(warning, StandardCharsets.UTF_8));
         }
         return response.body(messages);
     }

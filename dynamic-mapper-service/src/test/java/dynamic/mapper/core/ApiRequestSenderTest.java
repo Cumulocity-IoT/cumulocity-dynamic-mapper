@@ -56,6 +56,8 @@ import com.cumulocity.sdk.client.event.EventApi;
 import com.cumulocity.sdk.client.measurement.MeasurementApi;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import dynamic.mapper.model.DynamicMapperRequest;
+
 import dynamic.mapper.processor.ProcessingException;
 import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.processor.runtime.ProcessingResultWrapper;
@@ -206,6 +208,6 @@ class ApiRequestSenderTest {
         cancelled.set(true);
 
         assertThrows(ProcessingException.class, () -> sender.sendCustom(context,
-                mock(dynamic.mapper.model.DynamicMapperRequest.class)));
+                mock(DynamicMapperRequest.class)));
     }
 }

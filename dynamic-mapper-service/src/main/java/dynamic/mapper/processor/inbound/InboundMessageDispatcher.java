@@ -47,6 +47,7 @@ import dynamic.mapper.model.Qos;
 import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.processor.runtime.ProcessingResultWrapper;
 import dynamic.mapper.mapping.MappingService;
+import dynamic.mapper.processor.util.PayloadClassifier;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -142,7 +143,7 @@ public class InboundMessageDispatcher implements GenericMessageCallback {
         // Log incoming message if configured
         if (serviceConfiguration.getLogPayload()) {
             if (connectorMessage.getPayload() != null) {
-                String payload = dynamic.mapper.processor.util.PayloadClassifier.describeForLog(connectorMessage.getPayload());
+                String payload = PayloadClassifier.describeForLog(connectorMessage.getPayload());
                 log.info("{} - PROCESSING: message on topic: [{}], payload: {}", tenant, topic, payload);
             }
         }
@@ -251,7 +252,7 @@ public class InboundMessageDispatcher implements GenericMessageCallback {
                 }
                 if (!staleDeviceLegs.isEmpty()) {
                     if (serviceConfiguration.getLogPayload()) {
-                        String payload = dynamic.mapper.processor.util.PayloadClassifier.describeForLog(connectorMessage.getPayload());
+                        String payload = PayloadClassifier.describeForLog(connectorMessage.getPayload());
                         log.info("{} - Resending message to C8Y due to previous 422 error with payload {}", tenant, payload);
                     } else
                         log.info("{} - Resending message to C8Y due to previous 422 error", tenant);

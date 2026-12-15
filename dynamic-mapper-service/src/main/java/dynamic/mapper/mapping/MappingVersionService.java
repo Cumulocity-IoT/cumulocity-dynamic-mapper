@@ -45,6 +45,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -292,7 +293,7 @@ public class MappingVersionService {
      */
     public Map<String, Long> countVersionsForIdentifiers(String tenant, Set<String> identifiers) {
         if (identifiers.isEmpty()) {
-            return new java.util.HashMap<>();
+            return new HashMap<>();
         }
         return subscriptionsService.callForTenant(tenant, () -> {
             InventoryFilter filter = new InventoryFilter().byType(MappingVersionRepresentation.MAPPING_VERSION_TYPE);

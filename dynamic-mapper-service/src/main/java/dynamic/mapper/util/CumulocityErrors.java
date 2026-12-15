@@ -21,6 +21,11 @@
 
 package dynamic.mapper.util;
 
+import java.net.ConnectException;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
+
 import java.util.Optional;
 import java.util.Set;
 
@@ -75,10 +80,10 @@ public final class CumulocityErrors {
         Throwable current = t;
         int depth = 0;
         while (current != null && depth++ < 20) {
-            if (current instanceof java.net.ConnectException
-                    || current instanceof java.net.SocketException
-                    || current instanceof java.net.SocketTimeoutException
-                    || current instanceof java.net.UnknownHostException
+            if (current instanceof ConnectException
+                    || current instanceof SocketException
+                    || current instanceof SocketTimeoutException
+                    || current instanceof UnknownHostException
                     || CONNECTION_ERROR_CLASS_NAMES.contains(current.getClass().getSimpleName())) {
                 return true;
             }

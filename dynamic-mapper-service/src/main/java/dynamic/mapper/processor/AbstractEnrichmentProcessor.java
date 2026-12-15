@@ -27,6 +27,7 @@ import static dynamic.mapper.model.Substitution.toPrettyJsonString;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.BiPredicate;
 
 import dynamic.mapper.model.TransformationType;
 
@@ -49,6 +50,7 @@ import dynamic.mapper.processor.runtime.SmartFunctionContext;
 import dynamic.mapper.mapping.MappingService;
 import dynamic.mapper.processor.flow.FlowStateStore;
 import dynamic.mapper.processor.inbound.MessageDeduplicationService;
+import dynamic.mapper.processor.util.PayloadClassifier;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -157,7 +159,7 @@ public abstract class AbstractEnrichmentProcessor extends CommonProcessor {
                         : flowStateStore.loadState(tenant, mapping.getIdentifier());
                 // Same store as the $isDuplicate filter function. A test run gets no check, so it records nothing.
                 MessageDeduplicationService deduplication = serviceRegistry.getMessageDeduplicationService();
-                java.util.function.BiPredicate<String, Integer> duplicateCheck = isolateState || deduplication == null
+                BiPredicate<String, Integer> duplicateCheck = isolateState || deduplication == null
                         ? null
                         : (fingerprint, window) -> {
                             var checked = deduplication.check(tenant, mapping.getIdentifier(),
@@ -232,7 +234,7 @@ public abstract class AbstractEnrichmentProcessor extends CommonProcessor {
             String ppLog = null;
 
             if (pp instanceof byte[]) {
-                ppLog = dynamic.mapper.processor.util.PayloadClassifier.describeForLog((byte[]) pp);
+                ppLog = PayloadClassifier.describeForLog((byte[]) pp);
             } else if (pp != null) {
                 ppLog = pp.toString();
             }

@@ -60,6 +60,7 @@ import org.mockito.quality.Strictness;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -68,6 +69,17 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+
+import org.junit.jupiter.api.Assertions;
+import org.mockito.Mockito;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import dynamic.mapper.connector.core.client.ConnectionStateManager;
+import dynamic.mapper.core.ConnectorClientServices;
+import dynamic.mapper.processor.ConnectorNotConnectedException;
+import dynamic.mapper.util.TenantLogContext;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -89,8 +101,8 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class MQTTServicePulsarClientTest {
-    private final dynamic.mapper.core.ConnectorClientServices clientServices =
-            org.mockito.Mockito.mock(dynamic.mapper.core.ConnectorClientServices.class);
+    private final ConnectorClientServices clientServices =
+            Mockito.mock(ConnectorClientServices.class);
 
 
     private static final String TEST_TENANT = "test_tenant";
@@ -268,7 +280,7 @@ class MQTTServicePulsarClientTest {
         mapping.setDebug(false);
 
         when(context.getCurrentRequest()).thenReturn(request);
-        when(context.getRequests()).thenReturn(java.util.List.of(request));
+        when(context.getRequests()).thenReturn(List.of(request));
         when(context.getResolvedPublishTopic()).thenReturn("test/topic");
         when(context.getMapping()).thenReturn(mapping);
 
@@ -645,7 +657,7 @@ class MQTTServicePulsarClientTest {
 
     /** Lines the client logs, with the MDC they were logged with. */
     private ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> captureClientLog() {
-        ch.qos.logback.classic.Logger logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory
+        ch.qos.logback.classic.Logger logger = (ch.qos.logback.classic.Logger) LoggerFactory
                 .getLogger(MQTTServicePulsarClient.class);
         ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> appender = new ch.qos.logback.core.read.ListAppender<>();
         appender.start();
@@ -654,7 +666,7 @@ class MQTTServicePulsarClientTest {
     }
 
     private void stopCapturing(ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> appender) {
-        ((ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(MQTTServicePulsarClient.class))
+        ((ch.qos.logback.classic.Logger) LoggerFactory.getLogger(MQTTServicePulsarClient.class))
                 .detachAppender(appender);
     }
 
@@ -673,12 +685,12 @@ class MQTTServicePulsarClientTest {
 
             assertEquals(2, appender.list.size());
             for (var event : appender.list) {
-                assertEquals(TEST_TENANT, dynamic.mapper.util.TenantLogContext.tenantOf(event.getMDCPropertyMap()),
+                assertEquals(TEST_TENANT, TenantLogContext.tenantOf(event.getMDCPropertyMap()),
                         "attributed to the tenant, so it reaches the tenant's service log");
             }
             assertTrue(appender.list.get(0).getFormattedMessage().contains("now the active consumer"));
             assertTrue(appender.list.get(1).getFormattedMessage().contains("another instance took over"));
-            assertEquals(null, org.slf4j.MDC.get(dynamic.mapper.util.TenantLogContext.KEY),
+            assertEquals(null, MDC.get(TenantLogContext.KEY),
                     "the context is left again");
         } finally {
             stopCapturing(appender);
@@ -768,10 +780,10 @@ class MQTTServicePulsarClientTest {
         when(pulsarClient.isClosed()).thenReturn(false);
         when(platformConsumer.isConnected()).thenReturn(true);
         when(deviceProducer.isConnected()).thenReturn(true);
-        dynamic.mapper.connector.core.client.ConnectionStateManager state =
-                mock(dynamic.mapper.connector.core.client.ConnectionStateManager.class);
+        ConnectionStateManager state =
+                mock(ConnectionStateManager.class);
         when(state.isConnected()).thenReturn(false);
-        org.springframework.test.util.ReflectionTestUtils.setField(client, "connectionStateManager", state);
+        ReflectionTestUtils.setField(client, "connectionStateManager", state);
 
         housekeeping(client);
 
@@ -818,7 +830,7 @@ class MQTTServicePulsarClientTest {
         mapping.setName("Test Mapping");
         mapping.setQos(Qos.AT_LEAST_ONCE);
         mapping.setDebug(false);
-        when(context.getRequests()).thenReturn(java.util.List.of(requests));
+        when(context.getRequests()).thenReturn(List.of(requests));
         when(context.getCurrentRequest()).thenReturn(requests[requests.length - 1]);
         when(context.getResolvedPublishTopic()).thenReturn("context/topic");
         when(context.getMapping()).thenReturn(mapping);
@@ -850,10 +862,10 @@ class MQTTServicePulsarClientTest {
         mqttServicePulsarClient.publishMEAO(contextWith(first, second, third));
 
         // only the last was produced; the first two were acknowledged and lost without an error
-        verify(messageBuilder, org.mockito.Mockito.times(3)).send();
-        verify(messageBuilder).value("{\"n\":1}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        verify(messageBuilder).value("{\"n\":2}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        verify(messageBuilder).value("{\"n\":3}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        verify(messageBuilder, Mockito.times(3)).send();
+        verify(messageBuilder).value("{\"n\":1}".getBytes(StandardCharsets.UTF_8));
+        verify(messageBuilder).value("{\"n\":2}".getBytes(StandardCharsets.UTF_8));
+        verify(messageBuilder).value("{\"n\":3}".getBytes(StandardCharsets.UTF_8));
     }
 
     @Test
@@ -887,10 +899,10 @@ class MQTTServicePulsarClientTest {
 
         mqttServicePulsarClient.publishMEAO(context);
 
-        org.junit.jupiter.api.Assertions.assertTrue(
-                first.getError() instanceof dynamic.mapper.processor.ConnectorNotConnectedException);
-        org.junit.jupiter.api.Assertions.assertTrue(
-                second.getError() instanceof dynamic.mapper.processor.ConnectorNotConnectedException);
+        Assertions.assertTrue(
+                first.getError() instanceof ConnectorNotConnectedException);
+        Assertions.assertTrue(
+                second.getError() instanceof ConnectorNotConnectedException);
     }
 
     @Test
@@ -902,7 +914,7 @@ class MQTTServicePulsarClientTest {
 
         mqttServicePulsarClient.publishMEAO(contextWith(empty, ok));
 
-        verify(messageBuilder, org.mockito.Mockito.times(1)).send();
+        verify(messageBuilder, Mockito.times(1)).send();
     }
 
     @Test
@@ -914,7 +926,7 @@ class MQTTServicePulsarClientTest {
 
         mqttServicePulsarClient.publishMEAO(contextWith(request));
 
-        org.junit.jupiter.api.Assertions.assertTrue(
-                request.getError() instanceof dynamic.mapper.processor.ConnectorNotConnectedException);
+        Assertions.assertTrue(
+                request.getError() instanceof ConnectorNotConnectedException);
     }
 }

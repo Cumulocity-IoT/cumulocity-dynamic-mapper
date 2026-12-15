@@ -22,6 +22,7 @@
 package dynamic.mapper.processor.inbound.processor;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -354,7 +355,7 @@ public class ExtensibleResultInboundProcessor extends AbstractExtensibleResultPr
     private Map<String, Object> clonePayload(Object payload) throws ProcessingException {
         try {
             if (payload instanceof Map) {
-                return new java.util.HashMap<>((Map<String, Object>) payload);
+                return new HashMap<>((Map<String, Object>) payload);
             } else {
                 // Convert object to map using Jackson
                 return objectMapper.convertValue(payload, Map.class);

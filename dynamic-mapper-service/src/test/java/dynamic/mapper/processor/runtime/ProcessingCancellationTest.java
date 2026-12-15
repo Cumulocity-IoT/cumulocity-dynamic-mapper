@@ -34,6 +34,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.graalvm.polyglot.Context;
+import org.graalvm.polyglot.proxy.ProxyExecutable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -184,7 +185,7 @@ class ProcessingCancellationTest {
         AtomicBoolean jsReturned = new AtomicBoolean(false);
         CountDownLatch loopStarted = new CountDownLatch(1);
         graalContext.getBindings("js").putMember("started",
-                (org.graalvm.polyglot.proxy.ProxyExecutable) args -> {
+                (ProxyExecutable) args -> {
                     loopStarted.countDown();
                     return null;
                 });

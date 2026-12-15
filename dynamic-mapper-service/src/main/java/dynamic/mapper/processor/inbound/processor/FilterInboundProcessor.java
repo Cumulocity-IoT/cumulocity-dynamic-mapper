@@ -24,6 +24,8 @@ package dynamic.mapper.processor.inbound.processor;
 import static com.dashjoin.jsonata.Jsonata.jsonata;
 import static dynamic.mapper.model.Substitution.toPrettyJsonString;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+
 import org.springframework.stereotype.Component;
 
 import com.dashjoin.jsonata.Jsonata;
@@ -59,7 +61,7 @@ public class FilterInboundProcessor extends BaseProcessor {
      * {@code $isWillMessage()} selects will messages, {@code $not($isWillMessage())} excludes them.
      */
     private void registerIsWillMessage(Jsonata expression, ProcessingContext<Object> context,
-            java.util.concurrent.atomic.AtomicBoolean used) {
+            AtomicBoolean used) {
         expression.registerFunction("isWillMessage", (Jsonata.Fn0<Object>) () -> {
             used.set(true);
             return context.isWillMessage();
@@ -137,7 +139,7 @@ public class FilterInboundProcessor extends BaseProcessor {
             try {
                 var expr = jsonata(mappingFilter);
                 registerIsDuplicate(expr, context);
-                var willFunctionUsed = new java.util.concurrent.atomic.AtomicBoolean();
+                var willFunctionUsed = new AtomicBoolean();
                 registerIsWillMessage(expr, context, willFunctionUsed);
                 Object extractedSourceContent = expr.evaluate(payloadObjectNode);
                 boolean matches = Utils.isNodeTrue(extractedSourceContent);

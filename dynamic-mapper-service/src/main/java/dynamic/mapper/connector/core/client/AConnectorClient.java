@@ -23,6 +23,8 @@ package dynamic.mapper.connector.core.client;
 
 
 
+import java.nio.charset.StandardCharsets;
+
 import java.security.KeyStore;
 import java.security.cert.X509Certificate;
 
@@ -58,11 +60,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 import javax.net.ssl.HostnameVerifier;
 import javax.net.ssl.SSLContext;
@@ -71,6 +75,10 @@ import javax.net.ssl.TrustManagerFactory;
 import org.apache.commons.lang3.mutable.MutableInt;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+
+import dynamic.mapper.connector.core.callback.ConnectorMessage;
+import dynamic.mapper.model.DynamicMapperRequest;
+import dynamic.mapper.processor.ProcessingException;
 
 /**
  * Base class for connector clients.
@@ -176,27 +184,27 @@ public abstract class AConnectorClient {
     private ExplorerSubscriptionHandler explorerSubscriptions;
 
     /** Register a listener that receives every raw inbound {@link dynamic.mapper.connector.core.callback.ConnectorMessage}. */
-    public void addExplorerListener(java.util.function.Consumer<dynamic.mapper.connector.core.callback.ConnectorMessage> listener) {
+    public void addExplorerListener(Consumer<ConnectorMessage> listener) {
         explorerListeners.add(listener);
     }
 
     /** Remove a previously registered explorer listener. */
-    public void removeExplorerListener(java.util.function.Consumer<dynamic.mapper.connector.core.callback.ConnectorMessage> listener) {
+    public void removeExplorerListener(Consumer<ConnectorMessage> listener) {
         explorerListeners.remove(listener);
     }
 
     /** Notify all registered explorer listeners (called by the inbound dispatcher). */
-    public void notifyExplorerListeners(dynamic.mapper.connector.core.callback.ConnectorMessage message) {
+    public void notifyExplorerListeners(ConnectorMessage message) {
         explorerListeners.notifyListeners(message);
     }
 
     /** Register a listener that receives every outbound {@link dynamic.mapper.connector.core.callback.ConnectorMessage}. */
-    public void addOutboundExplorerListener(java.util.function.Consumer<dynamic.mapper.connector.core.callback.ConnectorMessage> listener) {
+    public void addOutboundExplorerListener(Consumer<ConnectorMessage> listener) {
         outboundExplorerListeners.add(listener);
     }
 
     /** Remove a previously registered outbound explorer listener. */
-    public void removeOutboundExplorerListener(java.util.function.Consumer<dynamic.mapper.connector.core.callback.ConnectorMessage> listener) {
+    public void removeOutboundExplorerListener(Consumer<ConnectorMessage> listener) {
         outboundExplorerListeners.remove(listener);
     }
 
@@ -205,7 +213,7 @@ public abstract class AConnectorClient {
         return outboundExplorerListeners != null && outboundExplorerListeners.hasListeners();
     }
 
-    public void notifyOutboundExplorerListeners(dynamic.mapper.connector.core.callback.ConnectorMessage message) {
+    public void notifyOutboundExplorerListeners(ConnectorMessage message) {
         outboundExplorerListeners.notifyListeners(message);
     }
 
@@ -371,7 +379,7 @@ public abstract class AConnectorClient {
     }
 
     /** One request of a context that can be published, with what every broker connector needs of it. */
-    protected record PublishItem(dynamic.mapper.model.DynamicMapperRequest request, byte[] payload, String topic,
+    protected record PublishItem(DynamicMapperRequest request, byte[] payload, String topic,
             int index, int total) {
         /** The position in the context for log lines, for example {@code 2/3}. */
         public String position() {
@@ -401,7 +409,7 @@ public abstract class AConnectorClient {
         }
         int total = requests.size();
         for (int i = 0; i < total; i++) {
-            dynamic.mapper.model.DynamicMapperRequest request = requests.get(i);
+            DynamicMapperRequest request = requests.get(i);
 
             if (request == null || (request.getRequest() == null && request.getBinaryPayload() == null)) {
                 log.warn("{} - Skipping null request or payload ({}/{})", tenant, i + 1, total);
@@ -417,7 +425,7 @@ public abstract class AConnectorClient {
 
             byte[] payload = request.getBinaryPayload() != null
                     ? request.getBinaryPayload()
-                    : request.getRequest().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    : request.getRequest().getBytes(StandardCharsets.UTF_8);
             String topic = request.getPublishTopic() != null ? request.getPublishTopic()
                     : context.getResolvedPublishTopic();
             if (topic == null || topic.isEmpty()) {
@@ -449,14 +457,14 @@ public abstract class AConnectorClient {
     }
 
     /** Records the failure of one request as retryable if the peer is unavailable, otherwise as a message error. */
-    protected final void publishFailed(ProcessingContext<?> context, dynamic.mapper.model.DynamicMapperRequest request,
+    protected final void publishFailed(ProcessingContext<?> context, DynamicMapperRequest request,
             Exception error, int index, int total) {
         if (isBrokerUnavailable(error)) {
             onBrokerUnavailable(error);
             failPublishUnavailable(context, request, error);
         } else {
             request.setError(error);
-            context.addError(new dynamic.mapper.processor.ProcessingException(
+            context.addError(new ProcessingException(
                     "Failed to publish message " + (index + 1) + "/" + total, error));
         }
     }
@@ -482,7 +490,7 @@ public abstract class AConnectorClient {
      * @param request the request that failed, or {@code null} if the failure is not tied to one
      */
     protected void failPublishUnavailable(ProcessingContext<?> context,
-            dynamic.mapper.model.DynamicMapperRequest request, Throwable cause) {
+            DynamicMapperRequest request, Throwable cause) {
         ConnectorNotConnectedException error = new ConnectorNotConnectedException(connectorName, cause);
         if (request != null) {
             request.setError(error);
@@ -736,7 +744,7 @@ public abstract class AConnectorClient {
      * connector's lifecycle session on the platform (it closes a session left open by a previous instance); a probe of an
      * existing connector must not do that, or testing it would append DISCONNECTED and close its live session.
      */
-    public static <T> T constructForProbe(java.util.concurrent.Callable<T> construction) throws Exception {
+    public static <T> T constructForProbe(Callable<T> construction) throws Exception {
         PROBE_CONSTRUCTION.set(true);
         try {
             return construction.call();

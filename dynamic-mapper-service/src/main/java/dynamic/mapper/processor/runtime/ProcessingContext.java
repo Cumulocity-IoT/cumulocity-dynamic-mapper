@@ -32,12 +32,15 @@ import dynamic.mapper.model.DynamicMapperRequest;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import dynamic.mapper.configuration.ServiceConfiguration;
 import dynamic.mapper.model.API;
@@ -59,6 +62,8 @@ import org.graalvm.polyglot.Value;
 
 import com.cumulocity.sdk.client.ProcessingMode;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+
+import dynamic.mapper.processor.inbound.MessageDeduplicationService;
 
 @Getter
 @Setter
@@ -206,12 +211,12 @@ public class ProcessingContext<O> implements AutoCloseable {
      * Fingerprints this message recorded in the de-duplication store. They are given back if the message does not
      * end as delivered, see {@link #releaseDeduplicationClaims()}.
      */
-    private final List<dynamic.mapper.processor.inbound.MessageDeduplicationService.Claim> deduplicationClaims =
+    private final List<MessageDeduplicationService.Claim> deduplicationClaims =
             new CopyOnWriteArrayList<>();
 
     @Getter(lombok.AccessLevel.NONE)
     @Setter(lombok.AccessLevel.NONE)
-    private final java.util.concurrent.atomic.AtomicBoolean outcomeRecorded = new java.util.concurrent.atomic.AtomicBoolean();
+    private final AtomicBoolean outcomeRecorded = new AtomicBoolean();
 
     private String key;
 
@@ -630,9 +635,9 @@ public class ProcessingContext<O> implements AutoCloseable {
      */
     public Map<String, String> buildTransportFields() {
         if (key == null && (transportMetadata == null || transportMetadata.isEmpty())) {
-            return java.util.Collections.emptyMap();
+            return Collections.emptyMap();
         }
-        Map<String, String> fields = new java.util.LinkedHashMap<>();
+        Map<String, String> fields = new LinkedHashMap<>();
         if (transportMetadata != null) {
             fields.putAll(transportMetadata);
         }
@@ -651,7 +656,7 @@ public class ProcessingContext<O> implements AutoCloseable {
         return (wrapper != null && wrapper.getCancellationRequested().get()) || Thread.currentThread().isInterrupted();
     }
 
-    public void addDeduplicationClaim(dynamic.mapper.processor.inbound.MessageDeduplicationService.Claim claim) {
+    public void addDeduplicationClaim(MessageDeduplicationService.Claim claim) {
         if (claim != null) {
             deduplicationClaims.add(claim);
         }
@@ -659,7 +664,7 @@ public class ProcessingContext<O> implements AutoCloseable {
 
     /** Gives back every fingerprint this message recorded, so a retry of it is not dropped as a repeat. */
     public void releaseDeduplicationClaims() {
-        deduplicationClaims.forEach(dynamic.mapper.processor.inbound.MessageDeduplicationService.Claim::release);
+        deduplicationClaims.forEach(MessageDeduplicationService.Claim::release);
         deduplicationClaims.clear();
     }
 }

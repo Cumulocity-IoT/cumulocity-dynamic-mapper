@@ -39,6 +39,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -66,6 +67,10 @@ import com.cumulocity.rest.representation.identity.ExternalIDRepresentation;
 import com.cumulocity.rest.representation.inventory.ManagedObjectRepresentation;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Metrics;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import dynamic.mapper.configuration.ServiceConfiguration;
 import dynamic.mapper.connector.core.callback.ConnectorMessage;
@@ -184,9 +189,9 @@ class InboundPipelineIntegrationTest {
     @Test
     void testDispatcherCountsLiveTrafficButNotTestTraffic() throws Exception {
         // Operational metrics describe real traffic: a Dry Run or Live Test must not move them.
-        io.micrometer.core.instrument.simple.SimpleMeterRegistry registry =
-                new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
-        io.micrometer.core.instrument.Metrics.addRegistry(registry);
+        SimpleMeterRegistry registry =
+                new SimpleMeterRegistry();
+        Metrics.addRegistry(registry);
         try {
             Mapping mapping = findMapping("Mapping - 01");
             when(mappingService.resolveMappingInbound(TEST_TENANT, "fleet/bus_amsterdam"))
@@ -202,13 +207,13 @@ class InboundPipelineIntegrationTest {
                     .get(10, TimeUnit.SECONDS);
             assertEquals(1.0, inboundMessageCount(registry), "a regular message is counted");
         } finally {
-            io.micrometer.core.instrument.Metrics.removeRegistry(registry);
+            Metrics.removeRegistry(registry);
         }
     }
 
-    private double inboundMessageCount(io.micrometer.core.instrument.simple.SimpleMeterRegistry registry) {
+    private double inboundMessageCount(SimpleMeterRegistry registry) {
         return registry.find("dynmapper_inbound_message_total").counters().stream()
-                .mapToDouble(io.micrometer.core.instrument.Counter::count).sum();
+                .mapToDouble(Counter::count).sum();
     }
 
     // ========== ROUTING OF A RESOLVED MESSAGE ==========
@@ -284,19 +289,19 @@ class InboundPipelineIntegrationTest {
         }
         large.append('}');
         return Stream.of(
-                Arguments.of("empty JSON object", "{}".getBytes(java.nio.charset.StandardCharsets.UTF_8)),
-                Arguments.of("minimal JSON", "{\"value\":1}".getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                Arguments.of("empty JSON object", "{}".getBytes(StandardCharsets.UTF_8)),
+                Arguments.of("minimal JSON", "{\"value\":1}".getBytes(StandardCharsets.UTF_8)),
                 Arguments.of("non-ASCII characters",
                         "{\"description\":\"Test with special chars: äöü, €, @, #\",\"value\":42}"
-                                .getBytes(java.nio.charset.StandardCharsets.UTF_8)),
-                Arguments.of("array root", "[{\"a\":1},{\"a\":2}]".getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                                .getBytes(StandardCharsets.UTF_8)),
+                Arguments.of("array root", "[{\"a\":1},{\"a\":2}]".getBytes(StandardCharsets.UTF_8)),
                 Arguments.of("nested structure",
                         "{\"device\":{\"id\":\"s1\",\"location\":{\"lat\":51.5,\"lng\":-0.12}},\"readings\":{\"t\":{\"value\":23.5}}}"
-                                .getBytes(java.nio.charset.StandardCharsets.UTF_8)),
-                Arguments.of("102 fields", large.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                                .getBytes(StandardCharsets.UTF_8)),
+                Arguments.of("102 fields", large.toString().getBytes(StandardCharsets.UTF_8)),
                 Arguments.of("flat file (not JSON)",
                         "165, 14.5, \"2022-08-06T00:14:50.000+02:00\",\"c8y_FuelMeasurement\""
-                                .getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                                .getBytes(StandardCharsets.UTF_8)),
                 Arguments.of("binary bytes", new byte[] { 0, 1, 2, (byte) 0xff, (byte) 0xfe }));
     }
 

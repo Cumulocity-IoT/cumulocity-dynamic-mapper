@@ -34,6 +34,7 @@ import com.cumulocity.model.ID;
 import com.cumulocity.model.idtype.GId;
 import com.cumulocity.rest.representation.identity.ExternalIDRepresentation;
 import com.cumulocity.rest.representation.inventory.ManagedObjectRepresentation;
+import com.cumulocity.sdk.client.ProcessingMode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import dynamic.mapper.configuration.ServiceConfiguration;
@@ -47,6 +48,7 @@ import dynamic.mapper.model.DynamicMapperRequest;
 import dynamic.mapper.model.Mapping;
 import dynamic.mapper.model.MappingType;
 import dynamic.mapper.model.Qos;
+import dynamic.mapper.model.Substitution;
 import dynamic.mapper.model.TransformationType;
 import dynamic.mapper.model.status.MappingStatus;
 import dynamic.mapper.processor.model.CumulocityObject;
@@ -92,7 +94,7 @@ class ExtensibleResultInboundProcessorTest {
                 .debug(true).active(true).qos(Qos.AT_MOST_ONCE)
                 .useExternalId(true).externalIdType(EXT_TYPE)
                 .createNonExistingDevice(false).updateExistingDevice(true)
-                .substitutions(new dynamic.mapper.model.Substitution[0])
+                .substitutions(new Substitution[0])
                 .build();
         mappingStatus = new MappingStatus("m1", "Mapping 1", "map-1", Direction.INBOUND, "t/#", "out",
                 0L, 0L, 0L, null);
@@ -290,7 +292,7 @@ class ExtensibleResultInboundProcessorTest {
         var r = context.getRequests().get(0);
         assertEquals(API.CUSTOM, r.getApi());
         assertEquals("/service/my-ms/ingest", r.getPathCumulocity());
-        assertEquals(org.springframework.web.bind.annotation.RequestMethod.PUT, r.getMethod());
+        assertEquals(RequestMethod.PUT, r.getMethod());
         assertEquals("{\"type\":\"temp\"}", r.getRequest());
         verify(c8yAgent, never()).resolveExternalId2GlobalId(anyString(), any(), any());
     }
@@ -332,7 +334,7 @@ class ExtensibleResultInboundProcessorTest {
         run(new CumulocityObject[] { measurement("dev-1"), customRoute("/service/my-ms/ingest", MappingAction.CREATE) });
 
         assertEquals(List.of(API.MEASUREMENT, API.CUSTOM),
-                context.getRequests().stream().map(dynamic.mapper.model.DynamicMapperRequest::getApi).toList());
+                context.getRequests().stream().map(DynamicMapperRequest::getApi).toList());
     }
 
     @Test
@@ -365,7 +367,7 @@ class ExtensibleResultInboundProcessorTest {
         run(new CumulocityObject[] { o });
 
         assertEquals("t1", context.getDeviceType());
-        assertEquals(com.cumulocity.sdk.client.ProcessingMode.TRANSIENT, context.getProcessingMode());
+        assertEquals(ProcessingMode.TRANSIENT, context.getProcessingMode());
         assertEquals("a.txt", context.getBinaryInfo().getName());
         assertEquals("text/plain", context.getBinaryInfo().getType());
         assertEquals("QUJD", context.getBinaryInfo().getData());

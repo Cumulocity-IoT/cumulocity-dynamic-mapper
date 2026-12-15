@@ -24,6 +24,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
+import org.graalvm.polyglot.Context;
+
 import org.graalvm.polyglot.Value;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -167,8 +169,8 @@ class GraalVMLeakDetectorTest {
 
     @Test
     void aLeakInsideACyclicStructureIsStillFound() throws Exception {
-        try (org.graalvm.polyglot.Context ctx = org.graalvm.polyglot.Context.newBuilder("js").build()) {
-            org.graalvm.polyglot.Value leaked = ctx.eval("js", "({a:1})");
+        try (Context ctx = Context.newBuilder("js").build()) {
+            Value leaked = ctx.eval("js", "({a:1})");
             List<Object> cyclic = new ArrayList<>();
             cyclic.add(cyclic);
             cyclic.add(leaked);

@@ -42,6 +42,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 
@@ -49,12 +50,14 @@ import com.cumulocity.model.idtype.GId;
 import com.cumulocity.microservice.subscription.service.MicroserviceSubscriptionsService;
 import com.cumulocity.rest.representation.inventory.ManagedObjectRepresentation;
 import com.cumulocity.sdk.client.SDKException;
+import com.cumulocity.sdk.client.inventory.ManagedObjectCollection;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import dynamic.mapper.configuration.ConnectorId;
 import dynamic.mapper.core.C8YAgent;
 import dynamic.mapper.core.GraalVMContextService;
 import dynamic.mapper.core.ServiceRegistry;
+import dynamic.mapper.core.TenantInitContext;
 import dynamic.mapper.core.facade.InventoryFacade;
 import dynamic.mapper.mapping.cache.MappingCacheManager;
 import dynamic.mapper.mapping.deployment.DeploymentMapService;
@@ -220,7 +223,7 @@ class MappingServiceBehaviorTest {
         assertEquals("4.0.0", result.getVersion());
         assertEquals("imported", result.getVersionNote());
         // create + the follow-up updateMapping that persists the version on the line
-        verify(inventoryApi, org.mockito.Mockito.times(2)).update(any(), eq(false));
+        verify(inventoryApi, Mockito.times(2)).update(any(), eq(false));
     }
 
     // ---- update ----
@@ -361,7 +364,7 @@ class MappingServiceBehaviorTest {
 
         verify(mappingRepository).prepareBatchForUpdate(TENANT, List.of(a, b));
         ArgumentCaptor<ManagedObjectRepresentation> cap = ArgumentCaptor.forClass(ManagedObjectRepresentation.class);
-        verify(inventoryApi, org.mockito.Mockito.times(2)).update(cap.capture(), eq(false));
+        verify(inventoryApi, Mockito.times(2)).update(cap.capture(), eq(false));
         assertEquals(List.of(GId.asGId("a"), GId.asGId("b")),
                 cap.getAllValues().stream().map(ManagedObjectRepresentation::getId).toList());
     }
@@ -408,7 +411,7 @@ class MappingServiceBehaviorTest {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, String>> props = ArgumentCaptor.forClass(Map.class);
         // the generic "updated" event of updateMapping, then the debug-specific one
-        verify(c8yAgent, org.mockito.Mockito.times(2)).createLoggingEvent(anyString(),
+        verify(c8yAgent, Mockito.times(2)).createLoggingEvent(anyString(),
                 eq(LoggingEventType.MAPPING_UPDATED_EVENT_TYPE), any(), eq(TENANT), props.capture());
         assertEquals("true", props.getAllValues().get(1).get("debug"));
     }
@@ -471,8 +474,8 @@ class MappingServiceBehaviorTest {
 
     @Test
     void getMappings_readsTheInventoryTypeAndDelegatesToTheRepository() {
-        com.cumulocity.sdk.client.inventory.ManagedObjectCollection moc =
-                org.mockito.Mockito.mock(com.cumulocity.sdk.client.inventory.ManagedObjectCollection.class);
+        ManagedObjectCollection moc =
+                Mockito.mock(ManagedObjectCollection.class);
         when(inventoryApi.getManagedObjectsByFilter(any(), eq(false))).thenReturn(moc);
         List<Mapping> loaded = List.of(mapping("a"));
         when(mappingRepository.findAll(eq(TENANT), eq(Direction.INBOUND), eq(moc), any())).thenReturn(loaded);
@@ -482,12 +485,12 @@ class MappingServiceBehaviorTest {
 
     @Test
     void getVersionCounts_defaultsToZeroForMappingsWithoutVersions() {
-        MappingService spy = org.mockito.Mockito.spy(service);
+        MappingService spy = Mockito.spy(service);
         Mapping a = mapping("a");
         a.setIdentifier("ia");
         Mapping b = mapping("b");
         b.setIdentifier("ib");
-        org.mockito.Mockito.doReturn(List.of(a, b)).when(spy).getMappings(TENANT, Direction.OUTBOUND);
+        Mockito.doReturn(List.of(a, b)).when(spy).getMappings(TENANT, Direction.OUTBOUND);
         when(mappingVersionService.countVersionsForIdentifiers(TENANT, Set.of("ia", "ib")))
                 .thenReturn(Map.of("ia", 3L));
 
@@ -498,16 +501,16 @@ class MappingServiceBehaviorTest {
 
     @Test
     void addSampleMappings_createsOnlyMissingOnesAsInactive() {
-        MappingService spy = org.mockito.Mockito.spy(service);
+        MappingService spy = Mockito.spy(service);
         Mapping existing = mapping("e");
         existing.setIdentifier("have");
-        org.mockito.Mockito.doReturn(List.of(existing)).when(spy).getMappings(TENANT, Direction.INBOUND);
+        Mockito.doReturn(List.of(existing)).when(spy).getMappings(TENANT, Direction.INBOUND);
         Mapping dup = mapping("dup");
         dup.setIdentifier("have");
         Mapping fresh = mapping("fresh");
         fresh.setIdentifier("new");
         fresh.setActive(true);
-        org.mockito.Mockito.doReturn(fresh).when(spy).createMapping(TENANT, fresh);
+        Mockito.doReturn(fresh).when(spy).createMapping(TENANT, fresh);
 
         spy.addSampleMappings(TENANT, Direction.INBOUND, List.of(dup, fresh));
 
@@ -518,11 +521,11 @@ class MappingServiceBehaviorTest {
 
     @Test
     void rebuildMappingCaches_loadsBothDirectionsIntoTheCaches() {
-        MappingService spy = org.mockito.Mockito.spy(service);
+        MappingService spy = Mockito.spy(service);
         List<Mapping> in = List.of(mapping("i"));
         List<Mapping> out = List.of(mapping("o"));
-        org.mockito.Mockito.doReturn(in).when(spy).getMappings(TENANT, Direction.INBOUND);
-        org.mockito.Mockito.doReturn(out).when(spy).getMappings(TENANT, Direction.OUTBOUND);
+        Mockito.doReturn(in).when(spy).getMappings(TENANT, Direction.INBOUND);
+        Mockito.doReturn(out).when(spy).getMappings(TENANT, Direction.OUTBOUND);
 
         spy.loadTenantMappings(TENANT);
 
@@ -597,7 +600,7 @@ class MappingServiceBehaviorTest {
         verify(inventoryApi).update(any(), eq(false));
         verify(cacheManager).replaceMapping(TENANT, dirty);
 
-        org.mockito.Mockito.clearInvocations(inventoryApi, cacheManager);
+        Mockito.clearInvocations(inventoryApi, cacheManager);
         service.deleteDraftMapping(TENANT, MO_ID);
         verify(inventoryApi, never()).update(any(), anyBoolean());
     }
@@ -680,7 +683,7 @@ class MappingServiceBehaviorTest {
 
     @Test
     void warmupMappingCodes_sendsOnlyDecodableSmartFunctionCodeAndRegistersARefreshSupplier() {
-        MappingService spy = org.mockito.Mockito.spy(service);
+        MappingService spy = Mockito.spy(service);
         Mapping sf = mapping("sf");
         sf.setIdentifier("sf1");
         sf.setTransformationType(TransformationType.SMART_FUNCTION);
@@ -696,7 +699,7 @@ class MappingServiceBehaviorTest {
         blank.setIdentifier("bl1");
         blank.setTransformationType(TransformationType.SMART_FUNCTION);
         blank.setCode(" ");
-        org.mockito.Mockito.doReturn(List.of(sf, broken, jsonata, blank)).when(spy).getMappings(eq(TENANT), any());
+        Mockito.doReturn(List.of(sf, broken, jsonata, blank)).when(spy).getMappings(eq(TENANT), any());
 
         spy.warmupMappingCodes(TENANT);
 
@@ -725,9 +728,9 @@ class MappingServiceBehaviorTest {
 
         service.cleanDirtyMappings(TENANT);
 
-        verify(inventoryApi, org.mockito.Mockito.times(2)).update(any(), eq(false));
+        verify(inventoryApi, Mockito.times(2)).update(any(), eq(false));
         assertEquals("2", expectEvent(LoggingEventType.MAPPING_CHANGED_EVENT_TYPE).getValue().get("count"));
-        org.mockito.Mockito.clearInvocations(inventoryApi, c8yAgent);
+        Mockito.clearInvocations(inventoryApi, c8yAgent);
         service.cleanDirtyMappings(TENANT);
         verify(inventoryApi, never()).update(any(), anyBoolean());
         verify(c8yAgent, never()).createLoggingEvent(anyString(), any(), any(), anyString(), any());
@@ -740,7 +743,7 @@ class MappingServiceBehaviorTest {
         service.addDirtyMapping(TENANT, m);
 
         service.setDebugMapping(TENANT, MO_ID, true);
-        org.mockito.Mockito.clearInvocations(inventoryApi);
+        Mockito.clearInvocations(inventoryApi);
         service.cleanDirtyMappings(TENANT);
 
         verify(inventoryApi, never()).update(any(), anyBoolean());
@@ -750,7 +753,7 @@ class MappingServiceBehaviorTest {
 
     @Test
     void initializeTenant_createsEmptyStateInEveryCollaborator() {
-        service.initializeTenant(new dynamic.mapper.core.TenantInitContext(TENANT, null, null, null, null));
+        service.initializeTenant(new TenantInitContext(TENANT, null, null, null, null));
 
         verify(cacheManager).initializeTenant(TENANT);
         verify(statusService).initializeTenant(TENANT, false);
@@ -773,7 +776,7 @@ class MappingServiceBehaviorTest {
 
     @Test
     void failureStreakClearedWhileDeactivationWasQueued_doesNotDeactivate() throws Exception {
-        MappingService spy = org.mockito.Mockito.spy(service);
+        MappingService spy = Mockito.spy(service);
         Mapping m = mapping(MO_ID);
         m.setMaxFailureCount(3);
         MappingStatus status = new MappingStatus();
@@ -789,7 +792,7 @@ class MappingServiceBehaviorTest {
 
     @Test
     void deactivation_publishesAnEventCarryingTheDeactivatedMapping() throws Exception {
-        MappingService spy = org.mockito.Mockito.spy(service);
+        MappingService spy = Mockito.spy(service);
         Mapping m = mapping(MO_ID);
         m.setMaxFailureCount(1);
         Mapping deactivated = mapping(MO_ID);
@@ -797,7 +800,7 @@ class MappingServiceBehaviorTest {
         MappingStatus status = new MappingStatus();
         status.currentFailureCount = 1;
         when(statusService.incrementFailureCount(TENANT, m, status)).thenReturn(true);
-        org.mockito.Mockito.doReturn(deactivated).when(spy).setActivationMapping(TENANT, MO_ID, false, null);
+        Mockito.doReturn(deactivated).when(spy).setActivationMapping(TENANT, MO_ID, false, null);
 
         spy.increaseAndHandleFailureCount(TENANT, m, status);
         drainPool();
@@ -811,13 +814,13 @@ class MappingServiceBehaviorTest {
 
     @Test
     void failedDeactivation_releasesTheInFlightGuardSoALaterFailureCanRetry() throws Exception {
-        MappingService spy = org.mockito.Mockito.spy(service);
+        MappingService spy = Mockito.spy(service);
         Mapping m = mapping(MO_ID);
         m.setMaxFailureCount(1);
         MappingStatus status = new MappingStatus();
         status.currentFailureCount = 1;
         when(statusService.incrementFailureCount(TENANT, m, status)).thenReturn(true);
-        org.mockito.Mockito.doThrow(new IllegalStateException("c8y down")).when(spy)
+        Mockito.doThrow(new IllegalStateException("c8y down")).when(spy)
                 .setActivationMapping(TENANT, MO_ID, false, null);
         ExecutorService direct = Executors.newSingleThreadExecutor();
         when(serviceRegistry.getVirtualThreadPool()).thenReturn(direct);
@@ -828,7 +831,7 @@ class MappingServiceBehaviorTest {
         direct.shutdown();
         assertTrue(direct.awaitTermination(5, TimeUnit.SECONDS));
 
-        verify(spy, org.mockito.Mockito.times(2)).setActivationMapping(TENANT, MO_ID, false, null);
+        verify(spy, Mockito.times(2)).setActivationMapping(TENANT, MO_ID, false, null);
         verify(eventPublisher, never()).publishEvent(any(Object.class));
     }
 

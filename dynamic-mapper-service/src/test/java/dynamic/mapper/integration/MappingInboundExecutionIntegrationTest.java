@@ -38,6 +38,8 @@ import java.nio.file.Paths;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -65,8 +67,10 @@ import dynamic.mapper.configuration.ServiceConfiguration;
 import dynamic.mapper.core.C8YAgent;
 import dynamic.mapper.mapping.MappingService;
 import dynamic.mapper.model.API;
+import dynamic.mapper.model.Direction;
 import dynamic.mapper.model.DynamicMapperRequest;
 import dynamic.mapper.model.Mapping;
+import dynamic.mapper.model.status.MappingStatus;
 import dynamic.mapper.processor.inbound.processor.FilterInboundProcessor;
 import dynamic.mapper.processor.inbound.processor.JSONataInboundProcessor;
 import dynamic.mapper.processor.inbound.processor.SubstitutionResultInboundProcessor;
@@ -417,7 +421,7 @@ class MappingInboundExecutionIntegrationTest {
                                 + "'source':{'id':'12345'}}"))),
                 // c8ySourceId is used as-is: no external id lookup, so no external id on the request
                 Arguments.of("Mapping - 25", API.ALARM, "alarm/tires_c8ySourceId", "10203040",
-                        java.util.Collections.singletonList(null),
+                        Collections.singletonList(null),
                         List.of(j("{'type':'c8y_FlatTireAlarm','text':'Left rear tire loses air!','severity':'MAJOR',"
                                 + "'status':'ACTIVE','time':'2022-03-19T12:03:27.845Z','source':{'id':'10203040'}}"))));
     }
@@ -449,8 +453,8 @@ class MappingInboundExecutionIntegrationTest {
                 payload("{'fuel':65,'ts':'2022-08-05T00:14:49.389+02:00','mea':'c8y_FuelMeasurement'}"),
                 "measurement/unknown_device/gazoline");
         when(mappingService.getMappingStatus(eq(TEST_TENANT), any()))
-                .thenReturn(new dynamic.mapper.model.status.MappingStatus(mapping.getId(), mapping.getName(),
-                        mapping.getIdentifier(), dynamic.mapper.model.Direction.INBOUND, mapping.getMappingTopic(),
+                .thenReturn(new MappingStatus(mapping.getId(), mapping.getName(),
+                        mapping.getIdentifier(), Direction.INBOUND, mapping.getMappingTopic(),
                         "", 0L, 0L, 0L, null));
 
         jsonataProcessor.extractFromSource(context);
@@ -552,7 +556,7 @@ class MappingInboundExecutionIntegrationTest {
         });
     }
 
-    private static List<String> sorted(java.util.Collection<String> keys) {
+    private static List<String> sorted(Collection<String> keys) {
         return keys.stream().sorted().toList();
     }
 

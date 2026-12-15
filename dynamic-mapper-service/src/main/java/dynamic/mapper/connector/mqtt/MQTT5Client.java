@@ -54,7 +54,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 
 import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * MQTT 5.0 Connector Client.
@@ -116,7 +119,7 @@ public class MQTT5Client extends AMQTTClient {
             Mqtt5ClientBuilder builder = Mqtt5Client.builder()
                     .serverHost(mqttHost)
                     .serverPort(mqttPort)
-                    .identifier("dm-connection-test-" + java.util.UUID.randomUUID().toString().substring(0, 8))
+                    .identifier("dm-connection-test-" + UUID.randomUUID().toString().substring(0, 8))
                     .transportConfig()
                         .socketConnectTimeout(10, TimeUnit.SECONDS)
                         .applyTransportConfig();
@@ -147,10 +150,10 @@ public class MQTT5Client extends AMQTTClient {
                 return ConnectionTestResult.ok("Connected to " + mqttHost + ":" + mqttPort, null);
             }
             return ConnectionTestResult.failed("Broker refused the connection: " + ack.getReasonCode().name(), null);
-        } catch (java.util.concurrent.TimeoutException e) {
+        } catch (TimeoutException e) {
             return ConnectionTestResult.failed("Connection timed out", null);
         } catch (Exception e) {
-            Throwable cause = e instanceof java.util.concurrent.ExecutionException && e.getCause() != null
+            Throwable cause = e instanceof ExecutionException && e.getCause() != null
                     ? e.getCause() : e;
             return ConnectionTestResult.failed("Connection failed: " + cause.getMessage(), null);
         } finally {
@@ -395,14 +398,14 @@ public class MQTT5Client extends AMQTTClient {
     }
 
     @Override
-    protected void subscribe(String topic, dynamic.mapper.model.Qos qos) throws ConnectorException {
+    protected void subscribe(String topic, Qos qos) throws ConnectorException {
         if (!isConnected()) {
             throw new ConnectorException("Cannot subscribe: not connected");
         }
 
         try {
             // Use base class adjustQos
-            dynamic.mapper.model.Qos adjustedQos = adjustQos(qos);
+            Qos adjustedQos = adjustQos(qos);
 
             log.debug("{} - Subscribing to topic: [{}], QoS: {}", tenant, topic, adjustedQos);
 

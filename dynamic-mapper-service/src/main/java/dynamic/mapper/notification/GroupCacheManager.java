@@ -34,6 +34,7 @@ import com.cumulocity.rest.representation.inventory.ManagedObjectReferenceRepres
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 
 import com.cumulocity.rest.representation.inventory.ManagedObjectRepresentation;
 
@@ -52,12 +53,12 @@ public class GroupCacheManager {
     private final ScheduledExecutorService cacheCleanupExecutor;
     /** Fixed set of locks shared by all groups: memory stays bounded however many distinct group ids are seen. */
     private static final int LOCK_STRIPES = 64;
-    private final java.util.concurrent.locks.ReentrantLock[] groupLocks = newLockStripes();
+    private final ReentrantLock[] groupLocks = newLockStripes();
 
-    private static java.util.concurrent.locks.ReentrantLock[] newLockStripes() {
-        java.util.concurrent.locks.ReentrantLock[] locks = new java.util.concurrent.locks.ReentrantLock[LOCK_STRIPES];
+    private static ReentrantLock[] newLockStripes() {
+        ReentrantLock[] locks = new ReentrantLock[LOCK_STRIPES];
         for (int i = 0; i < locks.length; i++) {
-            locks[i] = new java.util.concurrent.locks.ReentrantLock();
+            locks[i] = new ReentrantLock();
         }
         return locks;
     }
@@ -86,7 +87,7 @@ public class GroupCacheManager {
      * <p>Striped: the same group always gets the same lock, and two groups may share one, which only means
      * they wait for each other briefly. A caller must hold at most one of these locks at a time.</p>
      */
-    public java.util.concurrent.locks.ReentrantLock lockFor(String groupId) {
+    public ReentrantLock lockFor(String groupId) {
         return groupLocks[Math.floorMod(groupId.hashCode(), LOCK_STRIPES)];
     }
 

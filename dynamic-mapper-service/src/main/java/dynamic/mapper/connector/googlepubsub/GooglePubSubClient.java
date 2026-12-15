@@ -61,12 +61,20 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.net.ConnectException;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+import com.google.api.gax.rpc.ApiException;
+import com.google.api.gax.rpc.StatusCode;
+
+import dynamic.mapper.connector.core.callback.TransportMetadata;
 
 /**
  * Google Cloud Pub/Sub Connector Client.
@@ -113,7 +121,7 @@ public class GooglePubSubClient extends AConnectorClient {
         this.singleton = false;
         // Pub/Sub gives ack/nack semantics only: ack-before-processing (at-most-once) or
         // ack-after-processing with redelivery on nack (at-least-once). No exactly-once.
-        this.supportedQos = java.util.Arrays.asList(Qos.AT_MOST_ONCE, Qos.AT_LEAST_ONCE);
+        this.supportedQos = Arrays.asList(Qos.AT_MOST_ONCE, Qos.AT_LEAST_ONCE);
         this.connectorSpecification = createConnectorSpecification();
     }
 
@@ -327,11 +335,11 @@ public class GooglePubSubClient extends AConnectorClient {
     }
 
     /** Pub/Sub message attributes as {@code attribute.<name>} transport metadata, plus the ordering key. */
-    static java.util.Map<String, String> pubSubMetadata(PubsubMessage message) {
-        dynamic.mapper.connector.core.callback.TransportMetadata metadata =
-                new dynamic.mapper.connector.core.callback.TransportMetadata();
+    static Map<String, String> pubSubMetadata(PubsubMessage message) {
+        TransportMetadata metadata =
+                new TransportMetadata();
         message.getAttributesMap().forEach((name, value) ->
-                metadata.put(dynamic.mapper.connector.core.callback.TransportMetadata.ATTRIBUTE, name, value));
+                metadata.put(TransportMetadata.ATTRIBUTE, name, value));
         if (!message.getOrderingKey().isEmpty()) {
             metadata.put("", "orderingKey", message.getOrderingKey());
         }
@@ -458,16 +466,16 @@ public class GooglePubSubClient extends AConnectorClient {
     static boolean isPublishUnavailable(Throwable error) {
         Throwable current = error;
         for (int depth = 0; current != null && depth < 10; depth++) {
-            if (current instanceof com.google.api.gax.rpc.ApiException api) {
-                com.google.api.gax.rpc.StatusCode.Code code = api.getStatusCode().getCode();
-                if (code == com.google.api.gax.rpc.StatusCode.Code.UNAVAILABLE
-                        || code == com.google.api.gax.rpc.StatusCode.Code.DEADLINE_EXCEEDED) {
+            if (current instanceof ApiException api) {
+                StatusCode.Code code = api.getStatusCode().getCode();
+                if (code == StatusCode.Code.UNAVAILABLE
+                        || code == StatusCode.Code.DEADLINE_EXCEEDED) {
                     return true;
                 }
             }
-            if (current instanceof java.util.concurrent.TimeoutException
-                    || current instanceof java.net.ConnectException
-                    || current instanceof java.net.UnknownHostException) {
+            if (current instanceof TimeoutException
+                    || current instanceof ConnectException
+                    || current instanceof UnknownHostException) {
                 return true;
             }
             if (current.getCause() == current) {

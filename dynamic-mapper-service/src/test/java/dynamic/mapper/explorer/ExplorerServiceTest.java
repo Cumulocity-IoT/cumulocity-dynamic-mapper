@@ -27,11 +27,16 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
+import org.junit.jupiter.api.Assertions;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
+
+import com.cumulocity.microservice.subscription.model.MicroserviceSubscriptionRemovedEvent;
 
 import com.cumulocity.model.idtype.GId;
 import com.cumulocity.rest.representation.inventory.ManagedObjectRepresentation;
@@ -118,7 +123,7 @@ class ExplorerServiceTest {
     void unknownConnectorPropagatesRegistryException() throws Exception {
         when(registry.getClientForTenant(T1, "nope")).thenThrow(new ConnectorRegistryException("nope"));
 
-        org.junit.jupiter.api.Assertions.assertThrows(ConnectorRegistryException.class,
+        Assertions.assertThrows(ConnectorRegistryException.class,
                 () -> service.startSession(T1, "u", "nope", "a", 10, "INBOUND", null, null, null));
     }
 
@@ -284,8 +289,8 @@ class ExplorerServiceTest {
         String s2 = service.startSession(T2, "u", "c1", "a", 10, "INBOUND", null, null, null);
         Consumer<ConnectorMessage> l1 = captureInboundListener(client);
 
-        com.cumulocity.microservice.subscription.model.MicroserviceSubscriptionRemovedEvent ev =
-                mock(com.cumulocity.microservice.subscription.model.MicroserviceSubscriptionRemovedEvent.class);
+        MicroserviceSubscriptionRemovedEvent ev =
+                mock(MicroserviceSubscriptionRemovedEvent.class);
         when(ev.getTenant()).thenReturn(T1);
         service.onTenantUnsubscribed(ev);
 
@@ -507,7 +512,7 @@ class ExplorerServiceTest {
 
     private static Consumer<ConnectorMessage> captureInboundListener(AConnectorClient c) {
         ArgumentCaptor<Consumer<ConnectorMessage>> captor = listenerCaptor();
-        verify(c, org.mockito.Mockito.atLeastOnce()).addExplorerListener(captor.capture());
+        verify(c, Mockito.atLeastOnce()).addExplorerListener(captor.capture());
         return captor.getValue();
     }
 

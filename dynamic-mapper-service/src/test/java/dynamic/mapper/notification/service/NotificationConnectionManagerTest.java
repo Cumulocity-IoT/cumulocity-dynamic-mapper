@@ -70,6 +70,18 @@ import dynamic.mapper.core.ServiceRegistry;
 import dynamic.mapper.notification.websocket.CustomWebSocketClient;
 import java.util.concurrent.Semaphore;
 
+import org.junit.jupiter.api.Assertions;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import dynamic.mapper.configuration.ConnectorConfiguration;
+import dynamic.mapper.connector.core.client.AConnectorClient;
+import dynamic.mapper.core.ConnectorStatusEventService;
+import dynamic.mapper.notification.NotificationClientOperations;
+import dynamic.mapper.notification.Utils;
+import dynamic.mapper.processor.outbound.OutboundMessageDispatcher;
+
 /**
  * Unit tests for {@link NotificationConnectionManager}.
  *
@@ -125,9 +137,9 @@ class NotificationConnectionManagerTest {
                 dispatcherRegistry,
                 queryService,
                 serviceRegistry,
-                org.mockito.Mockito.mock(dynamic.mapper.core.ConnectorStatusEventService.class));
+                Mockito.mock(ConnectorStatusEventService.class));
         manager.setClientOperations(
-                org.mockito.Mockito.mock(dynamic.mapper.notification.NotificationClientOperations.class));
+                Mockito.mock(NotificationClientOperations.class));
     }
 
     @AfterEach
@@ -387,19 +399,19 @@ class NotificationConnectionManagerTest {
     // Pause while the broker connection is down
     // ------------------------------------------------------------------
 
-    private dynamic.mapper.processor.outbound.OutboundMessageDispatcher dispatcherFor(
+    private OutboundMessageDispatcher dispatcherFor(
             String connectorId, boolean holds, boolean connected) {
-        dynamic.mapper.connector.core.client.AConnectorClient connector =
-                mock(dynamic.mapper.connector.core.client.AConnectorClient.class);
+        AConnectorClient connector =
+                mock(AConnectorClient.class);
         when(connector.getConnectorIdentifier()).thenReturn(connectorId);
         when(connector.holdsOutboundWhileDisconnected()).thenReturn(holds);
         when(connector.isConnected()).thenReturn(connected);
-        dynamic.mapper.configuration.ConnectorConfiguration configuration =
-                mock(dynamic.mapper.configuration.ConnectorConfiguration.class);
+        ConnectorConfiguration configuration =
+                mock(ConnectorConfiguration.class);
         when(configuration.getEnabled()).thenReturn(true);
         when(connector.getConnectorConfiguration()).thenReturn(configuration);
-        dynamic.mapper.processor.outbound.OutboundMessageDispatcher dispatcher =
-                mock(dynamic.mapper.processor.outbound.OutboundMessageDispatcher.class);
+        OutboundMessageDispatcher dispatcher =
+                mock(OutboundMessageDispatcher.class);
         when(dispatcher.getConnectorClient()).thenReturn(connector);
         when(dispatcherRegistry.getAll(TENANT)).thenReturn(Map.of(connectorId, dispatcher));
         return dispatcher;
@@ -425,7 +437,7 @@ class NotificationConnectionManagerTest {
         assertFalse(((Map<String, Map<String, CustomWebSocketClient>>) getField("staticDeviceClients"))
                 .get(TENANT).containsKey("connA"));
         // closing keeps the subscription, so Cumulocity keeps the unacknowledged messages
-        org.mockito.Mockito.verify(tokenManager, org.mockito.Mockito.never())
+        Mockito.verify(tokenManager, Mockito.never())
                 .unsubscribeDeviceSubscriberByConnector(anyString(), anyString());
         assertTrue(((Set<String>) getField("pausedConnectors")).contains(TENANT + "|connA"));
     }
@@ -441,7 +453,7 @@ class NotificationConnectionManagerTest {
 
         manager.syncConnectorAvailability(TENANT);
 
-        org.mockito.Mockito.verify(client, org.mockito.Mockito.never()).close();
+        Mockito.verify(client, Mockito.never()).close();
         assertTrue(((Set<String>) getField("pausedConnectors")).isEmpty());
     }
 
@@ -466,9 +478,9 @@ class NotificationConnectionManagerTest {
         manager.retryFailedDeviceConnects(TENANT);
 
         verify(queryService).getNotificationSubscriptionForDevices(TENANT, null,
-                dynamic.mapper.notification.Utils.STATIC_DEVICE_SUBSCRIPTION);
-        verify(queryService, org.mockito.Mockito.never()).getNotificationSubscriptionForDevices(TENANT, null,
-                dynamic.mapper.notification.Utils.DYNAMIC_DEVICE_SUBSCRIPTION);
+                Utils.STATIC_DEVICE_SUBSCRIPTION);
+        verify(queryService, Mockito.never()).getNotificationSubscriptionForDevices(TENANT, null,
+                Utils.DYNAMIC_DEVICE_SUBSCRIPTION);
     }
 
     @Test
@@ -480,7 +492,7 @@ class NotificationConnectionManagerTest {
         manager.disconnectDeviceSubscribers(TENANT);
         manager.retryFailedDeviceConnects(TENANT);
 
-        org.mockito.Mockito.verifyNoInteractions(queryService);
+        Mockito.verifyNoInteractions(queryService);
         assertEquals(Set.of("t2|connA|static"), getField("failedDeviceConnects"));
     }
 
@@ -524,11 +536,11 @@ class NotificationConnectionManagerTest {
     @org.junit.jupiter.api.Test
     void anErrorInTheAvailabilitySyncDoesNotEndTheScheduledTask() {
         // a scheduled task that throws is never run again, an Error included: the outbound pause would stop for good
-        org.mockito.Mockito.doThrow(new AssertionError("boom")).when(subscriptionsService)
-                .runForEachTenant(org.mockito.ArgumentMatchers.any(Runnable.class));
+        Mockito.doThrow(new AssertionError("boom")).when(subscriptionsService)
+                .runForEachTenant(ArgumentMatchers.any(Runnable.class));
 
-        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() ->
-                org.springframework.test.util.ReflectionTestUtils.invokeMethod(manager,
+        Assertions.assertDoesNotThrow(() ->
+                ReflectionTestUtils.invokeMethod(manager,
                         "syncConnectorAvailabilityAllTenants"));
     }
 
@@ -563,7 +575,7 @@ class NotificationConnectionManagerTest {
 
         verify(staticA).close();
         verify(dynamicA).close();
-        verify(staticB, org.mockito.Mockito.never()).close();
+        verify(staticB, Mockito.never()).close();
         assertFalse(((Map<String, Map<String, CustomWebSocketClient>>) getField("staticDeviceClients"))
                 .get(TENANT).containsKey("connA"));
         assertFalse(((Map<String, Map<String, CustomWebSocketClient>>) getField("dynamicDeviceClients"))
@@ -586,12 +598,12 @@ class NotificationConnectionManagerTest {
 
         verify(staticOpen).reconnect();
         verify(dynamicOpen).reconnect();
-        verify(staticClosed, org.mockito.Mockito.never()).reconnect(); // only an open client picks up the queue
+        verify(staticClosed, Mockito.never()).reconnect(); // only an open client picks up the queue
     }
 
     @Test
     void aNewSubscriptionWithoutATenantDoesNothing() {
-        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> {
+        Assertions.assertDoesNotThrow(() -> {
             manager.reconnectStaticDeviceClientsForNewSubscription(null);
             manager.reconnectDynamicDeviceClientsForNewSubscription(null);
         });
@@ -606,7 +618,7 @@ class NotificationConnectionManagerTest {
         putClient("dynamicDeviceClients", "connA", dynamicClient);
         ((Set<String>) getField("failedDeviceConnects")).add(TENANT + "|connA|static");
 
-        org.springframework.test.util.ReflectionTestUtils.invokeMethod(manager, "disconnectDeviceClients", TENANT);
+        ReflectionTestUtils.invokeMethod(manager, "disconnectDeviceClients", TENANT);
 
         verify(staticClient).close();
         verify(dynamicClient).close();

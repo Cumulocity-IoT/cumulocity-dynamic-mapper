@@ -281,7 +281,7 @@ public class CumulocityObject {
          * @param deviceGroups List of group names (e.g., ["line 1", "line 2"])
          * @return This builder
          */
-        public T deviceGroups(java.util.List<String> deviceGroups) {
+        public T deviceGroups(List<String> deviceGroups) {
             this.contextData.put("deviceGroups", deviceGroups);
             return self();
         }

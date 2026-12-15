@@ -37,6 +37,7 @@ import com.cumulocity.model.idtype.GId;
 import com.cumulocity.rest.representation.event.EventRepresentation;
 
 import dynamic.mapper.logs.model.ServiceLogChunk;
+import dynamic.mapper.logs.read.EventServiceLogEvents;
 
 class EventServiceLogSinkTest {
 
@@ -77,6 +78,6 @@ class EventServiceLogSinkTest {
         // Writer and reader must agree on the name: the reader's query is built from the same function.
         assertEquals("d11r_serviceLog_map_l19zjk", EventServiceLogSink.mappingFragment("l19zjk"));
         assertEquals("d11r_serviceLog_map_l19zjk",
-                dynamic.mapper.logs.read.EventServiceLogEvents.filterFragmentOf("l19zjk"));
+                EventServiceLogEvents.filterFragmentOf("l19zjk"));
     }
 }

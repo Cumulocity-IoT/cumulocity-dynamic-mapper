@@ -43,13 +43,18 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import org.springframework.context.event.EventListener;
 import com.cumulocity.microservice.subscription.model.MicroserviceSubscriptionRemovedEvent;
 
@@ -198,7 +203,7 @@ public class ExplorerService {
                             && Objects.equals(resolvedSourceId, e.getValue().getSourceId())
                             && Objects.equals(userId, e.getValue().getUserId()))
                     .map(Map.Entry::getKey)
-                    .collect(java.util.stream.Collectors.toList());
+                    .collect(Collectors.toList());
             for (String staleId : stale) {
                 ExplorerSession staleSession = tenantSessions.remove(staleId);
                 if (staleSession != null) {
@@ -219,7 +224,7 @@ public class ExplorerService {
             // If a specific device is requested, create a dedicated Notification 2.0 subscription
             // independent of STATIC/DYNAMIC subscriptions, so notifications arrive even when
             // no outbound mapping exists for that device.
-            Map<String, java.util.concurrent.Future<?>> pending = new java.util.LinkedHashMap<>();
+            Map<String, Future<?>> pending = new LinkedHashMap<>();
             if (resolvedSourceId != null) {
                 ManagedObjectRepresentation mor = c8yAgent.getManagedObjectForId(tenant, resolvedSourceId, false);
                 if (mor != null) {
@@ -318,7 +323,7 @@ public class ExplorerService {
                             && topic.equals(e.getValue().getTopic())
                             && Objects.equals(userId, e.getValue().getUserId()))
                     .map(Map.Entry::getKey)
-                    .collect(java.util.stream.Collectors.toList());
+                    .collect(Collectors.toList());
             for (String staleId : staleInbound) {
                 ExplorerSession staleSession = tenantSessionsInbound.remove(staleId);
                 if (staleSession != null) {
@@ -357,17 +362,17 @@ public class ExplorerService {
      *
      * @return a description of what went wrong, or {@code null}
      */
-    private String awaitExplorerSubscriptions(String tenant, Map<String, java.util.concurrent.Future<?>> pending) {
-        List<String> failed = new java.util.ArrayList<>();
+    private String awaitExplorerSubscriptions(String tenant, Map<String, Future<?>> pending) {
+        List<String> failed = new ArrayList<>();
         boolean timedOut = false;
-        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(EXPLORER_SUBSCRIBE_AWAIT_SECONDS);
-        for (Map.Entry<String, java.util.concurrent.Future<?>> entry : pending.entrySet()) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(EXPLORER_SUBSCRIBE_AWAIT_SECONDS);
+        for (Map.Entry<String, Future<?>> entry : pending.entrySet()) {
             if (entry.getValue() == null) {
                 continue;
             }
             try {
-                entry.getValue().get(Math.max(1, deadline - System.nanoTime()), java.util.concurrent.TimeUnit.NANOSECONDS);
-            } catch (java.util.concurrent.TimeoutException e) {
+                entry.getValue().get(Math.max(1, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+            } catch (TimeoutException e) {
                 timedOut = true;
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();

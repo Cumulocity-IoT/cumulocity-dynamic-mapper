@@ -32,6 +32,7 @@ import java.util.concurrent.Executors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
 import com.cumulocity.rest.representation.reliable.notification.NotificationSubscriptionRepresentation;
 import com.cumulocity.sdk.client.SDKException;
@@ -77,7 +78,7 @@ class ManagementSubscriptionClientAckTest {
     }
 
     private AckOutcome outcome(ProcessingResultWrapper<?> wrapper) {
-        return ProcessingResultHelper.awaitOutcome(wrapper, "t1", "CREATE", org.slf4j.LoggerFactory.getLogger("test"),
+        return ProcessingResultHelper.awaitOutcome(wrapper, "t1", "CREATE", LoggerFactory.getLogger("test"),
                 10_000L);
     }
 

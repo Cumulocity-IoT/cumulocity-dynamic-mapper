@@ -34,7 +34,10 @@ import static org.mockito.Mockito.when;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -368,8 +371,8 @@ class ServiceConfigurationServiceTest {
         // classpath happened to enumerate it first.
         Map<TemplateType, Long> defaultsPerType = configuration.getCodeTemplates().values().stream()
                 .filter(t -> t.defaultTemplate)
-                .collect(java.util.stream.Collectors.groupingBy(t -> t.templateType,
-                        java.util.stream.Collectors.counting()));
+                .collect(Collectors.groupingBy(t -> t.templateType,
+                        Collectors.counting()));
         defaultsPerType.forEach((type, count) ->
                 assertEquals(1L, count, "more than one @defaultTemplate for " + type));
 
@@ -530,7 +533,7 @@ class ServiceConfigurationServiceTest {
      */
     @Test
     void refreshSystemTemplateReplacesAStaleStoredCopy() {
-        Map<String, CodeTemplate> templates = new java.util.HashMap<>();
+        Map<String, CodeTemplate> templates = new HashMap<>();
         templates.put(TemplateType.SYSTEM.name(),
                 storedTemplate(TemplateType.SYSTEM,
                         "const RepairStrategy = Java.type('dynamic.mapper.processor.model.RepairStrategy');",
@@ -553,7 +556,7 @@ class ServiceConfigurationServiceTest {
     @Test
     void refreshSystemTemplateLeavesSharedCodeAlone() {
         String customerCode = "// my very important shared helper\nfunction mine() { return 42; }";
-        Map<String, CodeTemplate> templates = new java.util.HashMap<>();
+        Map<String, CodeTemplate> templates = new HashMap<>();
         templates.put(TemplateType.SYSTEM.name(),
                 storedTemplate(TemplateType.SYSTEM, "stale", true, true));
         templates.put(TemplateType.SHARED.name(),
@@ -569,7 +572,7 @@ class ServiceConfigurationServiceTest {
 
     @Test
     void refreshSystemTemplateReportsNoChangeWhenAlreadyCurrent() {
-        Map<String, CodeTemplate> templates = new java.util.HashMap<>();
+        Map<String, CodeTemplate> templates = new HashMap<>();
         templates.put(TemplateType.SYSTEM.name(), storedTemplate(TemplateType.SYSTEM, "stale", true, true));
         ServiceConfiguration config = configWith(templates);
 
@@ -580,7 +583,7 @@ class ServiceConfigurationServiceTest {
 
     @Test
     void refreshSystemTemplateInstallsTheTemplateWhenNoneIsStored() {
-        ServiceConfiguration config = configWith(new java.util.HashMap<>());
+        ServiceConfiguration config = configWith(new HashMap<>());
 
         assertTrue(loader.refreshSystemTemplate(config));
         assertNotNull(config.getCodeTemplates().get(TemplateType.SYSTEM.name()));
@@ -597,7 +600,7 @@ class ServiceConfigurationServiceTest {
     void refreshSystemTemplateDoesNotTouchOtherInternalTemplates() {
         // The per-transformation sample templates are starting points users copy from; only the
         // SYSTEM preamble is refreshed here.
-        Map<String, CodeTemplate> templates = new java.util.HashMap<>();
+        Map<String, CodeTemplate> templates = new HashMap<>();
         templates.put(TemplateType.SYSTEM.name(), storedTemplate(TemplateType.SYSTEM, "stale", true, true));
         templates.put(TemplateType.INBOUND_SMART_FUNCTION.name(),
                 storedTemplate(TemplateType.INBOUND_SMART_FUNCTION, "sample inbound", true, true));
@@ -832,8 +835,8 @@ class ServiceConfigurationServiceTest {
 
     @SuppressWarnings("unchecked")
     private void callForTenantRunsTheCallable() {
-        when(subscriptionsService.callForTenant(any(String.class), any(java.util.concurrent.Callable.class)))
-                .thenAnswer(inv -> ((java.util.concurrent.Callable<?>) inv.getArgument(1)).call());
+        when(subscriptionsService.callForTenant(any(String.class), any(Callable.class)))
+                .thenAnswer(inv -> ((Callable<?>) inv.getArgument(1)).call());
     }
 
     @Test

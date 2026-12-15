@@ -33,6 +33,7 @@ import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -46,7 +47,7 @@ import dynamic.mapper.util.MappingLogContext;
 
 class MappingResolverServiceLogTest {
 
-    private final Logger logger = (Logger) org.slf4j.LoggerFactory.getLogger(MappingResolverService.class);
+    private final Logger logger = (Logger) LoggerFactory.getLogger(MappingResolverService.class);
     private ListAppender<ILoggingEvent> appender;
     private Level previousLevel;
 
