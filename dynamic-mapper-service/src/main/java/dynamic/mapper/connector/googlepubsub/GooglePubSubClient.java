@@ -326,17 +326,6 @@ public class GooglePubSubClient extends AConnectorClient {
         sendSubscriptionEvents(topic, "Unsubscribed");
     }
 
-    /**
-     * Process an inbound Pub/Sub message: build a {@link ConnectorMessage}, dispatch it through the
-     * inbound pipeline, and ack or nack based on the result and configured QoS.
-     * <ul>
-     *   <li>QoS 0 (at-most-once): ack immediately before processing.</li>
-     *   <li>QoS &gt; 0 (at-least-once): ack once the pipeline settled the message; nack on a retry-worthy
-     *       failure so the message is redelivered, and drop it after {@code maxProcessingAttempts}
-     *       failures.</li>
-     * </ul>
-     * Package-private to allow unit testing without a live Pub/Sub client.
-     */
     /** Pub/Sub message attributes as {@code attribute.<name>} transport metadata, plus the ordering key. */
     static java.util.Map<String, String> pubSubMetadata(PubsubMessage message) {
         dynamic.mapper.connector.core.callback.TransportMetadata metadata =
@@ -349,6 +338,17 @@ public class GooglePubSubClient extends AConnectorClient {
         return metadata.build();
     }
 
+    /**
+     * Process an inbound Pub/Sub message: build a {@link ConnectorMessage}, dispatch it through the
+     * inbound pipeline, and ack or nack based on the result and configured QoS.
+     * <ul>
+     *   <li>QoS 0 (at-most-once): ack immediately before processing.</li>
+     *   <li>QoS &gt; 0 (at-least-once): ack once the pipeline settled the message; nack on a retry-worthy
+     *       failure so the message is redelivered, and drop it after {@code maxProcessingAttempts}
+     *       failures.</li>
+     * </ul>
+     * Package-private to allow unit testing without a live Pub/Sub client.
+     */
     void processPubSubMessage(PubsubMessage message, AckReplyConsumer consumer,
             String topic, Qos qos) {
         try (TenantLogContext ignored = TenantLogContext.open(tenant)) {

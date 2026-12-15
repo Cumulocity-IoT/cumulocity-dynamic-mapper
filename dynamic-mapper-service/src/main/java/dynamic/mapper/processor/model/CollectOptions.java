@@ -24,9 +24,8 @@ package dynamic.mapper.processor.model;
 /**
  * Public API for Java extensions: the completion conditions of {@code JavaExtensionContext.collectNative}.
  * Build them with {@link #count}, {@link #keys} or {@link #onLast}, optionally with {@link #withMaxAgeSeconds}.
- */
-/**
- * When a group is complete. Any one condition that holds hands the group out; at least one must be given.
+ *
+ * <p>When a group is complete: any one condition that holds hands the group out; at least one must be given.</p>
  *
  * @param count         complete at this many distinct items, or {@code null}
  * @param keys          complete when all of these item keys are present, or {@code null}

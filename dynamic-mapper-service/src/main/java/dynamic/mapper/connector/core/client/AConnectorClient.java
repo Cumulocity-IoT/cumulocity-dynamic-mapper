@@ -728,9 +728,6 @@ public abstract class AConnectorClient {
         this.dispatcher = dispatcher;
     }
 
-    /**
-     * Initialize managers
-     */
     /** Set while a throwaway client for a connection test is being constructed on this thread. */
     private static final ThreadLocal<Boolean> PROBE_CONSTRUCTION = ThreadLocal.withInitial(() -> false);
 
@@ -760,6 +757,9 @@ public abstract class AConnectorClient {
         }
     }
 
+    /**
+     * Initialize managers
+     */
     protected void initializeManagers() {
         this.explorerListeners = new ExplorerListenerRegistry(tenant, "inbound");
         this.outboundExplorerListeners = new ExplorerListenerRegistry(tenant, "outbound");

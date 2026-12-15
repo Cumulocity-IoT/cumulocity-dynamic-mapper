@@ -170,19 +170,18 @@ public class NotificationConnectionManager {
     private final Set<String> failedDeviceConnects = ConcurrentHashMap.newKeySet();
 
     /**
-     * Create a subscriber token for EXPLORER_DEVICE_SUBSCRIPTION and open a WebSocket
-     * so the explorer session receives Notification 2.0 events for the subscribed device.
-     * Prefers a non-TEST dispatcher so that the WebSocket callback processes notifications
-     * normally — TEST connector dispatchers skip live notifications (early-return guard in
-     * OutboundMessageDispatcher.onNotification) and would silently drop all events.
-     */
-    /**
      * Explorer sessions are interactive: a session start must answer within a few seconds, so the connect is
      * bounded much tighter than for connectors (a 409 is retried at most three times, roughly 20 seconds in total).
      */
     private static final ConnectOptions EXPLORER_CONNECT_OPTIONS = new ConnectOptions(new int[] { 1, 2, 5 }, 5, false);
 
     /**
+     * Create a subscriber token for EXPLORER_DEVICE_SUBSCRIPTION and open a WebSocket
+     * so the explorer session receives Notification 2.0 events for the subscribed device.
+     * Prefers a non-TEST dispatcher so that the WebSocket callback processes notifications
+     * normally — TEST connector dispatchers skip live notifications (early-return guard in
+     * OutboundMessageDispatcher.onNotification) and would silently drop all events.
+     *
      * @param connectionIssue receives a description when the session's WebSocket is lost later on, and
      *                        {@code null} once the periodic reconnect has opened it again
      * @return {@code null} when the WebSocket is open, otherwise why it could not be opened. The session

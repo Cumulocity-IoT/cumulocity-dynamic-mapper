@@ -958,6 +958,16 @@ public class HttpPollingConnector extends AConnectorClient {
         return builder.build();
     }
 
+    /** The URL the poll request for {@code topic} was sent to: the followed Link, or base URL plus topic path. */
+    private URI requestUri(String topic, URI followedLink) {
+        if (followedLink != null) {
+            return followedLink;
+        }
+        String base = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
+        return org.springframework.web.util.UriComponentsBuilder.fromUriString(base)
+                .path(HttpPollingRequestHelper.topicPath(topic)).build().encode().toUri();
+    }
+
     /**
      * @param topic       the mapping topic this poll is for — appended to {@link #baseUrl} as the
      *                    request path (see {@link #topicPath}), the same convention the Default
@@ -971,16 +981,6 @@ public class HttpPollingConnector extends AConnectorClient {
      *                    this URI directly instead of {@link #baseUrl} + path + {@code queryParams}
      *                    — the server already handed back the complete next-page URL.
      */
-    /** The URL the poll request for {@code topic} was sent to: the followed Link, or base URL plus topic path. */
-    private URI requestUri(String topic, URI followedLink) {
-        if (followedLink != null) {
-            return followedLink;
-        }
-        String base = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
-        return org.springframework.web.util.UriComponentsBuilder.fromUriString(base)
-                .path(HttpPollingRequestHelper.topicPath(topic)).build().encode().toUri();
-    }
-
     private Mono<ResponseEntity<String>> executeGet(String topic, Map<String, String> queryParams, URI absoluteUri) {
         WebClient.RequestHeadersSpec<?> request;
         if (absoluteUri != null) {

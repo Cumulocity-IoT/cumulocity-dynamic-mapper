@@ -54,13 +54,6 @@ public class FilterInboundProcessor extends BaseProcessor {
     }
 
     /**
-     * Registers {@code $isDuplicate(key, windowSeconds)} for the mapping filter (issue #692).
-     *
-     * <p>It returns true if the same key was seen for this mapping less than {@code windowSeconds} ago, so a
-     * mapping drops repeats with {@code $not($isDuplicate(deviceId & "|" & time, 60))}. The check fails open:
-     * a missing key or an invalid window returns false and logs a warning. Test runs never record a key.</p>
-     */
-    /**
      * Registers {@code $isWillMessage()} for the mapping filter: true for the will message the MQTT Service
      * publishes when a device disconnects unexpectedly, false for every other message and connector.
      * {@code $isWillMessage()} selects will messages, {@code $not($isWillMessage())} excludes them.
@@ -73,6 +66,13 @@ public class FilterInboundProcessor extends BaseProcessor {
         });
     }
 
+    /**
+     * Registers {@code $isDuplicate(key, windowSeconds)} for the mapping filter (issue #692).
+     *
+     * <p>It returns true if the same key was seen for this mapping less than {@code windowSeconds} ago, so a
+     * mapping drops repeats with {@code $not($isDuplicate(deviceId & "|" & time, 60))}. The check fails open:
+     * a missing key or an invalid window returns false and logs a warning. Test runs never record a key.</p>
+     */
     private void registerIsDuplicate(Jsonata expression, ProcessingContext<Object> context) {
         Mapping mapping = context.getMapping();
         String tenant = context.getTenant();
