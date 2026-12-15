@@ -55,6 +55,13 @@ public class ConnectorMessage {
 
     private Boolean sendPayload;
 
+    /**
+     * True if the connector knows the message is the will message of a device that disconnected unexpectedly.
+     * Set by the MQTT Service callback only, from the Pulsar property {@code tx.lastWillMessage}; a separate
+     * field because {@link #metadata} is capped and carries untrusted properties of any Pulsar connector.
+     */
+    private Boolean willMessage;
+
     /** True for a message created by the mapping editor's test panel (Dry Run or Live Test). */
     private Boolean testRun;
 
