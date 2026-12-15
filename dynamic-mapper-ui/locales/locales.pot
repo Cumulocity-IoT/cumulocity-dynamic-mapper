@@ -2129,7 +2129,7 @@ msgstr ""
 msgid "Optional YAML parameter passed to the extension."
 msgstr ""
 
-msgid "Optional. To drop repeated messages, use $not($isDuplicate(key, seconds)), for example $not($isDuplicate(deviceId & \"|\" & time, 60))."
+msgid "Optional. To drop repeated messages, use $not($isDuplicate(key, seconds)), for example $not($isDuplicate(deviceId & \"|\" & time, 60)). With the MQTT Service, $isWillMessage() matches the will message of a device."
 msgstr ""
 
 msgid "Or switch on Collected log to search the whole stored range."

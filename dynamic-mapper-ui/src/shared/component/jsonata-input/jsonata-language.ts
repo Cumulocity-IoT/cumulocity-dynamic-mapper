@@ -116,6 +116,14 @@ export const DYNAMIC_MAPPER_FUNCTIONS: readonly JsonataFunction[] = [
       'Inbound execution filter only. True if the same key was seen for this mapping less than `windowSeconds` ago ' +
       '(1 to 3600), so a filter drops repeats with `$not($isDuplicate(deviceId & "|" & time, 60))`. ' +
       'The editor always evaluates it as false, because it has no message history.'
+  },
+  {
+    name: 'isWillMessage',
+    signature: '$isWillMessage()',
+    doc:
+      'Inbound execution filter only. True for the will message the MQTT Service publishes when a device ' +
+      'disconnects unexpectedly, false for every other message. Use `$isWillMessage()` to handle only will messages, ' +
+      '`$not($isWillMessage())` to ignore them. The editor always evaluates it as false.'
   }
 ];
 

@@ -506,6 +506,7 @@ export class MappingService {
     const expression = this.JSONATA(path);
     if (allowDeduplication) {
       expression.registerFunction('isDuplicate', () => false);
+      expression.registerFunction('isWillMessage', () => false);
     }
     return expression;
   }

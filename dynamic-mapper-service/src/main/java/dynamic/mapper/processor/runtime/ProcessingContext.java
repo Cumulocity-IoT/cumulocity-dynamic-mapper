@@ -218,6 +218,9 @@ public class ProcessingContext<O> implements AutoCloseable {
     /** Broker metadata of the inbound message (Kafka headers, Pulsar properties, ...); may be null. */
     private Map<String, String> transportMetadata;
 
+    /** True if the MQTT Service published this message as the will message of a device that disconnected unexpectedly. */
+    private boolean willMessage;
+
     private String sourceId;
 
     private String externalId;

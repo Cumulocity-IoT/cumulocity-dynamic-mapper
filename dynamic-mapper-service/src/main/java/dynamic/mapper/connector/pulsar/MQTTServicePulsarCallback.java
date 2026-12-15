@@ -46,6 +46,8 @@ import lombok.extern.slf4j.Slf4j;
  *   <li>Separates the internal Pulsar topic ({@code towardsDeviceTopic}) from the
  *       MQTT topic carried as a message property</li>
  *   <li>Exponential timeout scaling on retransmission</li>
+ *   <li>Will messages (Pulsar property {@code tx.lastWillMessage}) are delivered like any other message;
+ *       the inbound filter function {@code $isWillMessage()} lets a mapping select or exclude them</li>
  *   <li>JS CPU-timeout early-cancellation guard ({@code cancellationRequested})</li>
  * </ul>
  */
@@ -55,6 +57,12 @@ public class MQTTServicePulsarCallback extends AbstractPulsarCallback {
     public MQTTServicePulsarCallback(String tenant, ServiceRegistry serviceRegistry,
             GenericMessageCallback callback, String connectorIdentifier, String connectorName) {
         super(tenant, serviceRegistry, callback, connectorIdentifier, connectorName);
+    }
+
+    /** True if the MQTT Service marked the message as a device's will message; absent or "false" means regular. */
+    static boolean isWillMessage(Message<?> message) {
+        String value = message.getProperty(MQTTServicePulsarClient.PULSAR_PROPERTY_LAST_WILL_MESSAGE);
+        return value != null && !"false".equalsIgnoreCase(value.trim());
     }
 
     @Override
@@ -73,6 +81,10 @@ public class MQTTServicePulsarCallback extends AbstractPulsarCallback {
                     .sendPayload(true)
                     .connectorIdentifier(connectorIdentifier)
                     .payload(payloadBytes)
+                    // all Pulsar properties (MQTT 5 user properties, tx.lastWillMessage, ...) as property.<name>;
+                    // a mapping filter tells will messages apart with $isWillMessage()
+                    .metadata(PulsarCallback.pulsarMetadata(message))
+                    .willMessage(isWillMessage(message))
                     .build();
 
             if (serviceConfiguration().getLogPayload()) {
