@@ -308,7 +308,8 @@ export function registerJsonataLanguage(monaco: typeof Monaco): Promise<void> {
           kind: monaco.languages.CompletionItemKind.Function,
           detail: fn.signature,
           documentation: fn.doc,
-          insertText: '$' + fn.name + '($0)',
+          // In snippet syntax a bare `$abs` is a variable reference and expands to nothing, so escape the `$`.
+          insertText: '\\$' + fn.name + '($0)',
           insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
           range
         }));
