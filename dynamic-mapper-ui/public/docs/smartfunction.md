@@ -937,15 +937,15 @@ publish to a fixed topic (OUT-05 and OUT-07). Use the same split in your own map
 | Sample | Shows | Related section |
 |--------|-------|-----------------|
 | IN-01 | One measurement, `context.getClientId()`, `context.getConfig()` | [Context methods](#metadata) |
-| IN-02 | Device id from the topic, enrich from the inventory with `context.getManagedObjectByExternalId()` | [Context methods](#metadata) |
-| IN-03 | Create the device with type, name, fragments and groups | [Metadata properties](#metadata) |
+| IN-02 | Device id from the topic, enrich from the inventory with `context.getManagedObjectByExternalId()`, drop readings with a bad quality flag | [Context methods](#metadata) |
+| IN-03 | Create the device with type, name, fragments, groups, firmware and position; battery and signal as extra series | [Metadata properties](#metadata) |
 | IN-04 | Measurement or event, `context.setState()` and `getState()` | [Flow state](/c8y-pkg-dynamic-mapper/introduction/flow-state) |
 | IN-05 | Many measurements from CSV text | [Code Templates](/c8y-pkg-dynamic-mapper/node3/codeTemplate/INBOUND_SMART_FUNCTION) |
 | IN-06 | Device id from the topic, route to the parent device with `sourceId`, look the parent up with `context.getManagedObject()` | [Metadata properties](#metadata) |
-| IN-07 | Per-device running statistics with state | [Flow state](/c8y-pkg-dynamic-mapper/introduction/flow-state) |
+| IN-07 | Per-device running statistics with state, skip readings during calibration | [Flow state](/c8y-pkg-dynamic-mapper/introduction/flow-state) |
 | IN-08 | Alarm with severity from a numeric level, `context.addWarning()` | [Metadata properties](#metadata) |
 | IN-09 | Update an existing device (`managedObject`) | [Metadata properties](#metadata) |
-| IN-10 | Create an operation from a broker message | [Metadata properties](#metadata) |
+| IN-10 | Create an operation from a broker message: a named command with parameters, or a plain text | [Metadata properties](#metadata) |
 | IN-11 | Custom routing to a tenant microservice | [Routing to a microservice](#sf-custom-routing) |
 | IN-12 | Decode a protobuf payload (Any Payload) | [Payload types](/c8y-pkg-dynamic-mapper/introduction/payload-types) |
 | IN-13 | Sparkplug B metrics to measurements | [Sparkplug B](/c8y-pkg-dynamic-mapper/introduction/sparkplugb) |
