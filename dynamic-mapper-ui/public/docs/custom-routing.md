@@ -88,6 +88,11 @@ same tenant credentials.
 The `action` field controls the HTTP method: `"create"` → POST, `"update"` → PUT, `"patch"` → PATCH, `"delete"` →
 DELETE.
 
+**Testing.** A Dry Run shows the request without calling the microservice. A Live Test calls it, with the data of
+the test payload, and shows the answer as the response. An outbound Live Test needs no connector for a custom route.
+The Service logs name the route: `Generated 1 requests from flow result (custom route: POST /service/...)` and,
+when it is called, `Custom route called (1/1): POST /service/...`.
+
 :::important Important: `targetPath` restriction
 `targetPath` must always begin with `/service/`. The mapper enforces this at runtime and throws a
 `ProcessingException` for any other path. This ensures only microservices subscribed to the same Cumulocity tenant

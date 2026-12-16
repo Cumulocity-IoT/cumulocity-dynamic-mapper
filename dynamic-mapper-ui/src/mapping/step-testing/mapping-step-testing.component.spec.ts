@@ -289,6 +289,15 @@ describe('MappingStepTestingComponent – device does not exist (Dry Run)', () =
       component.mapping().direction = Direction.OUTBOUND;
     });
 
+    it('says a custom route called the microservice, not that a message was published', () => {
+      const text = component.describeSendResult({
+        success: true, errors: [],
+        requests: [{ api: 'CUSTOM', method: 'POST', pathCumulocity: '/service/my-processor/execute' } as DynamicMapperRequest]
+      });
+      expect(text).toBe('Live test successful: called the microservice route POST /service/my-processor/execute. '
+        + 'The answer is shown as the response.');
+    });
+
     it('names the connectors the message went through', () => {
       const text = component.describeSendResult(published({ publishedConnectors: ['Hive', 'Remote Pulsar'] }));
       expect(text).toBe('Live test successful: published 1 message to topic measurements/x.\n'

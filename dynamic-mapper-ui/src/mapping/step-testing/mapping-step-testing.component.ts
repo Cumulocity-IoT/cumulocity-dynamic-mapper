@@ -610,9 +610,14 @@ export class MappingStepTestingComponent implements OnInit, OnDestroy {
     return text;
   }
 
-  /** An outbound Live Test publishes to the broker; it does not create anything in Cumulocity. */
+  /** An outbound Live Test publishes to the broker, or calls a microservice for a custom route; it creates nothing in Cumulocity. */
   private describePublishResult(result: TestResult): string {
     const requests = result.requests ?? [];
+    // Custom routing calls a microservice of the tenant; nothing is published to a broker.
+    if (requests.length > 0 && requests.every(r => r.api === 'CUSTOM')) {
+      const calls = requests.map(r => `${r.method ?? 'POST'} ${r.pathCumulocity ?? ''}`.trim()).join(', ');
+      return this.t(gettext('Live test successful: called the microservice route {{calls}}. The answer is shown as the response.'), { calls });
+    }
     const topic = requests[0]?.publishTopic;
     let text: string;
     if (requests.length === 1) {

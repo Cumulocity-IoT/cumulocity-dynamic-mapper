@@ -217,6 +217,57 @@ class SendOutboundProcessorTest {
                 "the reason each connector was skipped must reach the user, not only the log");
     }
 
+    private static DynamicMapperRequest customRequest() {
+        return DynamicMapperRequest.builder()
+                .predecessor(-1)
+                .api(API.CUSTOM)
+                .pathCumulocity("/service/my-processor/execute")
+                .request("{\"deviceId\":\"d1\",\"command\":\"reboot\"}")
+                .build();
+    }
+
+    @Test
+    void liveTest_callsTheMicroserviceForACustomRouteAndNeedsNoConnector() throws Exception {
+        useLiveTestContext();
+        context.setRequests(List.of(customRequest()));
+
+        processor.process(context, TEST_CONNECTOR);
+
+        verify(c8yAgent).createMEAO(same(context), eq(0));
+        verify(connectorRegistry, never()).getClientsForTenant(any());
+        assertFalse(context.hasError(), "a custom route needs no connector, so none may be reported missing");
+    }
+
+    @Test
+    void liveTest_aFailingMicroserviceCallIsReportedAndDoesNotAddAMissingConnectorError() throws Exception {
+        useLiveTestContext();
+        DynamicMapperRequest custom = customRequest();
+        context.setRequests(List.of(custom));
+        when(c8yAgent.createMEAO(same(context), eq(0))).thenThrow(new RuntimeException("HTTP 400 Bad Request"));
+
+        processor.process(context, TEST_CONNECTOR);
+
+        assertNotNull(custom.getError());
+        assertEquals(1, context.getErrors().size());
+        assertTrue(context.getErrors().get(0).getMessage().contains("/service/my-processor/execute"));
+    }
+
+    @Test
+    void liveTest_callsTheCustomRouteAndPublishesTheOtherRequestsThroughTheConnector() throws Exception {
+        useLiveTestContext();
+        DynamicMapperRequest broker = DynamicMapperRequest.builder().predecessor(-1).api(API.MEASUREMENT)
+                .request("{\"value\":1}").build();
+        context.setRequests(List.of(customRequest(), broker));
+        AConnectorClient publishing = realClient("Broker B", true, true);
+        when(connectorRegistry.getClientsForTenant(TEST_TENANT)).thenReturn(Map.of("b", publishing));
+
+        processor.process(context, TEST_CONNECTOR);
+
+        verify(c8yAgent).createMEAO(same(context), eq(0));
+        verify(publishing).publishMEAO(context);
+        assertFalse(context.hasError());
+    }
+
     @Test
     void liveTest_publishesAnInactiveMappingThatIsDeployed() throws Exception {
         useLiveTestContext();

@@ -1533,6 +1533,9 @@ msgstr ""
 msgid "Live Test sends the result to Cumulocity using a test device registered as \"d11r_liveTest_\" + the external id, so the real device is never touched, and needs a mapping that uses an external id and a Dry Run result."
 msgstr ""
 
+msgid "Live test successful: called the microservice route {{calls}}. The answer is shown as the response."
+msgstr ""
+
 msgid "Live test successful: created {{noun}} {{id}} on device {{deviceId}}{{externalId}}."
 msgstr ""
 

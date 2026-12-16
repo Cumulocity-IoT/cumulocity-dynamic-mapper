@@ -1612,6 +1612,9 @@ msgstr ""
 msgid "Live Test uses the saved connector selection; your unsaved changes in the Connector tab are not applied. Save to apply them."
 msgstr ""
 
+msgid "Live test successful: called the microservice route {{calls}}. The answer is shown as the response."
+msgstr ""
+
 msgid "Live test successful: created {{noun}} on device {{deviceId}}{{externalId}}."
 msgstr ""
 

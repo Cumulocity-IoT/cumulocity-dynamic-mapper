@@ -32,6 +32,8 @@ export interface DynamicMapperRequest {
   method?: string;
   api?: string;
   publishTopic?: string;
+  /** Custom routing (api CUSTOM): the microservice path that is called, e.g. /service/my-processor/execute. */
+  pathCumulocity?: string;
   sourceId?: string;
   externalId?: string;
   externalIdType?: string;

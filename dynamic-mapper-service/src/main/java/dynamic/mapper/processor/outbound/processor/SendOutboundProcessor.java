@@ -234,32 +234,7 @@ public class SendOutboundProcessor extends BaseProcessor {
                 return false;
             }
 
-            // Route API.CUSTOM requests via C8YAgent (HTTP POST to Cumulocity microservice endpoint).
-            // Broker connectors cannot publish to REST endpoints — CUSTOM requests carry a
-            // pathCumulocity (/service/…) but no broker topic.
-            for (int i = 0; i < requests.size(); i++) {
-                var req = requests.get(i);
-                if (req != null && API.CUSTOM.equals(req.getApi())) {
-                    try {
-                        c8yAgent.createMEAO(context, i);
-                        log.info("{} - Custom route called ({}/{}): {}",
-                                tenant, i + 1, requests.size(), CustomRoute.describe(req));
-                    } catch (Exception e) {
-                        log.error("{} - Failed to execute CUSTOM request ({}/{}): {}",
-                                tenant, i + 1, requests.size(), e.getMessage(), e);
-                        req.setError(e);
-                        // Also record on the shared context — process()'s hasError() check
-                        // (which drives the FAILED/SUCCESSFUL operation auto-ack) only looks at
-                        // context.getErrors(), not per-request errors, so without this a failed
-                        // CUSTOM request would be silently acked as SUCCESSFUL.
-                        context.addError(e instanceof ProcessingException ? (ProcessingException) e
-                                : new ProcessingException(
-                                        String.format("%s - Error executing CUSTOM request: %s", tenant,
-                                                e.getMessage()),
-                                        e));
-                    }
-                }
-            }
+            routeCustomRequests(context, tenant);
 
             // Publish all remaining (broker-type) requests via the connector.
             // Connector implementations skip API.CUSTOM via supportsRequestAPI().
@@ -288,17 +263,57 @@ public class SendOutboundProcessor extends BaseProcessor {
     }
 
     /**
-     * Publish to all real (non-TEST) connectors that have the mapping deployed and are connected.
-     * Used for an outbound live test so the payload reaches the actual broker.
+     * Calls every API.CUSTOM request of the context: an HTTP call to a microservice of the tenant. Broker connectors
+     * cannot publish to REST endpoints, so they skip these requests (supportsRequestAPI). A failed call is recorded on
+     * the request and on the shared context: process()'s hasError() check, which drives the FAILED/SUCCESSFUL
+     * operation auto-ack, looks only at context.getErrors(), so without it a failed call would be acked SUCCESSFUL.
+     *
+     * @return the number of custom routes that were called successfully
      */
+    private int routeCustomRequests(ProcessingContext<Object> context, String tenant) {
+        var requests = context.getRequests();
+        int called = 0;
+        for (int i = 0; i < requests.size(); i++) {
+            var req = requests.get(i);
+            if (req == null || !API.CUSTOM.equals(req.getApi())) {
+                continue;
+            }
+            try {
+                c8yAgent.createMEAO(context, i);
+                called++;
+                log.info("{} - Custom route called ({}/{}): {}",
+                        tenant, i + 1, requests.size(), CustomRoute.describe(req));
+            } catch (Exception e) {
+                log.error("{} - Failed to call custom route ({}/{}): {}: {}",
+                        tenant, i + 1, requests.size(), CustomRoute.describe(req), e.getMessage(), e);
+                req.setError(e);
+                context.addError(e instanceof ProcessingException ? (ProcessingException) e
+                        : new ProcessingException(String.format("%s - Error calling custom route %s: %s", tenant,
+                                CustomRoute.describe(req), e.getMessage()), e));
+            }
+        }
+        return called;
+    }
+
     /** What a custom route would have called, for the "not sending" line; empty when there is none. */
     private static String customRouteNotCalled(java.util.List<dynamic.mapper.model.DynamicMapperRequest> requests) {
         var calls = CustomRoute.describeAll(requests);
         return calls.isEmpty() ? "" : " (custom route not called: " + String.join(", ", calls) + ")";
     }
 
+    /**
+     * Publish to all real (non-TEST) connectors that have the mapping deployed and are connected.
+     * Used for an outbound live test so the payload reaches the actual broker.
+     */
     private void publishToRealConnectors(ProcessingContext<Object> context, String tenant) {
         Mapping mapping = context.getMapping();
+        // A custom route is a call to a microservice of this tenant, not a publish: it is called here too, so a
+        // Live Test shows what the microservice answers. It needs no connector.
+        routeCustomRequests(context, tenant);
+        if (context.getRequests().stream().allMatch(r -> r != null && API.CUSTOM.equals(r.getApi()))) {
+            return;
+        }
+
         Map<String, AConnectorClient> allClients;
         try {
             allClients = connectorRegistry.getClientsForTenant(tenant);
@@ -308,15 +323,6 @@ public class SendOutboundProcessor extends BaseProcessor {
             context.addError(new ProcessingException(
                     "The connectors could not be looked up, so nothing was published: " + e.getMessage(), e));
             return;
-        }
-
-        // A test send publishes through the connectors only. A custom route is a call to a microservice, which a test
-        // never makes, so the run would look successful while the microservice got nothing. Say so.
-        for (String call : CustomRoute.describeAll(context.getRequests())) {
-            log.warn("{} - Custom route not called in an outbound test: {}", tenant, call);
-            context.getWarnings().add(String.format(
-                    "Custom route %s was not called: an outbound test publishes to connectors and never calls a microservice.",
-                    call));
         }
 
         int publishCount = 0;
