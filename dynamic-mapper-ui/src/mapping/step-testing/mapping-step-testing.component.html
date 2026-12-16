@@ -132,7 +132,7 @@
                   @let entry = toLogEntry(line);
                   <div [class]="'log-line log-' + entry.level">
                     <span class="log-tag" aria-hidden="true">{{ entry.tag }}</span>
-                    <span class="visually-hidden">{{ entry.level }}: </span>{{ entry.text }}
+                    <span class="sr-only">{{ entry.level }}: </span><span class="log-text">{{ entry.text }}</span>
                   </div>
                 }
               } @else if (testingModel.results?.length) {

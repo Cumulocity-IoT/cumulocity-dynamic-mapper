@@ -171,8 +171,20 @@ d11r-mapping-template-step {
 }
 
 .log-line {
+  display: flex;
   line-height: 1.5;
   padding: 1px 0;
+}
+
+/* One log entry may hold several sentences separated by newlines; wrapped lines align under the text, not the tag. */
+.log-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: pre-wrap;
+}
+
+.log-tag {
+  flex: none;
 }
 
 .log-debug {

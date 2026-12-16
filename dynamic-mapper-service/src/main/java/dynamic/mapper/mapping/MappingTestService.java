@@ -309,7 +309,14 @@ public class MappingTestService {
                     // so we reconstruct the warning here as a reliable fallback.
                     if (result.getWarnings().isEmpty() && result.getRequests().isEmpty()) {
                         String filterExpression = mapping.getFilterMapping();
-                        if (filterExpression != null && !filterExpression.isEmpty()) {
+                        if (mapping.getDirection() == Direction.OUTBOUND) {
+                            // An outbound test hands the mapping straight to the pipeline: neither filterMapping
+                            // nor filterInventory is evaluated, so blaming the filter would be wrong.
+                            result.getWarnings().add("The mapping produced no request for this payload. The "
+                                    + "filters (message filter, inventory filter) are not applied in a test of an "
+                                    + "outbound mapping; check the Smart Function or transformation result and "
+                                    + "the service log.");
+                        } else if (filterExpression != null && !filterExpression.isEmpty()) {
                             result.getWarnings().add("Payload will be ignored due to filter: " + filterExpression);
                         }
                     }

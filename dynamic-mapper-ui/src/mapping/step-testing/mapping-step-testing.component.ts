@@ -593,7 +593,7 @@ export class MappingStepTestingComponent implements OnInit, OnDestroy {
 
     const more = (result.requests?.length ?? 0) - 1;
     if (more > 0) {
-      text += ' ' + (more === 1
+      text += '\n' + (more === 1
         ? this.t(gettext('1 more request sent; see "Show Next Test Result".'))
         : this.t(gettext('{{count}} more requests sent; see "Show Next Test Result".'), { count: more }));
     }
@@ -602,10 +602,10 @@ export class MappingStepTestingComponent implements OnInit, OnDestroy {
       const testDevice = result.testDeviceExternalId
         ? `${result.testDeviceId} (${testIdType}${result.testDeviceExternalId})`
         : result.testDeviceId;
-      text += ' ' + (result.testDeviceCreated === false
+      text += '\n' + (result.testDeviceCreated === false
         ? this.t(gettext('Reused test device {{testDevice}} from an earlier Live Test.'), { testDevice })
         : this.t(gettext('Test device {{testDevice}} created; remove it under Monitoring > Test device.'), { testDevice }));
-      text += ' ' + this.t(gettext('Note: the Live Test overrides the device type with "d11r_testDevice" so that test devices can be told apart from productive devices; the type from your mapping is not applied.'));
+      text += '\n' + this.t(gettext('Note: the Live Test overrides the device type with "d11r_testDevice" so that test devices can be told apart from productive devices; the type from your mapping is not applied.'));
     }
     return text;
   }
@@ -625,10 +625,10 @@ export class MappingStepTestingComponent implements OnInit, OnDestroy {
     }
     const connectors = (result.publishedConnectors ?? []).join(', ');
     if (connectors) {
-      text += ' ' + this.t(gettext('Published through connector(s): {{connectors}}.'), { connectors });
+      text += '\n' + this.t(gettext('Published through connector(s): {{connectors}}.'), { connectors });
     }
     if (this.connectorsUnsaved()) {
-      text += ' ' + this.t(gettext('Live Test uses the saved connector selection; your unsaved changes in the Connector tab are not applied. Save to apply them.'));
+      text += '\n' + this.t(gettext('Live Test uses the saved connector selection; your unsaved changes in the Connector tab are not applied. Save to apply them.'));
     }
     return text;
   }
@@ -702,7 +702,7 @@ export class MappingStepTestingComponent implements OnInit, OnDestroy {
   toLogEntry(line: string): { level: string; tag: string; text: string } {
     const level = this.getLogLevel(line);
     const tags: Record<string, string> = { error: 'ERROR', warn: 'WARN', debug: 'DEBUG', info: 'INFO', log: 'LOG' };
-    const text = line.replace(/^(JS ERROR|JS WARN|JS DEBUG|JS LOG|ERROR|WARNING|INFO):\s?/, '');
+    const text = line.replace(/^(JS ERROR|JS WARN|JS DEBUG|JS LOG|ERROR|WARNING|INFO)(:\s?|\s)/, '');
     return { level, tag: tags[level], text };
   }
 

@@ -198,6 +198,25 @@ public class FlowResultOutboundProcessor extends AbstractFlowResultProcessor {
         }
     }
 
+    /**
+     * The device id the payload itself carries at {@code path} (for example {@code source.id}), or null when it is
+     * missing, empty or the text "undefined" (a JavaScript expression that evaluated to undefined).
+     */
+    static String deviceIdFromPayload(Map<String, Object> payload, String path) {
+        Object current = payload;
+        for (String key : path.split("\\.")) {
+            if (!(current instanceof Map<?, ?> map)) {
+                return null;
+            }
+            current = map.get(key);
+        }
+        if (current == null || current instanceof Map || current instanceof Iterable) {
+            return null;
+        }
+        String id = String.valueOf(current).trim();
+        return id.isEmpty() || "undefined".equals(id) || "null".equals(id) ? null : id;
+    }
+
     @Override
     protected void handleProcessingError(Exception e, ProcessingContext<?> context, String tenant, Mapping mapping) {
         String location = describeJsLocation(e);
@@ -441,10 +460,22 @@ public class FlowResultOutboundProcessor extends AbstractFlowResultProcessor {
                 log.warn(
                         "{} - Cannot process message: the device for externalSource '{}' could not be resolved for mapping {}",
                         tenant, externalIdInfo.getExternalId(), mapping.getIdentifier());
+                context.getWarnings().add(String.format(
+                        "Message skipped: the device for externalSource '%s' could not be resolved.",
+                        externalIdInfo.getExternalId()));
                 return; // Don't create a request
+            } else if ((resolvedDeviceId = deviceIdFromPayload(payload, targetAPI.identifier)) != null) {
+                // Neither sourceId nor externalSource on the returned object: the payload already names the device
+                // (for example "source": { "id": ... } of a measurement), so use it as it is.
+                log.debug("{} - Using the device id from the payload ({}): {}", tenant, targetAPI.identifier,
+                        resolvedDeviceId);
             } else {
                 log.warn("{} - Cannot process message: no external source provided for mapping {}",
                         tenant, mapping.getIdentifier());
+                // Shown in the console of the Testing step; without it the run ends with no result and no reason.
+                context.getWarnings().add(String.format("Message skipped: the target device is unknown. The "
+                        + "returned object has neither 'sourceId' nor 'externalSource', and the payload has no "
+                        + "value at '%s' (it is missing or undefined).", targetAPI.identifier));
                 return; // Don't create a request
             }
 

@@ -291,7 +291,7 @@ describe('MappingStepTestingComponent – device does not exist (Dry Run)', () =
 
     it('names the connectors the message went through', () => {
       const text = component.describeSendResult(published({ publishedConnectors: ['Hive', 'Remote Pulsar'] }));
-      expect(text).toBe('Live test successful: published 1 message to topic measurements/x. '
+      expect(text).toBe('Live test successful: published 1 message to topic measurements/x.\n'
         + 'Published through connector(s): Hive, Remote Pulsar.');
     });
 
