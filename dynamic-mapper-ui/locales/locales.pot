@@ -11,6 +11,9 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: \n"
 
+msgid "\"{{name}}\" has unpublished edits in a draft. By default the active version that is running is exported. A draft can be incomplete and may fail validation after import."
+msgstr ""
+
 msgid "* marks a tab that still needs required input."
 msgstr ""
 
@@ -546,6 +549,9 @@ msgstr ""
 msgid "Could not open the AI assistant: {{message}}"
 msgstr ""
 
+msgid "Could not read the draft of: {{names}}. Their active version was exported instead."
+msgstr ""
+
 msgid "Could not run the server check"
 msgstr ""
 
@@ -997,6 +1003,12 @@ msgid "Export mapping"
 msgstr ""
 
 msgid "Export service configuration"
+msgstr ""
+
+msgid "Export the draft instead of the active version"
+msgstr ""
+
+msgid "Export the draft where one exists instead of the active version"
 msgstr ""
 
 msgid "Extension"
@@ -1735,6 +1747,9 @@ msgid ""
 "Use the JSONata function \"$number() to parse an hexadecimal string as a number, e.g. $number(\"0x5a75\") returns 23157."
 msgstr ""
 
+msgid "Mapping has a draft"
+msgstr ""
+
 msgid "Mapping name"
 msgstr ""
 
@@ -1760,6 +1775,9 @@ msgid "MappingTopic and MappingTopicSample do not have same structure in the Top
 msgstr ""
 
 msgid "Mappings"
+msgstr ""
+
+msgid "Mappings have drafts"
 msgstr ""
 
 msgid "Mappings reloaded"
@@ -3589,6 +3607,9 @@ msgid "{{'Mapping '}} {{ stepperConfiguration.direction| capitalCase}}"
 msgstr ""
 
 msgid "{{count}} more requests sent; see \"Show Next Test Result\"."
+msgstr ""
+
+msgid "{{count}} of {{total}} mappings have unpublished edits in a draft. By default the active versions that are running are exported. A draft can be incomplete and may fail validation after import."
 msgstr ""
 
 msgid "{{count}} subscribed before failure: {{error}}"

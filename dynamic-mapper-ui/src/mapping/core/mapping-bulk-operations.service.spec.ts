@@ -7,8 +7,8 @@ import { ConfirmationModalService } from '../../shared/service/confirmation-moda
 import { MappingBulkOperationsService } from './mapping-bulk-operations.service';
 import { MappingService } from './mapping.service';
 
-function enriched(id: string, name = `name-${id}`): MappingEnriched {
-  return { id, mapping: { id, identifier: `ident-${id}`, name } as Mapping } as MappingEnriched;
+function enriched(id: string, name = `name-${id}`, draftDirty = false): MappingEnriched {
+  return { id, mapping: { id, identifier: `ident-${id}`, name, draftDirty } as Mapping } as MappingEnriched;
 }
 
 describe('MappingBulkOperationsService', () => {
@@ -26,13 +26,14 @@ describe('MappingBulkOperationsService', () => {
       'changeActivationMapping',
       'changeDebuggingMapping',
       'deleteMapping',
-      'refreshMappings'
+      'refreshMappings',
+      'getDraft'
     ]);
     mappingService.changeActivationMapping.and.resolveTo(undefined as never);
     mappingService.changeDebuggingMapping.and.resolveTo(undefined as never);
     mappingService.deleteMapping.and.resolveTo(undefined as never);
-    alert = jasmine.createSpyObj<AlertService>('AlertService', ['success', 'warning', 'danger']);
-    confirmation = jasmine.createSpyObj<ConfirmationModalService>('ConfirmationModalService', ['confirmDeletion']);
+    alert = jasmine.createSpyObj<AlertService>('AlertService', ['success', 'warning', 'danger', 'info']);
+    confirmation = jasmine.createSpyObj<ConfirmationModalService>('ConfirmationModalService', ['confirmDeletion', 'confirmWithToggle']);
     const translate = jasmine.createSpyObj<TranslateService>('TranslateService', ['instant']);
     translate.instant.and.callFake(((key: string, params?: Record<string, unknown>) =>
       Object.entries(params ?? {}).reduce((s, [k, v]) => s.replace(`{{${k}}}`, String(v)), key)) as never);
@@ -322,14 +323,104 @@ describe('MappingBulkOperationsService', () => {
       spyOn(HTMLAnchorElement.prototype, 'dispatchEvent').and.returnValue(true);
 
       service.exportBulk(['2'], mappings$, Direction.INBOUND, grid, destroy$, setLoading);
+      await new Promise((resolve) => setTimeout(resolve));
 
-      expect(JSON.parse(await blob.text())).toEqual([{ name: 'name-2' }]);
+      expect(JSON.parse(await blob.text())).toEqual([{ name: 'name-2', draftDirty: false }]);
     });
+
+    it('does not download anything when the user cancels the draft question', fakeAsync(() => {
+      const download = spyOn(HTMLAnchorElement.prototype, 'dispatchEvent').and.returnValue(true);
+      confirmation.confirmWithToggle.and.resolveTo({ confirmed: false, toggled: false });
+      mappings$.next([enriched('1', 'a', true)]);
+
+      service.exportBulk(['1'], mappings$, Direction.INBOUND, grid, destroy$, setLoading);
+      tick(40000);
+
+      expect(download).not.toHaveBeenCalled();
+      expect(setLoading.calls.allArgs()).toEqual([[true], [false]]);
+    }));
 
     it('shows a danger alert when the list cannot be processed', () => {
       mappings$.next(null as never);
       service.exportBulk(['2'], mappings$, Direction.INBOUND, grid, destroy$, setLoading);
       expect(alert.danger).toHaveBeenCalledWith('Failed to export mappings', jasmine.any(TypeError));
+    });
+  });
+
+  describe('resolveForExport', () => {
+    it('exports active versions without a dialog when no mapping has a draft', async () => {
+      const result = await service.resolveForExport([enriched('1'), enriched('2')]);
+
+      expect(confirmation.confirmWithToggle).not.toHaveBeenCalled();
+      expect(mappingService.getDraft).not.toHaveBeenCalled();
+      expect(result.map((m) => m.id)).toEqual(['1', '2']);
+    });
+
+    it('asks once for a single mapping with a draft and exports the draft when chosen', async () => {
+      confirmation.confirmWithToggle.and.resolveTo({ confirmed: true, toggled: true });
+      mappingService.getDraft.and.resolveTo({ id: '1', name: 'draft-name', draftDirty: true } as Mapping);
+
+      const result = await service.resolveForExport([enriched('1', 'active-name', true)]);
+
+      expect(confirmation.confirmWithToggle).toHaveBeenCalledTimes(1);
+      expect(confirmation.confirmWithToggle.calls.mostRecent().args[0].message).toContain('active-name');
+      expect(result).toEqual([{ id: '1', name: 'draft-name', draftDirty: false } as Mapping]);
+    });
+
+    it('exports the active version when the active version is chosen', async () => {
+      confirmation.confirmWithToggle.and.resolveTo({ confirmed: true, toggled: false });
+
+      const result = await service.resolveForExport([enriched('1', 'active-name', true)]);
+
+      expect(mappingService.getDraft).not.toHaveBeenCalled();
+      expect(result[0].name).toBe('active-name');
+      expect(result[0].draftDirty).toBeFalse();
+    });
+
+    it('returns null and fetches nothing when the user cancels', async () => {
+      confirmation.confirmWithToggle.and.resolveTo({ confirmed: false, toggled: false });
+
+      const result = await service.resolveForExport([enriched('1', 'a', true), enriched('2')]);
+
+      expect(result).toBeNull();
+      expect(mappingService.getDraft).not.toHaveBeenCalled();
+    });
+
+    it('shows a switch that is off by default and Export / Cancel buttons', async () => {
+      confirmation.confirmWithToggle.and.resolveTo({ confirmed: true, toggled: false });
+
+      await service.resolveForExport([enriched('1', 'a', true)]);
+
+      const cfg = confirmation.confirmWithToggle.calls.mostRecent().args[0];
+      expect(cfg.toggleLabel).toBe('Export the draft instead of the active version');
+      expect(cfg.labels).toEqual({ ok: 'Export', cancel: 'Cancel' });
+    });
+
+    it('asks once for many mappings and fetches drafts only for the lines that have one', async () => {
+      confirmation.confirmWithToggle.and.resolveTo({ confirmed: true, toggled: true });
+      mappingService.getDraft.and.callFake(async (id) => ({ id, name: `draft-${id}` } as Mapping));
+
+      const result = await service.resolveForExport([enriched('1'), enriched('2', 'b', true), enriched('3', 'c', true)]);
+
+      expect(confirmation.confirmWithToggle).toHaveBeenCalledTimes(1);
+      expect(mappingService.getDraft.calls.allArgs()).toEqual([['2'], ['3']]);
+      expect(result.map((m) => m.name)).toEqual(['name-1', 'draft-2', 'draft-3']);
+      expect(result.every((m) => m.draftDirty === false)).toBeTrue();
+    });
+
+    it('falls back to the active version when the draft is gone or cannot be read', async () => {
+      confirmation.confirmWithToggle.and.resolveTo({ confirmed: true, toggled: true });
+      mappingService.getDraft.and.callFake(async (id) => {
+        if (id === '2') return null;
+        throw new Error('500');
+      });
+
+      const result = await service.resolveForExport([enriched('2', 'b', true), enriched('3', 'c', true)]);
+
+      expect(result.map((m) => m.name)).toEqual(['b', 'c']);
+      expect(alert.warning).toHaveBeenCalledOnceWith(
+        'Could not read the draft of: c. Their active version was exported instead.'
+      );
     });
   });
 });

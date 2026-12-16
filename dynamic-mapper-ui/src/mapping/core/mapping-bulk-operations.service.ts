@@ -225,11 +225,11 @@ export class MappingBulkOperationsService {
     destroy$: Subject<void>,
     setLoading: (loading: boolean) => void
   ): void {
-    this.runBulk(mappingsEnriched$, destroy$, setLoading, (ms) => {
+    this.runBulk(mappingsEnriched$, destroy$, setLoading, async (ms) => {
       try {
-        const mappings2Export = ms
-          .filter((m) => ids.includes(m.id))
-          .map((me) => me.mapping);
+        const selected = ms.filter((m) => ids.includes(m.id));
+        const mappings2Export = await this.resolveForExport(selected);
+        if (mappings2Export === null) return; // cancelled
 
         this.exportMappings(mappings2Export, direction);
       } catch (error) {
@@ -334,6 +334,80 @@ export class MappingBulkOperationsService {
           setLoading(false);
         }
       });
+  }
+
+  /**
+   * Decides which configuration of each mapping goes into an export file.
+   *
+   * A mapping line with unpublished edits has two configurations: the active one that is running
+   * and the draft. The active one is the default, because it is what runs and what
+   * another tenant should normally get. When at least one line has a draft the user decides once for
+   * the whole file (a file that mixes both states is hard to reason about) with a switch in a
+   * confirmation dialog; Cancel aborts the export. A line without a draft
+   * always exports its active configuration.
+   *
+   * The result never carries `draftDirty`: the import does not bring drafts along, so the flag
+   * would be wrong in the file.
+   *
+   * @returns the mappings to export, or null when the user cancelled the export
+   */
+  async resolveForExport(items: MappingEnriched[]): Promise<Mapping[] | null> {
+    const withDraft = items.filter((i) => i.mapping.draftDirty);
+    let useDraft = false;
+    if (withDraft.length > 0) {
+      const answer = await this.confirmationService.confirmWithToggle(
+        this.exportDraftDialog(items.length, withDraft)
+      );
+      if (!answer.confirmed) return null;
+      useDraft = answer.toggled;
+    }
+
+    const drafts = new Map<string, Mapping>();
+    if (useDraft) {
+      const failed: string[] = [];
+      await Promise.all(
+        withDraft.map(async ({ mapping }) => {
+          try {
+            const draft = await this.mappingService.getDraft(mapping.id);
+            // No draft any more (discarded or published meanwhile): the active configuration is current.
+            if (draft) drafts.set(mapping.id, draft);
+          } catch {
+            failed.push(mapping.name);
+          }
+        })
+      );
+      if (failed.length > 0) {
+        this.alertService.warning(
+          this.translateService.instant(
+            gettext('Could not read the draft of: {{names}}. Their active version was exported instead.'),
+            { names: failed.join(', ') }
+          )
+        );
+      }
+    }
+
+    return items.map(({ mapping }) => ({ ...(drafts.get(mapping.id) ?? mapping), draftDirty: false }));
+  }
+
+  private exportDraftDialog(total: number, withDraft: MappingEnriched[]) {
+    const single = total === 1;
+    const t = (key: string, params?: Record<string, unknown>) => this.translateService.instant(key, params);
+    return {
+      title: single ? t(gettext('Mapping has a draft')) : t(gettext('Mappings have drafts')),
+      message: single
+        ? t(
+            gettext('"{{name}}" has unpublished edits in a draft. By default the active version that is running is exported. A draft can be incomplete and may fail validation after import.'),
+            { name: withDraft[0].mapping.name }
+          )
+        : t(
+            gettext('{{count}} of {{total}} mappings have unpublished edits in a draft. By default the active versions that are running are exported. A draft can be incomplete and may fail validation after import.'),
+            { count: withDraft.length, total }
+          ),
+      toggleLabel: single
+        ? t(gettext('Export the draft instead of the active version'))
+        : t(gettext('Export the draft where one exists instead of the active version')),
+      labels: { ok: t(gettext('Export')), cancel: t(gettext('Cancel')) }
+    };
   }
 
   /**

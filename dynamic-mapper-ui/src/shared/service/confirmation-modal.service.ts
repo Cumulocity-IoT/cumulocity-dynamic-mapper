@@ -33,6 +33,8 @@ export interface ConfirmationConfig {
   title: string;
   /** Dialog message/content */
   message: string;
+  /** Optional switch shown under the message (off by default) */
+  toggleLabel?: string;
   /** Optional label overrides for buttons */
   labels?: {
     ok?: string;
@@ -57,7 +59,16 @@ export class ConfirmationModalService {
    * @returns Promise resolving to true if confirmed, false if cancelled
    */
   async confirm(config: ConfirmationConfig): Promise<boolean> {
+    return (await this.confirmWithToggle(config)).confirmed;
+  }
+
+  /**
+   * Like {@link confirm}, for a dialog that carries a switch (`config.toggleLabel`).
+   * @returns whether the user confirmed, and the state of the switch at that moment
+   */
+  async confirmWithToggle(config: ConfirmationConfig): Promise<{ confirmed: boolean; toggled: boolean }> {
     const initialState = {
+      toggleLabel: config.toggleLabel,
       title: config.title,
       message: config.message,
       labels: {
@@ -73,10 +84,11 @@ export class ConfirmationModalService {
 
     try {
       const result = await firstValueFrom(modalRef.content!.closeSubject);
-      return (result as boolean) || false;
+      const confirmed = (result as boolean) || false;
+      return { confirmed, toggled: confirmed && modalRef.content!.toggleValue };
     } catch (error) {
       // Handle case where modal is dismissed without response
-      return false;
+      return { confirmed: false, toggled: false };
     }
   }
 

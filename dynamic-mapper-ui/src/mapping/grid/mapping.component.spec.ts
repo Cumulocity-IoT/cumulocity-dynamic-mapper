@@ -98,8 +98,9 @@ describe('MappingComponent', () => {
     mappingService.deleteMapping.and.resolveTo(undefined as never);
     mappingService.refreshMappings.and.resolveTo(undefined as never);
     bulk = jasmine.createSpyObj<MappingBulkOperationsService>('Bulk', [
-      'activateBulk', 'deactivateBulk', 'debugBulk', 'exportBulk', 'deleteBulkWithConfirmation'
+      'activateBulk', 'deactivateBulk', 'debugBulk', 'exportBulk', 'deleteBulkWithConfirmation', 'resolveForExport'
     ]);
+    bulk.resolveForExport.and.callFake(async (items) => items.map((i) => i.mapping));
     alert = jasmine.createSpyObj<AlertService>('AlertService', ['success', 'warning', 'danger', 'add']);
     confirmation = jasmine.createSpyObj<ConfirmationModalService>('Confirm', ['confirmDeletion']);
     sharedService = jasmine.createSpyObj<SharedService>('SharedService', ['runOperation']);
@@ -839,6 +840,42 @@ describe('MappingComponent', () => {
 
       expect(exportSpy).toHaveBeenCalledOnceWith([enriched('1').mapping, enriched('2').mapping]);
       expect(c.isLoading).toBeFalse();
+    }));
+
+    it('exports a single mapping through the draft resolution', fakeAsync(() => {
+      const c = create();
+      const exportSpy = spyOn(c, 'exportMappings').and.resolveTo();
+      const m = enriched('1', { draftDirty: true });
+      bulk.resolveForExport.and.resolveTo([{ ...m.mapping, draftDirty: false }]);
+
+      c.exportSingle(m);
+      flushMicrotasks();
+
+      expect(bulk.resolveForExport).toHaveBeenCalledOnceWith([m]);
+      expect(exportSpy).toHaveBeenCalledOnceWith([{ ...m.mapping, draftDirty: false }]);
+    }));
+
+    it('exports nothing when the user cancels the draft question', fakeAsync(() => {
+      const c = create();
+      const exportSpy = spyOn(c, 'exportMappings').and.resolveTo();
+      bulk.resolveForExport.and.resolveTo(null);
+
+      c.exportSingle(enriched('1', { draftDirty: true }));
+      flushMicrotasks();
+
+      expect(exportSpy).not.toHaveBeenCalled();
+      expect(alert.danger).not.toHaveBeenCalled();
+    }));
+
+    it('alerts when exporting a single mapping fails', fakeAsync(() => {
+      const c = create();
+      const err = new Error('boom');
+      bulk.resolveForExport.and.rejectWith(err);
+
+      c.exportSingle(enriched('1'));
+      flushMicrotasks();
+
+      expect(alert.danger).toHaveBeenCalledOnceWith('Failed to export mappings', err as never);
     }));
 
     it('alerts when exporting all throws', fakeAsync(() => {

@@ -41,6 +41,12 @@ semver, and uses **1.0.0** otherwise. Existing mappings that previously used seq
 (1, 2, 3…) are migrated to semver format (`1.0.0`, `2.0.0`, etc.). An imported mapping keeps the version it was
 exported with.
 
+**Exporting a mapping with a draft.** Export writes the active version by default. If a mapping you export has
+unpublished edits, a dialog shows a switch: turn it on to export the draft instead, then choose **Export**, or
+choose **Cancel** to stop. When you export several mappings or all of them, the switch applies to the whole file:
+the draft where one exists, the active version otherwise. A draft can be incomplete and may fail validation after
+import. Imports never bring drafts along.
+
 ### Choosing the right version bump {#versioning-semver}
 
 When publishing a draft, the publish dialog offers three bump buttons that pre-fill the version field based on the

@@ -783,10 +783,10 @@ export class MappingComponent implements OnInit, OnDestroy {
           this.isLoading = false;
         })
       )
-      .subscribe((ms) => {
+      .subscribe(async (ms) => {
         try {
-          const mappings2Export = ms.map((me) => me.mapping);
-          this.exportMappings(mappings2Export);
+          const mappings2Export = await this.mappingBulkOpsService.resolveForExport(ms);
+          if (mappings2Export) await this.exportMappings(mappings2Export);
         } catch (error) {
           this.alertService.danger(gettext('Failed to export mappings'), error);
         }
@@ -794,9 +794,12 @@ export class MappingComponent implements OnInit, OnDestroy {
   }
 
   async exportSingle(m: MappingEnriched) {
-    const { mapping } = m;
-    const mappings2Export = [mapping];
-    this.exportMappings(mappings2Export);
+    try {
+      const mappings2Export = await this.mappingBulkOpsService.resolveForExport([m]);
+      if (mappings2Export) await this.exportMappings(mappings2Export);
+    } catch (error) {
+      this.alertService.danger(gettext('Failed to export mappings'), error);
+    }
   }
 
   async onImport() {
