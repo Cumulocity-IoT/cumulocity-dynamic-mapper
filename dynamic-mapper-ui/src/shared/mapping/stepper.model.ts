@@ -269,6 +269,81 @@ export function createCompletionProviderFlowFunction(monaco: typeof Monaco, dire
     return m ? { receiver: m[1], typed: m[2] } : null;
   };
 
+  /**
+   * Finds out whether the cursor sits in an object literal that a Smart Function returns (or
+   * assigns), and if so, whether it is at a key position or a value position.
+   *
+   * The text before the cursor is scanned once with a bracket stack that skips strings and
+   * comments. Only the innermost open `{` matters: nested literals such as `payload: { ... }` are
+   * deliberately not offered the message's own keys. A literal counts as a message when it follows
+   * `return`, `=`, or sits in an array that does.
+   */
+  const analyzeObjectLiteral = (text: string): { mode: 'key' | 'value'; existing: Set<string>; property?: string; typed: string; quoted?: boolean } | null => {
+    interface Frame { ch: string; open: number; segStart: number; keys: Set<string>; }
+    const stack: Frame[] = [];
+    let i = 0;
+    while (i < text.length) {
+      const c = text[i];
+      const next = text[i + 1];
+      if (c === '/' && next === '/') { while (i < text.length && text[i] !== '\n') i++; continue; }
+      if (c === '/' && next === '*') { const end = text.indexOf('*/', i + 2); if (end < 0) return null; i = end + 2; continue; }
+      if (c === '"' || c === "'" || c === '`') {
+        let j = i + 1;
+        while (j < text.length && text[j] !== c) { if (text[j] === '\\') j++; j++; }
+        if (j >= text.length) break; // cursor is inside this string: the value-position check below decides
+        i = j + 1;
+        continue;
+      }
+      if (c === '{' || c === '[' || c === '(') {
+        stack.push({ ch: c, open: i, segStart: i + 1, keys: new Set<string>() });
+      } else if (c === '}' || c === ']' || c === ')') {
+        stack.pop();
+      } else if (c === ',' && stack.length) {
+        const top = stack[stack.length - 1];
+        const key = text.slice(top.segStart, i).match(/^\s*["']?([\w$]+)["']?\s*:/);
+        if (key) top.keys.add(key[1]);
+        top.segStart = i + 1;
+      }
+      i++;
+    }
+
+    const top = stack[stack.length - 1];
+    if (!top || top.ch !== '{') return null;
+
+    const before = (idx: number) => text.slice(0, idx).replace(/\s+$/, '');
+    const startsMessage = (idx: number): boolean => /\breturn$/.test(before(idx)) || /(^|[^=!<>])=$/.test(before(idx));
+    const prior = before(top.open);
+    let isMessage = startsMessage(top.open);
+    if (!isMessage && (prior.endsWith('[') || prior.endsWith(','))) {
+      const parent = stack[stack.length - 2];
+      isMessage = !!parent && parent.ch === '[' && startsMessage(parent.open);
+    }
+    if (!isMessage) return null;
+
+    const segment = text.slice(top.segStart);
+    const keyPos = segment.match(/^\s*["']?([\w$]*)$/);
+    if (keyPos) return { mode: 'key', existing: top.keys, typed: keyPos[1] };
+    const valuePos = segment.match(/^\s*["']?([\w$]+)["']?\s*:\s*(["']?)([\w$]*)$/);
+    if (valuePos) return { mode: 'value', existing: top.keys, property: valuePos[1], typed: valuePos[3], quoted: !!valuePos[2] };
+    return null;
+  };
+
+  /** Property types in the generated API name type aliases; the matching enums carry other names. */
+  const ENUM_FOR_TYPE: Record<string, string> = {
+    C8yObjectAction: 'CumulocityAction',
+    C8yObjectType: 'CumulocityType',
+    C8yDestination: 'Destination'
+  };
+
+  /** Candidate values for a property from its declared type: enums, string-literal unions, booleans. */
+  const valuesForType = (type: string): string[] => {
+    const enumDef = allClasses.find(c => c.isEnum && c.name === (ENUM_FOR_TYPE[type] ?? type)) as EnumDefinition | undefined;
+    if (enumDef) return enumDef.values;
+    if (type === 'boolean') return ['true', 'false'];
+    const literals = type.split('|').map(t => t.trim());
+    return literals.every(t => /^"[^"]*"$/.test(t)) ? literals.map(t => t.slice(1, -1)) : [];
+  };
+
   // Register completion and hover providers
   const completionDisposable = monaco.languages.registerCompletionItemProvider('javascript', {
     // No ' ': a space triggered the widget on essentially every keystroke of prose inside strings
@@ -371,6 +446,50 @@ export function createCompletionProviderFlowFunction(monaco: typeof Monaco, dire
         // Returning nothing lets Monaco's own JavaScript worker answer instead; previously this
         // fell through and offered every global class and helper, which is never right after a dot.
         return { suggestions: [] };
+      }
+
+      // Keys and values of the object a Smart Function returns. Monaco's own JavaScript worker only
+      // knows plain words here, so without this none of the message fields ever completed.
+      const literal = analyzeObjectLiteral(model.getValueInRange({
+        startLineNumber: 1, startColumn: 1, endLineNumber: position.lineNumber, endColumn: position.column
+      }));
+      if (literal) {
+        const messageClass = allClasses.find(c => c.name === (isOutbound ? 'DeviceMessage' : 'CumulocityObject')) as ClassDefinition | undefined;
+        if (messageClass) {
+          if (literal.mode === 'key') {
+            messageClass.properties
+              .filter(p => !literal.existing.has(p.name))
+              .forEach((prop, index) => {
+                suggestions.push({
+                  label: { label: prop.name, description: prop.type },
+                  kind: monaco.languages.CompletionItemKind.Property,
+                  documentation: { value: `**${prop.type}**\n\n${prop.documentation}` },
+                  insertText: `${prop.name}: `,
+                  range: range,
+                  sortText: `00-${index.toString().padStart(2, '0')}`
+                });
+              });
+            return { suggestions, incomplete: false };
+          }
+          const prop = messageClass.properties.find(p => p.name === literal.property);
+          const values = prop ? valuesForType(prop.type) : [];
+          if (values.length) {
+            const bare = prop.type === 'boolean';
+            values.forEach((value, index) => {
+              suggestions.push({
+                label: value,
+                kind: monaco.languages.CompletionItemKind.EnumMember,
+                documentation: { value: `${messageClass.name}.${prop.name}: **${prop.type}**` },
+                insertText: bare || literal.quoted ? value : `"${value}"`,
+                range: range,
+                sortText: `00-${index.toString().padStart(2, '0')}`
+              });
+            });
+            return { suggestions, incomplete: false };
+          }
+          // A value we cannot enumerate: leave it to the editor.
+          return { suggestions: [] };
+        }
       }
 
       // Global class/enum completion

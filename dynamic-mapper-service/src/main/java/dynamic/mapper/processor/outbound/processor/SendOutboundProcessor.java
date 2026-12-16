@@ -39,6 +39,7 @@ import dynamic.mapper.processor.ConnectorNotConnectedException;
 import dynamic.mapper.processor.ProcessingException;
 import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.processor.runtime.ProcessingResultWrapper;
+import dynamic.mapper.processor.util.CustomRoute;
 import dynamic.mapper.mapping.MappingService;
 import dynamic.mapper.util.Utils;
 import lombok.extern.slf4j.Slf4j;
@@ -196,7 +197,8 @@ public class SendOutboundProcessor extends BaseProcessor {
         }
 
         if (!context.isSendPayload()) {
-            log.warn("{} - Not sending messages: sendPayload is false", tenant);
+            log.warn("{} - Not sending messages: sendPayload is false{}", tenant,
+                    customRouteNotCalled(requests));
             return true;
         }
 
@@ -240,8 +242,8 @@ public class SendOutboundProcessor extends BaseProcessor {
                 if (req != null && API.CUSTOM.equals(req.getApi())) {
                     try {
                         c8yAgent.createMEAO(context, i);
-                        log.info("{} - Routed CUSTOM request ({}/{}) to microservice: {}",
-                                tenant, i + 1, requests.size(), req.getPathCumulocity());
+                        log.info("{} - Custom route called ({}/{}): {}",
+                                tenant, i + 1, requests.size(), CustomRoute.describe(req));
                     } catch (Exception e) {
                         log.error("{} - Failed to execute CUSTOM request ({}/{}): {}",
                                 tenant, i + 1, requests.size(), e.getMessage(), e);
@@ -289,6 +291,12 @@ public class SendOutboundProcessor extends BaseProcessor {
      * Publish to all real (non-TEST) connectors that have the mapping deployed and are connected.
      * Used for an outbound live test so the payload reaches the actual broker.
      */
+    /** What a custom route would have called, for the "not sending" line; empty when there is none. */
+    private static String customRouteNotCalled(java.util.List<dynamic.mapper.model.DynamicMapperRequest> requests) {
+        var calls = CustomRoute.describeAll(requests);
+        return calls.isEmpty() ? "" : " (custom route not called: " + String.join(", ", calls) + ")";
+    }
+
     private void publishToRealConnectors(ProcessingContext<Object> context, String tenant) {
         Mapping mapping = context.getMapping();
         Map<String, AConnectorClient> allClients;
@@ -300,6 +308,15 @@ public class SendOutboundProcessor extends BaseProcessor {
             context.addError(new ProcessingException(
                     "The connectors could not be looked up, so nothing was published: " + e.getMessage(), e));
             return;
+        }
+
+        // A test send publishes through the connectors only. A custom route is a call to a microservice, which a test
+        // never makes, so the run would look successful while the microservice got nothing. Say so.
+        for (String call : CustomRoute.describeAll(context.getRequests())) {
+            log.warn("{} - Custom route not called in an outbound test: {}", tenant, call);
+            context.getWarnings().add(String.format(
+                    "Custom route %s was not called: an outbound test publishes to connectors and never calls a microservice.",
+                    call));
         }
 
         int publishCount = 0;

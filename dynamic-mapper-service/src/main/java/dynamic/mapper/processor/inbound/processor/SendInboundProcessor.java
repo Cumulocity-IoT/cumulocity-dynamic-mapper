@@ -48,6 +48,7 @@ import dynamic.mapper.processor.ProcessingException;
 import dynamic.mapper.model.DynamicMapperRequest;
 import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.processor.runtime.ProcessingResultWrapper;
+import dynamic.mapper.processor.util.CustomRoute;
 import dynamic.mapper.mapping.MappingService;
 import dynamic.mapper.model.MappingType;
 import dynamic.mapper.processor.inbound.deserializer.SparkPlugBDeserializer;
@@ -409,6 +410,8 @@ public class SendInboundProcessor extends BaseProcessor {
                 if (meaoResult != null) {
                     request.setResponse(objectMapper.writeValueAsString(meaoResult));
                 }
+            } else if (API.CUSTOM.equals(request.getApi())) {
+                log.warn("{} - Custom route not called: sendPayload is false ({})", tenant, CustomRoute.describe(request));
             }
 
         } catch (Exception e) {

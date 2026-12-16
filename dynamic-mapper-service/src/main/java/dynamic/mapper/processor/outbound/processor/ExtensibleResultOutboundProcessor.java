@@ -122,7 +122,8 @@ public class ExtensibleResultOutboundProcessor extends AbstractExtensibleResultP
             log.info("{} - No requests generated from extension result", tenant);
             context.setIgnoreFurtherProcessing(true);
         } else {
-            log.info("{} - Generated {} requests from extension result", tenant, output.getRequests().size());
+            log.info("{} - Generated {} requests from extension result{}", tenant, output.getRequests().size(),
+                    CustomRoute.summary(output.getRequests()));
         }
     }
 

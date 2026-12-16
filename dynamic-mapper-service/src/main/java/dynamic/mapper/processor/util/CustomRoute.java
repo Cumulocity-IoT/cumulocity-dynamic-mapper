@@ -23,6 +23,10 @@ package dynamic.mapper.processor.util;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import java.util.Collection;
+import java.util.List;
+import java.util.stream.Collectors;
+
 import dynamic.mapper.model.API;
 import dynamic.mapper.model.DynamicMapperRequest;
 import dynamic.mapper.processor.ProcessingException;
@@ -40,6 +44,28 @@ public final class CustomRoute {
     public static final String SERVICE_PREFIX = "/service/";
 
     private CustomRoute() {
+    }
+
+    /** The call a custom route request makes, for log lines: {@code POST /service/my-processor/execute}. */
+    public static String describe(DynamicMapperRequest request) {
+        return (request.getMethod() != null ? request.getMethod() : "POST") + " " + request.getPathCumulocity();
+    }
+
+    /** The custom route calls among {@code requests}, each as in {@link #describe}; empty when there are none. */
+    public static List<String> describeAll(Collection<DynamicMapperRequest> requests) {
+        return requests.stream()
+                .filter(r -> r != null && API.CUSTOM.equals(r.getApi()))
+                .map(CustomRoute::describe)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Suffix for the "Generated n requests" line: {@code " (custom route: POST /service/x)"}, or an empty string when
+     * none of the requests is a custom route. Without it nothing in the log tells that a mapping called a microservice.
+     */
+    public static String summary(Collection<DynamicMapperRequest> requests) {
+        List<String> calls = describeAll(requests);
+        return calls.isEmpty() ? "" : " (custom route: " + String.join(", ", calls) + ")";
     }
 
     /**
