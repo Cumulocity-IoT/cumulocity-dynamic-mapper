@@ -96,6 +96,26 @@ export function hasEsmExport(code: string, exportName: string): boolean {
 }
 
 /**
+ * Returns `code` with `export { exportName };` exactly once, at the end. An export that is already there in any
+ * spelling (`export {onMessage};`, `export { onMessage }`, `export function onMessage`) is kept, so a
+ * differently spelled one is not followed by a second, which the runtime rejects. Duplicate named exports
+ * (an AI agent that keeps the old line and adds its own) are reduced to the last one.
+ */
+export function ensureEsmExport(code: string, exportName: string): string {
+  const escapedName = exportName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const namedExport = new RegExp(`^[ \\t]*export\\s*\\{\\s*${escapedName}\\s*\\}[ \\t]*;?[ \\t]*(?:\\r?\\n|$)`, 'gm');
+  const named = code.match(namedExport) ?? [];
+  if (named.length > 1) {
+    let remaining = named.length;
+    return code.replace(namedExport, match => (--remaining > 0 ? '' : match));
+  }
+  if (hasEsmExport(code, exportName)) return code;
+  return code.trimEnd() +
+    '\n\n// ── ESM export (added automatically because Support ESM is enabled) ──────────\n' +
+    `export { ${exportName} };\n`;
+}
+
+/**
  * Seeds a new mapping's sample message from the code template it was created from.
  *
  * A code template declares the message it is written for (`samplePayload`, `sampleTopic`). Without

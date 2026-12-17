@@ -21,6 +21,7 @@
 import { FormControl, FormGroup } from '@angular/forms';
 import {
   applyCodeTemplateSample,
+  ensureEsmExport,
   deriveSampleTopicFromTopic,
   isWildcardTopic,
   normalizeTopic,
@@ -910,5 +911,39 @@ describe('checkTopicsOutboundAreValid agrees with topicsHaveSameStructure for a 
 
   it('accepts a sample with one level for the #', () => {
     expect(checkTopicsOutboundAreValid(group('a/#', 'a/x'))).toBeNull();
+  });
+});
+
+describe('ensureEsmExport', () => {
+  const body = 'function onMessage(msg, context) { return []; }\n';
+
+  it('adds the export once when there is none', () => {
+    const result = ensureEsmExport(body, 'onMessage');
+    expect(result.match(/export\s*\{/g)?.length).toBe(1);
+    expect(result).toContain('export { onMessage };');
+  });
+
+  it('keeps an export spelled without spaces instead of appending a second one (IN-03 ends this way)', () => {
+    const code = body + 'export {onMessage};\n';
+    expect(ensureEsmExport(code, 'onMessage')).toBe(code);
+  });
+
+  it('keeps an export without a semicolon and a direct export', () => {
+    const noSemicolon = body + 'export { onMessage }\n';
+    expect(ensureEsmExport(noSemicolon, 'onMessage')).toBe(noSemicolon);
+    const direct = 'export function onMessage(msg, context) { return []; }\n';
+    expect(ensureEsmExport(direct, 'onMessage')).toBe(direct);
+  });
+
+  it('reduces duplicate exports from an agent that kept the old line and added its own to one', () => {
+    const code = body + 'export {onMessage};\n\nexport { onMessage };\n';
+    const result = ensureEsmExport(code, 'onMessage');
+    expect(result.match(/export\s*\{/g)?.length).toBe(1);
+    expect(result).toContain('export { onMessage };');
+  });
+
+  it('leaves an export of other names alone', () => {
+    const code = body + 'export { onMessage, helper };\n';
+    expect(ensureEsmExport(code, 'onMessage')).toBe(code);
   });
 });
