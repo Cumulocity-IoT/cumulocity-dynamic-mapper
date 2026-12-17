@@ -564,7 +564,7 @@ public class MappingTestService {
 
 
     /**
-     * Runs the mapping in dry-run mode (testing=true, sendPayload=false) and returns
+     * Runs the mapping in dry-run mode (testing=true, sendPayload=false, inventory reads real) and returns
      * the externalId that the substitution actually produces at runtime. Returns null
      * if the dry-run fails or produces no externalId. A timeout or interruption is propagated
      * so the caller reports it instead of falling back and performing the real send.
@@ -574,6 +574,9 @@ public class MappingTestService {
         try {
             ConnectorMessage dryRunMessage = createTestMessage(tenant, connectorClient, mapping,
                     mapping.getMappingTopicSample(), false, payload);
+            // A mapping that enriches from the inventory only names its device once the lookup finds something,
+            // and the mocked lookup never does: let this dry run read the real inventory (read-only).
+            dryRunMessage.setReadRealInventory(true);
             ProcessingResultWrapper<?> dryRunWrapper = connectorClient.getDispatcher()
                     .onTestMessage(dryRunMessage, mapping);
             if (dryRunWrapper == null || dryRunWrapper.getProcessingResult() == null) {

@@ -274,6 +274,15 @@ public class JavaExtensionContextImpl implements JavaExtensionContext {
         return externalId;
     }
 
+    /**
+     * Whether an inventory lookup uses the mock. A test run does, except the dry run that finds the external ID
+     * of a Live Test ({@code readRealInventory}): that one reads the real inventory so an extension that enriches
+     * from it can name its device. {@link #getTesting()} is unchanged.
+     */
+    private boolean inventoryTesting() {
+        return testing && !(processingContext != null && processingContext.isReadRealInventory());
+    }
+
     @Override
     public Map<String, Object> getManagedObjectAsMap(ExternalId externalId) {
         if (c8yAgent == null) {
@@ -282,7 +291,7 @@ public class JavaExtensionContextImpl implements JavaExtensionContext {
         }
         // Direct cache lookup without exposing C8YAgent to extensions. A copy: the cache hands out the map every
         // message shares, and an extension that changed it would change it for all of them.
-        Object copy = deepCopy(c8yAgent.getMOFromInventoryCacheByExternalId(tenant, externalId, testing));
+        Object copy = deepCopy(c8yAgent.getMOFromInventoryCacheByExternalId(tenant, externalId, inventoryTesting()));
         return copy instanceof Map<?, ?> ? castMap(copy) : null;
     }
 
@@ -295,7 +304,7 @@ public class JavaExtensionContextImpl implements JavaExtensionContext {
         if (c8ySourceId == null) {
             return null;
         }
-        Object copy = deepCopy(c8yAgent.getMOFromInventoryCache(tenant, c8ySourceId, testing));
+        Object copy = deepCopy(c8yAgent.getMOFromInventoryCache(tenant, c8ySourceId, inventoryTesting()));
         return copy instanceof Map<?, ?> ? castMap(copy) : null;
     }
 

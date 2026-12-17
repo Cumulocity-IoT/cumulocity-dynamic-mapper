@@ -349,21 +349,14 @@ describe('MappingStepTestingComponent – device does not exist (Dry Run)', () =
       component.testMapping.useExternalId = true;
     });
 
-    it('explains that a Dry Run result is needed first', () => {
-      expect(component.liveTestDisabledReason).toContain('Run a Dry Run first');
-      expect(component.disableTestSending()).toBeTrue();
-    });
-
-    it('is available once a Dry Run produced a result', () => {
-      component.testingModel.results = [{ api: 'ALARM' } as DynamicMapperRequest];
-
+    it('is available without a Dry Run, so a mapping that enriches from the inventory can be Live Tested', () => {
+      expect(component.testingModel.results.length).toBe(0);
       expect(component.liveTestDisabledReason).toBeUndefined();
       expect(component.disableTestSending()).toBeFalse();
     });
 
     it('explains that the mapping must use an external ID', () => {
       component.testMapping.useExternalId = false;
-      component.testingModel.results = [{ api: 'ALARM' } as DynamicMapperRequest];
 
       expect(component.liveTestDisabledReason).toContain('external ID');
     });
@@ -476,6 +469,24 @@ describe('MappingStepTestingComponent – device does not exist (Dry Run)', () =
 
       expect(alertService.add).not.toHaveBeenCalled();
       expect(component.testingModel.logs?.some(l => l.startsWith('INFO ') && l.includes('created alarm 99 on device 4711'))).toBeTrue();
+    });
+
+    it('a repeated Live Test lists its result once, and a Dry Run after it does not show the Live Test result', async () => {
+      testingService.testMapping.and.returnValue(Promise.resolve({
+        success: true, errors: [], warnings: [], logs: ['LOG from the function'],
+        requests: [{ api: 'ALARM', sourceId: '4711', response: '{"id":"99"}' } as DynamicMapperRequest]
+      }));
+      const created = (): number =>
+        component.testingModel.logs?.filter(l => l.includes('created alarm 99 on device 4711')).length ?? 0;
+
+      await component.onSendTest();
+      await component.onSendTest();
+
+      expect(created()).toBe(1);
+
+      await component.onTestTransformation();
+
+      expect(created()).toBe(0);
     });
 
     it('a Live Test that produced no request says nothing was sent instead of claiming a creation', async () => {

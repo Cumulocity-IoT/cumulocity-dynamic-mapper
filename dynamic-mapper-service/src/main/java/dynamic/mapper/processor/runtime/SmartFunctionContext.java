@@ -67,6 +67,8 @@ public class SmartFunctionContext implements DataPrepContext {
     private final String tenant;
     private final InventoryEnrichmentClient inventoryEnrichmentClient;
     private Boolean testing;
+    /** Lookups read the real inventory although {@link #testing} is on, see the constructor. */
+    private final boolean readRealInventory;
     private String clientId;
     private final FlowStateStore stateStore;
     private final String mappingIdentifier;
@@ -115,6 +117,22 @@ public class SmartFunctionContext implements DataPrepContext {
     public SmartFunctionContext(Context graalContext, String tenant, InventoryEnrichmentClient inventoryEnrichmentClient,
             Boolean testing, FlowStateStore stateStore, String mappingIdentifier, Map<String, Object> initialState,
             BiPredicate<String, Integer> duplicateCheck) {
+        this(graalContext, tenant, inventoryEnrichmentClient, testing, false, stateStore, mappingIdentifier,
+                initialState, duplicateCheck);
+    }
+
+    /**
+     * Creates a context whose inventory lookups can read the real inventory in a test run.
+     *
+     * @param readRealInventory true for the dry run that finds the external ID of a Live Test: the lookups
+     *                          ({@code getManagedObject}, {@code getManagedObjectByExternalId}) then read the real
+     *                          inventory although {@code testing} is on, so a mapping that enriches from it can name
+     *                          its device. {@link #getTesting()} is unchanged and nothing is created or written.
+     */
+    public SmartFunctionContext(Context graalContext, String tenant, InventoryEnrichmentClient inventoryEnrichmentClient,
+            Boolean testing, boolean readRealInventory, FlowStateStore stateStore, String mappingIdentifier,
+            Map<String, Object> initialState, BiPredicate<String, Integer> duplicateCheck) {
+        this.readRealInventory = readRealInventory;
         this.duplicateCheck = duplicateCheck;
         this.state = (initialState != null && !initialState.isEmpty()) ? new HashMap<>(initialState) : new HashMap<>();
         this.graalContext = graalContext;
@@ -532,7 +550,7 @@ public class SmartFunctionContext implements DataPrepContext {
                     : "getManagedObject: inventory lookup is not available");
             return graalContext.asValue(null);
         }
-        Object javaValue = inventoryEnrichmentClient.getMOFromInventoryCache(tenant, c8ySourceId, testing);
+        Object javaValue = inventoryEnrichmentClient.getMOFromInventoryCache(tenant, c8ySourceId, inventoryTesting());
         if (javaValue == null) {
             addWarning(String.format("Device not found in inventory cache: %s", c8ySourceId));
         }
@@ -575,7 +593,7 @@ public class SmartFunctionContext implements DataPrepContext {
                 return graalContext.asValue(null);
             }
 
-            Object javaValue = inventoryEnrichmentClient.getMOFromInventoryCacheByExternalId(tenant, extId, testing);
+            Object javaValue = inventoryEnrichmentClient.getMOFromInventoryCacheByExternalId(tenant, extId, inventoryTesting());
             if (javaValue == null) {
                 addWarning(String.format("ExternalId not found in inventory cache: %s", extId));
             }
@@ -709,6 +727,10 @@ public class SmartFunctionContext implements DataPrepContext {
         changedKeys.clear();
         wipeRequested = false;
         state.clear();
+    }
+
+    private Boolean inventoryTesting() {
+        return Boolean.TRUE.equals(testing) && !readRealInventory;
     }
 
     @Override

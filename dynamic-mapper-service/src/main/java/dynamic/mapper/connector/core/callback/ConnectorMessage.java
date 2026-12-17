@@ -74,6 +74,15 @@ public class ConnectorMessage {
      */
     private String testExternalIdPrefix;
 
+    /**
+     * Set only for the dry run that finds the external ID of a Live Test: the inventory lookups of a Smart Function
+     * (getManagedObject, getManagedObjectByExternalId) or Java extension (getManagedObjectAsMap) then read the real
+     * inventory instead of the mock, so a mapping that enriches from the inventory can tell which device it
+     * addresses. Everything else of the run
+     * stays a dry run: nothing is created or written.
+     */
+    private Boolean readRealInventory;
+
     /** C8Y source device ID carried for outbound explorer filtering. */
     private String sourceId;
 }

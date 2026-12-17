@@ -1603,10 +1603,10 @@ msgstr ""
 msgid "Live Test needs a mapping that uses an external ID"
 msgstr ""
 
-msgid "Live Test publishes the result to the connected broker and needs a mapping that uses an external id and a Dry Run result."
+msgid "Live Test publishes the result to the connected broker and needs a mapping that uses an external id."
 msgstr ""
 
-msgid "Live Test sends the result to Cumulocity using a test device registered as \"d11r_liveTest_\" + the external id, so the real device is never touched, and needs a mapping that uses an external id and a Dry Run result."
+msgid "Live Test sends the result to Cumulocity using a test device registered as \"d11r_liveTest_\" + the external id, so the real device is never touched, and needs a mapping that uses an external id."
 msgstr ""
 
 msgid "Live Test uses the saved connector selection; your unsaved changes in the Connector tab are not applied. Save to apply them."
@@ -2467,9 +2467,6 @@ msgid "Review properties, e.g. client_id must be different across different clie
 msgstr ""
 
 msgid "Rotate GraalVM Engine"
-msgstr ""
-
-msgid "Run a Dry Run first; Live Test needs its result"
 msgstr ""
 
 msgid "Run a Live Test on an inbound mapping to create a test device."

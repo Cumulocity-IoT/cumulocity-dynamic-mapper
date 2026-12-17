@@ -94,6 +94,28 @@ class JavaExtensionContextApiTest {
     }
 
     @Test
+    void theExternalIdDryRunOfALiveTestReadsTheRealInventoryAnyOtherTestRunUsesTheMock() {
+        C8YAgent agent = mock(C8YAgent.class);
+        ExternalId id = new ExternalId("x", "c8y_Serial");
+        when(agent.getMOFromInventoryCache(TENANT, "42", true)).thenReturn(Map.of("src", "mock"));
+        when(agent.getMOFromInventoryCache(TENANT, "42", false)).thenReturn(Map.of("src", "real"));
+        when(agent.getMOFromInventoryCacheByExternalId(TENANT, id, true)).thenReturn(Map.of("src", "mock"));
+        when(agent.getMOFromInventoryCacheByExternalId(TENANT, id, false)).thenReturn(Map.of("src", "real"));
+        ProcessingContext<byte[]> realReads = ProcessingContext.<byte[]>builder().readRealInventory(true).build();
+
+        JavaExtensionContextImpl dryRun = new JavaExtensionContextImpl(null, agent, TENANT, true, mapping(),
+                processing, null, null, null);
+        JavaExtensionContextImpl preRun = new JavaExtensionContextImpl(null, agent, TENANT, true, mapping(),
+                realReads, null, null, null);
+
+        assertEquals("mock", dryRun.getManagedObjectAsMap("42").get("src"));
+        assertEquals("mock", dryRun.getManagedObjectAsMap(id).get("src"));
+        assertEquals("real", preRun.getManagedObjectAsMap("42").get("src"));
+        assertEquals("real", preRun.getManagedObjectAsMap(id).get("src"));
+        assertTrue(preRun.getTesting(), "a function that branches on getTesting() still sees a test");
+    }
+
+    @Test
     void anInventoryLookupGivesACopyNotTheSharedCacheMap() {
         Map<String, Object> cached = new HashMap<>();
         cached.put("name", "pump");

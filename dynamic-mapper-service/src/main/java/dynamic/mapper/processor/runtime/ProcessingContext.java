@@ -187,6 +187,10 @@ public class ProcessingContext<O> implements AutoCloseable {
     /** Prefix of external IDs in a live test, see {@link #TEST_EXTERNAL_ID_PREFIX}; null otherwise. */
     private String testExternalIdPrefix;
 
+    /** See ConnectorMessage.readRealInventory: a dry run whose Smart Function reads the real inventory. */
+    @Builder.Default
+    private boolean readRealInventory = false;
+
     @Builder.Default
     private boolean testing = false;
 

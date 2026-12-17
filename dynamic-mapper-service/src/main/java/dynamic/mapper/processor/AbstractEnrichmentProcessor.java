@@ -173,8 +173,8 @@ public abstract class AbstractEnrichmentProcessor extends CommonProcessor {
                         };
                 context.setFlowContext(new SmartFunctionContext(pooledCtx.getGraalContext(), tenant,
                         (InventoryEnrichmentClient) serviceRegistry.getC8yAgent(),
-                        context.isTesting(), isolateState ? null : flowStateStore, mapping.getIdentifier(),
-                        initialState, duplicateCheck));
+                        context.isTesting(), context.isReadRealInventory(), isolateState ? null : flowStateStore,
+                        mapping.getIdentifier(), initialState, duplicateCheck));
 
                 // engineReleaseAction returns the borrowed context to the pool (or closes it if
                 // killed) AND decrements the engine's in-flight counter.

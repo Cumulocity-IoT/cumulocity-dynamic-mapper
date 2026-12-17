@@ -146,6 +146,8 @@ export class MappingStepTestingComponent implements OnInit, OnDestroy {
   runningTest: 'dryRun' | 'liveTest' | undefined;
   /** Whether the results on screen come from a Live Test; their empty response is then not a test-mode effect. */
   private lastRunWasLive = false;
+  /** INFO lines that report the outcome of one run. They belong to that run: the next run drops them. */
+  private runOutcomeLines = new Set<string>();
   showResponse = false; // Controls collapsible response section
   showConsole = true; // Controls collapsible console section (expanded by default)
   currentApi: string | undefined;
@@ -236,10 +238,10 @@ export class MappingStepTestingComponent implements OnInit, OnDestroy {
     const dryRun = this.t(gettext('Dry Run runs the mapping without writing anything to your tenant.'));
     if (this.mapping()?.direction === Direction.OUTBOUND) {
       return this.t(gettext('Dry Run runs the mapping without sending anything.'))
-        + ' ' + this.t(gettext('Live Test publishes the result to the connected broker and needs a mapping that uses an external id and a Dry Run result.'));
+        + ' ' + this.t(gettext('Live Test publishes the result to the connected broker and needs a mapping that uses an external id.'));
     }
     return dryRun + ' '
-      + this.t(gettext('Live Test sends the result to Cumulocity using a test device registered as "d11r_liveTest_" + the external id, so the real device is never touched, and needs a mapping that uses an external id and a Dry Run result.'))
+      + this.t(gettext('Live Test sends the result to Cumulocity using a test device registered as "d11r_liveTest_" + the external id, so the real device is never touched, and needs a mapping that uses an external id.'))
       + ' ' + this.t(gettext('Test devices are listed under Monitoring > Test device.'));
   }
 
@@ -249,8 +251,9 @@ export class MappingStepTestingComponent implements OnInit, OnDestroy {
 
   /**
    * Why Live Test cannot be clicked right now, or undefined when it can. Shown as the button's tooltip:
-   * a disabled button with no explanation leaves the user guessing (a Dry Run that produced no request
-   * keeps it disabled for good).
+   * a disabled button with no explanation leaves the user guessing. A Dry Run is not required first: its
+   * lookups are mocked, so a mapping that enriches from the inventory produces no request there and could
+   * otherwise never be Live Tested.
    */
   get liveTestDisabledReason(): string | undefined {
     if (!this.stepperConfiguration().allowTestSending) {
@@ -258,9 +261,6 @@ export class MappingStepTestingComponent implements OnInit, OnDestroy {
     }
     if (!this.testMapping.useExternalId) {
       return gettext('Live Test needs a mapping that uses an external ID');
-    }
-    if (this.testingModel.results.length === 0) {
-      return gettext('Run a Dry Run first; Live Test needs its result');
     }
     return undefined;
   }
@@ -489,7 +489,10 @@ export class MappingStepTestingComponent implements OnInit, OnDestroy {
     const parsed = result.requests.map(req => this.parseRequestResponse(req));
     this.testingModel.results = parsed.map(p => p.request);
     this.generatedKey = result.key;
-    const staticLogs = this.testingModel.logs?.filter(l => l.startsWith('INFO')) ?? [];
+    // INFO lines of the previous run are kept, except its outcome: this run reports its own, and keeping the old
+    // one listed a Live Test's result twice (once above the console output, once below).
+    const staticLogs = this.testingModel.logs?.filter(l => l.startsWith('INFO') && !this.runOutcomeLines.has(l)) ?? [];
+    this.runOutcomeLines.clear();
     if (parsed.some(p => p.wrapped)) {
       staticLogs.push('INFO ' + this.t(gettext('A request or response is not a JSON object, so it is shown as text under "payload".')));
     }
@@ -530,7 +533,7 @@ export class MappingStepTestingComponent implements OnInit, OnDestroy {
       const errorLogs = (result.errors ?? []).map(e => `ERROR: ${e}`);
       this.testingModel.logs = [...(this.testingModel.logs ?? []), ...errorLogs];
       if (sendPayload && this.mapping()?.direction === Direction.OUTBOUND && this.connectorsUnsaved()) {
-        this.testingModel.logs.push('INFO ' + this.t(gettext('Live Test uses the saved connector selection; your unsaved changes in the Connector tab are not applied. Save to apply them.')));
+        this.addOutcomeLine('INFO ' + this.t(gettext('Live Test uses the saved connector selection; your unsaved changes in the Connector tab are not applied. Save to apply them.')));
       }
       // The errors are listed in the console output; no alert repeats them.
       return;
@@ -542,14 +545,20 @@ export class MappingStepTestingComponent implements OnInit, OnDestroy {
       const note = 'INFO ' + this.t(sendPayload
         ? gettext('The mapping produced no request, so nothing was sent.')
         : gettext('The mapping produced no request for this payload.'));
-      this.testingModel.logs = [...(this.testingModel.logs ?? []), note];
+      this.addOutcomeLine(note);
       return;
     }
 
     if (sendPayload) {
       // The console is the record of a run; no alert repeats the result. Warnings are already in the console.
-      this.testingModel.logs = [...(this.testingModel.logs ?? []), 'INFO ' + this.describeSendResult(result)];
+      this.addOutcomeLine('INFO ' + this.describeSendResult(result));
     }
+  }
+
+  /** Appends a line that reports the outcome of the current run to the console. */
+  private addOutcomeLine(line: string): void {
+    this.runOutcomeLines.add(line);
+    this.testingModel.logs = [...(this.testingModel.logs ?? []), line];
   }
 
   /**
