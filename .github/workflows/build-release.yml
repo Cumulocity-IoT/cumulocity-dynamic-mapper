@@ -23,10 +23,27 @@ jobs:
     # Steps represent a sequence of tasks that will be executed as part of the job
     steps:
       # Checks-out your repository under $GITHUB_WORKSPACE, so your job can access it
+      - uses: actions/checkout@v7
+      # Fail fast, before the long build: a tag push needs release notes in
+      # .github/release-notes/<tag>.md (for example v1.2.3.md).
+      - name: Check that release notes exist for the tag
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          notes=".github/release-notes/${TAG}.md"
+          if [ ! -f "$notes" ]; then
+            echo "::error file=${notes}::Missing release notes. Add ${notes} to the tagged commit and push the tag again."
+            exit 1
+          fi
+          if [ -z "$(tr -d '[:space:]' < "$notes")" ]; then
+            echo "::error file=${notes}::Release notes file is empty."
+            exit 1
+          fi
+          echo "NOTES_FILE=$notes" >> "$GITHUB_ENV"
       - name: Set up Docker Buildx
         id: buildx
         uses: docker/setup-buildx-action@v4
-      - uses: actions/checkout@v7
       - name: Set up JDK 25
         uses: actions/setup-java@v6
         with:
@@ -98,6 +115,8 @@ jobs:
           tag_name: ${{ github.ref_name }}
           name: Release ${{ github.ref_name }}
           draft: true
+          body_path: ${{ env.NOTES_FILE }}
+          generate_release_notes: false
           prerelease: ${{ contains(env.VERSION, '-pre') }}
           files: |
             ./dynamic-mapper-ui/dynamic-mapper-ui.zip
