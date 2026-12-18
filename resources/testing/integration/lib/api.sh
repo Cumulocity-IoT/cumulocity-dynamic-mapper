@@ -60,21 +60,19 @@ dm_send_measurement() {     # <device_id> <temp_value> [unit=C]
 #     /dev/null keeps it out of pipeline mode so the request is always sent.
 #   - --force : skip go-c8y-cli's confirmation prompt for destructive methods
 #     (DELETE) in non-interactive runs. Harmless for GET/POST/PUT.
-# `c8y api` with a retry for failures that happen BEFORE the request is sent (TLS handshake
-# timeout, connection refused/dial errors, i/o timeout while connecting). The log of a failing
-# run showed one such timeout aborting an otherwise healthy test. The request body, if piped in,
-# is buffered so it can be replayed. Other failures (HTTP errors, 401, ...) are not retried.
-_dm_c8y_api() {
+# Shadow the `c8y` binary for every test script that sources the harness: retry failures that
+# happen BEFORE the request is sent (TLS handshake timeout, dial errors, connection refused, no
+# such host). Runs against the tenant showed single handshake timeouts aborting otherwise healthy
+# tests (device/event/operation creates, subscription calls). HTTP errors (401, 4xx, 5xx) are
+# never retried. A piped request body is buffered so it can be replayed; any other stdin
+# (</dev/null, a terminal) is passed through untouched, because go-c8y-cli switches to pipeline
+# mode for any other non-terminal stdin and then returns no output for calls without --data.
+c8y() {
     local _i _rc=0 _errf _inf=""
     _errf=$(mktemp)
-    # Buffer stdin ONLY when a body is piped in (a FIFO). Callers pass </dev/null on purpose:
-    # go-c8y-cli treats any other non-terminal stdin (a pipe, or a regular temp file) as
-    # "pipeline mode" and then returns no output for calls without --data. Copying /dev/null
-    # into a temp file made every GET come back empty, so all tests skipped with
-    # "No enabled MQTT connector".
     if [ -p /dev/stdin ]; then _inf=$(mktemp); cat > "$_inf"; fi
     for _i in 1 2 3; do
-        if [ -n "$_inf" ]; then c8y api "$@" < "$_inf" 2>"$_errf"; else c8y api "$@" 2>"$_errf"; fi
+        if [ -n "$_inf" ]; then command c8y "$@" < "$_inf" 2>"$_errf"; else command c8y "$@" 2>"$_errf"; fi
         _rc=$?
         [ "$_rc" -eq 0 ] && break
         grep -qE 'TLS handshake timeout|dial tcp|connection refused|no such host' "$_errf" || break
@@ -84,6 +82,9 @@ _dm_c8y_api() {
     rm -f "$_errf" ${_inf:+"$_inf"}
     return "$_rc"
 }
+
+# Kept for the call sites in this file: `c8y api` now retries via the shadow above.
+_dm_c8y_api() { c8y api "$@"; }
 
 dm_api() {      # <method> <path> [json_body]
     local _method=$1 _path=$2 _body=${3:-} _err _out

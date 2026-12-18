@@ -183,9 +183,9 @@ BIN_DBG=$(mktemp)
 dm_step 7 "Subscribing to the two output topics"
 if [ "$_SKIP_MQTT_CHECK" = "false" ]; then
     # Hex output: the exact bytes of each payload, whatever they contain.
-    ( DM_MQTT_SUB_DEBUG_FILE="$TEXT_DBG" dm_mqtt_subscribe_one_hex "$TEXT_TOPIC" 20 > "$TEXT_FILE" 2>>"$ERR_FILE" ) &
+    ( DM_MQTT_SUB_DEBUG_FILE="$TEXT_DBG" dm_mqtt_subscribe_one_hex "$TEXT_TOPIC" 45 > "$TEXT_FILE" 2>>"$ERR_FILE" ) &
     TEXT_PID=$!
-    ( DM_MQTT_SUB_DEBUG_FILE="$BIN_DBG" dm_mqtt_subscribe_one_hex "$BIN_TOPIC" 20 > "$BIN_FILE" 2>>"$ERR_FILE" ) &
+    ( DM_MQTT_SUB_DEBUG_FILE="$BIN_DBG" dm_mqtt_subscribe_one_hex "$BIN_TOPIC" 45 > "$BIN_FILE" 2>>"$ERR_FILE" ) &
     BIN_PID=$!
     dm_mqtt_wait_subscribed "$TEXT_DBG" "$BIN_DBG" || true
 fi

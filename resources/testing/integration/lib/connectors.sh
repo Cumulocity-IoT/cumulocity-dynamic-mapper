@@ -354,9 +354,21 @@ dm_restart_microservice() {   # [microservice-name]
 # dm_count_subscriptions it does not depend on how the c8y CLI renders a list
 # (array vs. NDJSON vs. a single bare object).
 dm_device_subscriptions_json() {   # <device_id>
-    c8y api --method GET --url "/notification2/subscriptions?source=$1&pageSize=100" \
-        --force --raw </dev/null 2>/dev/null \
-        | jq -c '[ .subscriptions[]? | {id, subscription, context} ]' 2>/dev/null || printf '[]'
+    # A failed or empty reply used to come out as "[]", i.e. "no subscriptions", and a
+    # transient failure made a still-subscribed device look unsubscribed. Retry until the reply
+    # is a JSON object; only then is an empty list believable.
+    local _i _raw
+    for _i in 1 2 3; do
+        if _raw=$(c8y api --method GET --url "/notification2/subscriptions?source=$1&pageSize=100" \
+                --force --raw </dev/null 2>/dev/null) \
+                && printf '%s' "$_raw" | jq -e 'type == "object"' >/dev/null 2>&1; then
+            printf '%s' "$_raw" | jq -c '[ .subscriptions[]? | {id, subscription, context} ]' 2>/dev/null || printf '[]'
+            return 0
+        fi
+        sleep 2
+    done
+    dm_warn "Could not read notification2 subscriptions for device $1 after 3 attempts" >&2
+    printf '[]'
 }
 
 dm_device_subscription_count() {   # <device_id>

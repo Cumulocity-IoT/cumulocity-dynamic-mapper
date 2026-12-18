@@ -180,9 +180,9 @@ TEMP_DBG_FILE=$(mktemp)
 MQTT_PID=""
 
 if [ "$_SKIP_MQTT_CHECK" = "false" ]; then
-    dm_mqtt_probe_subscription "$MQTT_TOPIC" 10 || true
+    dm_mqtt_probe_subscription "$MQTT_TOPIC" 30 || true
     # Background MQTT subscriber (collects the outbound mapping message).
-    ( DM_MQTT_SUB_DEBUG_FILE="$TEMP_DBG_FILE" dm_mqtt_subscribe_one "$MQTT_TOPIC" 15 > "$TEMP_FILE" 2>"$TEMP_ERR_FILE" ) &
+    ( DM_MQTT_SUB_DEBUG_FILE="$TEMP_DBG_FILE" dm_mqtt_subscribe_one "$MQTT_TOPIC" 45 > "$TEMP_FILE" 2>"$TEMP_ERR_FILE" ) &
     MQTT_PID=$!
     dm_mqtt_wait_subscribed "$TEMP_DBG_FILE" || true
 fi

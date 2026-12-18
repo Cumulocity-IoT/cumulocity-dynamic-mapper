@@ -141,7 +141,7 @@ dm_info "Baseline messagesReceived=$BASELINE"
 RESOLVED_TOPIC="dmtest/out/sfext/${EXT_ID}/data"
 dm_step "Subscribing (verbose) to dmtest/out/sfext/+/data ..."
 RECEIVED_FILE=$(mktemp)
-dm_mqtt_subscribe_one_verbose "dmtest/out/sfext/+/data" 15 > "$RECEIVED_FILE" 2>/dev/null &
+dm_mqtt_subscribe_one_verbose "dmtest/out/sfext/+/data" 45 > "$RECEIVED_FILE" 2>/dev/null &
 SUB_PID=$!
 sleep 1
 
