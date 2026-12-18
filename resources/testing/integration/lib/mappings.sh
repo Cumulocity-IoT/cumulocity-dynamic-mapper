@@ -172,26 +172,65 @@ dm_delete_mapping() {   # <id>
     dm_info "Deleted mapping: $1"
 }
 
+# Set a mapping active/inactive and VERIFY it took effect. dm_api swallows a failed call (the
+# log of a failing run showed "Activated mapping: <id>" although the ACTIVATE_MAPPING request
+# never reached the service, so the test then waited for a mapping that was never switched on).
+# Retries up to 3 times, reading .active back after each attempt.
+_dm_set_mapping_active() {   # <id> <true|false>  -> 0 when the state was confirmed
+    local _id=$1 _want=$2 _try _got
+    for _try in 1 2 3; do
+        dm_api POST /operation \
+            "{\"operation\":\"ACTIVATE_MAPPING\",\"parameter\":{\"id\":\"${_id}\",\"active\":\"${_want}\"}}" >/dev/null
+        _got=$(dm_api GET "/mapping/${_id}" 2>/dev/null | jq -r 'if .active == null then empty else (.active | tostring) end' 2>/dev/null || true)
+        [ "$_got" = "$_want" ] && return 0
+        dm_warn "Mapping ${_id}: active=${_got:-unknown} after attempt ${_try}/3 (wanted ${_want})"
+        sleep 2
+    done
+    return 1
+}
+
 dm_activate_mapping() {     # <id>
-    dm_api POST /operation \
-        "{\"operation\":\"ACTIVATE_MAPPING\",\"parameter\":{\"id\":\"$1\",\"active\":\"true\"}}" >/dev/null
+    _dm_set_mapping_active "$1" true \
+        || dm_error "Mapping $1 could not be activated (ACTIVATE_MAPPING not applied after 3 attempts)"
     dm_info "Activated mapping: $1"
 }
 
 dm_deactivate_mapping() {   # <id>
-    dm_api POST /operation \
-        "{\"operation\":\"ACTIVATE_MAPPING\",\"parameter\":{\"id\":\"$1\",\"active\":\"false\"}}" >/dev/null
-    dm_info "Deactivated mapping: $1"
+    # Used in cleanup: warn, never abort — the mapping is deleted right after anyway.
+    if _dm_set_mapping_active "$1" false; then
+        dm_info "Deactivated mapping: $1"
+    else
+        dm_warn "Could not confirm deactivation of mapping $1"
+    fi
 }
 
 # Return the messagesReceived count for a mapping id from monitoring stats.
 # Uses jq -s (slurp) because dm_api_json_array may output NDJSON (one object
 # per line) rather than a plain JSON array, so we collect all lines first.
+# Fetch the mapping statistics, retrying a few times. dm_api_json_array turns any failed call
+# (timeout, 5xx, empty reply) into '[]', which a counter read then reports as 0 — a monitoring
+# hiccup looked like "the mapping received nothing". Retry here so a transient failure does not
+# become a false counter of 0; if every attempt fails the helper warns and returns non-zero.
+_dm_mapping_stats_raw() {
+    local _i _out
+    for _i in 1 2 3; do
+        if _out=$(c8y api --method GET ${DM_SERVICE_HOST:+--host $DM_SERVICE_HOST} \
+                --url "${DM_SERVICE}/monitoring/status/mapping/statistic" \
+                --force --output json </dev/null 2>/dev/null) && [ -n "$_out" ]; then
+            printf '%s\n' "$_out"
+            return 0
+        fi
+        sleep 2
+    done
+    dm_warn "GET /monitoring/status/mapping/statistic failed 3 times — the counter below is unreliable" >&2
+    return 1
+}
+
 dm_mapping_received_count() {   # <mapping_id>
     # Always outputs a number.  flatten(1) normalises both NDJSON (slurped to
     # [obj…]) and the [] fallback (slurped to [[]]). map()[0] is null when no
     # match; jq null-propagation makes .messagesReceived null → // 0 = 0.
-    dm_api_json_array GET /monitoring/status/mapping/statistic \
+    _dm_mapping_stats_raw \
         | jq -rs --arg id "$1" \
             'flatten(1) | (map(select(.id == $id))[0].messagesReceived) // 0' 2>/dev/null \
         || printf '0'
@@ -202,17 +241,23 @@ dm_mapping_received_count() {   # <mapping_id>
 # Inbound filterMapping / filterInventory mismatches count as messagesFiltered; an outbound
 # mapping whose filter does not match is not selected at all, so none of its counters move.
 dm_mapping_stat() {   # <mapping_id> <field>
-    dm_api_json_array GET /monitoring/status/mapping/statistic \
+    _dm_mapping_stats_raw \
         | jq -rs --arg id "$1" --arg f "$2" \
             'flatten(1) | (map(select(.id == $id))[0][$f]) // 0' 2>/dev/null \
         || printf '0'
 }
 
 dm_assert_mapping_received_gt() {   # <label> <mapping_id> <baseline>
-    local _count _baseline _stats
-    _count=$(dm_mapping_received_count "$2")
-    _count=${_count:-0}
+    local _count _baseline _stats _try
     _baseline=${3:-0}
+    # Poll (up to 4 x 3 s) instead of reading once: the counter is updated asynchronously and a
+    # slow CLI/platform round trip can otherwise land before the notification was processed.
+    for _try in 1 2 3 4; do
+        _count=$(dm_mapping_received_count "$2")
+        _count=${_count:-0}
+        [ "$_count" -gt "$_baseline" ] 2>/dev/null && break
+        [ "$_try" -lt 4 ] && sleep 3
+    done
     dm_assert_gt "$1" "$_count" "$_baseline"
     # Print diagnostics whenever assertion failed (value not > baseline)
     if [ "$_count" -le "$_baseline" ] 2>/dev/null; then
@@ -233,9 +278,19 @@ dm_assert_mapping_received_gt() {   # <label> <mapping_id> <baseline>
 dm_deploy_mapping_to_connector() {  # <mapping_id> <connector_identifier>
     local _mapping_ref=$1 _conn=$2 _mapping_json _deployment_key _resolved
     [ -z "${_conn:-}" ] && dm_error "dm_deploy_mapping_to_connector: connector identifier required"
-    _mapping_json=$(dm_api GET "/mapping/${_mapping_ref}" 2>/dev/null || printf '{}')
-    _resolved=$(printf '%s' "$_mapping_json" | jq -r '.identifier // empty' 2>/dev/null || printf '')
-    _deployment_key="${_resolved:-$_mapping_ref}"
+    # The deployment map is keyed by the mapping IDENTIFIER, not the numeric id. dm_api swallows
+    # a failed lookup, and falling back to the id deployed the mapping under a key the service
+    # never looks up ("not deployed for connector ..., skipping"). Retry, then fail loudly.
+    local _try
+    _resolved=""
+    for _try in 1 2 3; do
+        _mapping_json=$(dm_api GET "/mapping/${_mapping_ref}" 2>/dev/null || printf '{}')
+        _resolved=$(printf '%s' "$_mapping_json" | jq -r '.identifier // empty' 2>/dev/null || printf '')
+        [ -n "$_resolved" ] && break
+        sleep 2
+    done
+    [ -n "$_resolved" ] || dm_error "Could not resolve the identifier of mapping ${_mapping_ref} (GET /mapping/${_mapping_ref} failed or returned none); refusing to deploy under the numeric id"
+    _deployment_key="$_resolved"
 
     # go-c8y-cli --data rejects arrays. Piping + --template "input" causes c8y to
     # iterate array elements, sending each element as a separate body (wrong).

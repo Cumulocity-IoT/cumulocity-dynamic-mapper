@@ -85,6 +85,7 @@ dm_wait_for_subscription_absent() {  # <device_id> [timeout_secs=30] [interval_s
 # Create a static subscription for a single device and fail hard on API errors.
 dm_create_static_subscription_must() {  # <api> <device_id> <device_name>
     local _api=$1 _id=$2 _name=$3
+    [ -n "$_id" ] || dm_error "dm_create_static_subscription_must: empty device id (device creation failed?)"
     dm_api_must POST /subscription \
         "{\"api\": \"${_api}\", \"devices\": [{\"id\": \"${_id}\", \"name\": \"${_name}\"}]}" >/dev/null
     dm_info "Created static subscription (api=${_api}, device=${_id})"

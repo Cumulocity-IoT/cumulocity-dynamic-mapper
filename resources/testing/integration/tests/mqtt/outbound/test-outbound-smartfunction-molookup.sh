@@ -167,12 +167,13 @@ fi
 
 TEMP_FILE=$(mktemp)
 TEMP_ERR_FILE=$(mktemp)
+TEMP_DBG_FILE=$(mktemp)
 MQTT_PID=""
 if [ "$_SKIP_MQTT_CHECK" = "false" ]; then
     dm_mqtt_probe_subscription "$MQTT_TOPIC" 10 || true
-    ( DM_MQTT_SUB_DEBUG=true dm_mqtt_subscribe_one "$MQTT_TOPIC" 15 > "$TEMP_FILE" 2>"$TEMP_ERR_FILE" ) &
+    ( DM_MQTT_SUB_DEBUG_FILE="$TEMP_DBG_FILE" dm_mqtt_subscribe_one "$MQTT_TOPIC" 15 > "$TEMP_FILE" 2>"$TEMP_ERR_FILE" ) &
     MQTT_PID=$!
-    dm_mqtt_wait_subscribed "$TEMP_ERR_FILE" 1 30 || true
+    dm_mqtt_wait_subscribed "$TEMP_DBG_FILE" || true
 fi
 
 dm_step 8 "Creating C8Y measurement to trigger outbound mapping"
@@ -227,7 +228,7 @@ else
 fi
 
 [ -n "$MQTT_PID" ] && kill "$MQTT_PID" 2>/dev/null || true
-rm -f "$TEMP_FILE" "$TEMP_ERR_FILE"
+rm -f "$TEMP_FILE" "$TEMP_ERR_FILE" "$TEMP_DBG_FILE"
 
 dm_done "$TEST_TITLE"
 dm_print_summary

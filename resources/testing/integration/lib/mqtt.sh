@@ -428,6 +428,23 @@ dm_mqtt_publish() {     # <topic> <payload> [qos=1]
     dm_info "Published to $_topic (broker=$_host:$_port, qos=$_qos)"
 }
 
+# mosquitto_sub wrapper. With DM_MQTT_SUB_DEBUG_FILE=<file> the client runs with -d, whose
+# protocol trace goes to STDOUT (not stderr). The trace is kept in <file> so
+# dm_mqtt_wait_subscribed can watch for the SUBACK, and only the payload lines are printed
+# afterwards, so callers still get a clean payload on stdout and the real exit code.
+_dm_mosquitto_sub() {
+    if [ -z "${DM_MQTT_SUB_DEBUG_FILE:-}" ]; then
+        mosquitto_sub "$@"
+        return
+    fi
+    local _rc
+    : > "$DM_MQTT_SUB_DEBUG_FILE"
+    mosquitto_sub "$@" -d >> "$DM_MQTT_SUB_DEBUG_FILE"
+    _rc=$?
+    grep -a -v -E '^(Client [^ ]+ (sending|received) |Subscribed \(mid)' "$DM_MQTT_SUB_DEBUG_FILE" || true
+    return $_rc
+}
+
 # Subscribe and capture at most 1 message with a timeout.
 # Prints the received message to stdout.  Returns 1 on timeout.
 # NOTE (c8y-mqtt-service mode): the clientId is fixed to the cert CN, so only ONE
@@ -437,7 +454,6 @@ dm_mqtt_subscribe_one() {   # <topic> [timeout_secs=10]
     local _topic=$1 _timeout=${2:-10}
     local _host="${MQTT_HOST:-broker.hivemq.com}" _port="${MQTT_PORT:-1883}"
     local _args=(-h "$_host" -p "$_port" -t "$_topic" -C 1 -W "$_timeout")
-    [ "${DM_MQTT_SUB_DEBUG:-false}" = "true" ] && _args+=(-d)
     # Unique client id avoids any collision with the broker connector or other
     # clients on a shared public broker (a collision shows up as MOSQ_ERR_PROTOCOL).
     # In c8y mode the auth helper overrides this with the cert CN.
@@ -445,7 +461,7 @@ dm_mqtt_subscribe_one() {   # <topic> [timeout_secs=10]
     _dm_mqtt_append_tls_args _args
     # Do NOT swallow stderr — callers capture it for diagnostics (e.g. exit 2 =
     # MOSQ_ERR_PROTOCOL, 27 = timeout). Suppressing it hid the real failure.
-    mosquitto_sub "${_args[@]}"
+    _dm_mosquitto_sub "${_args[@]}"
 }
 
 # Like dm_mqtt_subscribe_one but prints "<topic> <payload>" (mosquitto_sub -v),
@@ -456,10 +472,9 @@ dm_mqtt_subscribe_one_verbose() {   # <topic> [timeout_secs=10]
     local _topic=$1 _timeout=${2:-10}
     local _host="${MQTT_HOST:-broker.hivemq.com}" _port="${MQTT_PORT:-1883}"
     local _args=(-h "$_host" -p "$_port" -t "$_topic" -C 1 -W "$_timeout" -v)
-    [ "${DM_MQTT_SUB_DEBUG:-false}" = "true" ] && _args+=(-d)
     _dm_mqtt_append_auth_args _args "dmtest-sub-$$-${RANDOM}"
     _dm_mqtt_append_tls_args _args
-    mosquitto_sub "${_args[@]}"
+    _dm_mosquitto_sub "${_args[@]}"
 }
 
 # Like dm_mqtt_subscribe_one but prints the payload as lowercase hex (mosquitto_sub -F %x, no spaces,
@@ -469,10 +484,9 @@ dm_mqtt_subscribe_one_hex() {   # <topic> [timeout_secs=10]
     local _topic=$1 _timeout=${2:-10}
     local _host="${MQTT_HOST:-broker.hivemq.com}" _port="${MQTT_PORT:-1883}"
     local _args=(-h "$_host" -p "$_port" -t "$_topic" -C 1 -W "$_timeout" -F "%x")
-    [ "${DM_MQTT_SUB_DEBUG:-false}" = "true" ] && _args+=(-d)
     _dm_mqtt_append_auth_args _args "dmtest-sub-$$-${RANDOM}"
     _dm_mqtt_append_tls_args _args
-    mosquitto_sub "${_args[@]}"
+    _dm_mosquitto_sub "${_args[@]}"
 }
 
 # The lowercase hex of a string's bytes, as dm_mqtt_subscribe_one_hex prints a payload.
@@ -482,16 +496,19 @@ dm_hex_of() {   # <string>
 
 # Wait until background mosquitto_sub client(s) have really subscribed. A fixed `sleep` is not
 # enough: connecting to the public broker can take 5-10 s, and anything the mapper publishes
-# before the SUBACK is lost. Start the subscriber with DM_MQTT_SUB_DEBUG=true and its stderr
-# going to <err_file>, then call this before triggering the outbound message.
-dm_mqtt_wait_subscribed() {   # <err_file> [count=1] [timeout_secs=30]
-    local _err=$1 _want=${2:-1} _timeout=${3:-30} _i _have=0
-    for _i in $(seq 1 "$_timeout"); do
-        _have=$(grep -ci 'received SUBACK' "$_err" 2>/dev/null || true)
-        [ "${_have:-0}" -ge "$_want" ] && return 0
+# before the SUBACK is lost. Start each subscriber with its own DM_MQTT_SUB_DEBUG_FILE and
+# pass those files here before triggering the outbound message.
+dm_mqtt_wait_subscribed() {   # <debug_file> [<debug_file>...]  (waits up to 30 s for all)
+    local _i _f _ok
+    for _i in $(seq 1 30); do
+        _ok=true
+        for _f in "$@"; do
+            grep -qai 'received SUBACK' "$_f" 2>/dev/null || { _ok=false; break; }
+        done
+        $_ok && return 0
         sleep 1
     done
-    dm_warn "MQTT subscriber not subscribed after ${_timeout}s (${_have:-0}/${_want} SUBACK)"
+    dm_warn "MQTT subscriber(s) not subscribed after 30s — messages may be published before the subscription exists"
     return 1
 }
 
