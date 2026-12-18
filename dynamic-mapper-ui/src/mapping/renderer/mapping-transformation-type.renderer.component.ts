@@ -27,6 +27,8 @@ export const TRANSFORMATION_TYPE_LABELS: Record<string, string> = {
   [TransformationType.SMART_FUNCTION]: gettext('Smart Function'),
   [TransformationType.JSONATA]: gettext('JSONata'),
   [TransformationType.EXTENSION_JAVA]: gettext('Java extension'),
+  // Legacy type is still shown for existing mappings.
+  // eslint-disable-next-line @typescript-eslint/no-deprecated
   [TransformationType.DEFAULT]: gettext('Substitutions (legacy)')
 };
 

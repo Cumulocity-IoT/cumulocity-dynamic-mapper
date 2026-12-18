@@ -12,7 +12,6 @@ describe('MappingService expression evaluation', () => {
 
   beforeEach(() => {
     service = Object.create(MappingService.prototype) as MappingService;
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
     (service as unknown as { JSONATA: unknown }).JSONATA = require('jsonata');
   });
 
