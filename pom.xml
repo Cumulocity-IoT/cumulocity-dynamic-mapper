@@ -46,7 +46,7 @@
 		<graalvm.version>25.4.4.1.1</graalvm.version>
 		<graalvm.js.version>25.6.5.1</graalvm.js.version>
 		<springdoc.version>3.2.1</springdoc.version>
-		<spring-ai.version>2.0.1</spring-ai.version>
+		<spring-ai.version>2.1.0</spring-ai.version>
 		<pulsar.version>4.2.5</pulsar.version>
 		<google-cloud-pubsub.version>1.159.0</google-cloud-pubsub.version>
 		<!-- <spring-ai.version>1.0.1</spring-ai.version> -->
