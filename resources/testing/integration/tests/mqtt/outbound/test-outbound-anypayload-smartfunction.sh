@@ -181,11 +181,11 @@ ERR_FILE=$(mktemp)
 dm_step 7 "Subscribing to the two output topics"
 if [ "$_SKIP_MQTT_CHECK" = "false" ]; then
     # Hex output: the exact bytes of each payload, whatever they contain.
-    ( dm_mqtt_subscribe_one_hex "$TEXT_TOPIC" 20 > "$TEXT_FILE" 2>>"$ERR_FILE" ) &
+    ( DM_MQTT_SUB_DEBUG=true dm_mqtt_subscribe_one_hex "$TEXT_TOPIC" 20 > "$TEXT_FILE" 2>>"$ERR_FILE" ) &
     TEXT_PID=$!
-    ( dm_mqtt_subscribe_one_hex "$BIN_TOPIC" 20 > "$BIN_FILE" 2>>"$ERR_FILE" ) &
+    ( DM_MQTT_SUB_DEBUG=true dm_mqtt_subscribe_one_hex "$BIN_TOPIC" 20 > "$BIN_FILE" 2>>"$ERR_FILE" ) &
     BIN_PID=$!
-    sleep 2
+    dm_mqtt_wait_subscribed "$ERR_FILE" 2 30 || true
 fi
 
 dm_step 8 "Creating the operation that carries the command"
@@ -208,7 +208,7 @@ else
     set -e
     TEXT_PID=""; BIN_PID=""
     if [ "$TEXT_RC" -ne 0 ] || [ "$BIN_RC" -ne 0 ]; then
-        dm_warn "mosquitto_sub exit codes text=$TEXT_RC binary=$BIN_RC; stderr: $(tr '\n' ' ' < "$ERR_FILE" 2>/dev/null | head -c 400)"
+        dm_warn "mosquitto_sub exit codes text=$TEXT_RC binary=$BIN_RC; stderr: $(tr "\n" " " < "$ERR_FILE" 2>/dev/null | tail -c 400)"
     fi
     dm_assert_eq "Text subscriber exit code" "0" "$TEXT_RC"
     dm_assert_eq "Binary subscriber exit code" "0" "$BIN_RC"

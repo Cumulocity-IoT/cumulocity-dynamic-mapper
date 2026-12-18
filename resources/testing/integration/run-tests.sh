@@ -6,7 +6,7 @@
 #         ./run-tests.sh --list
 #   --connector, -c <g|m>  Same as the positional CONNECTOR token.
 #   --keep, -k             Keep all created test data (same as DM_KEEP=true).
-#   --cleanup-only [-y]    Sweep data kept by --keep (mappings, devices, certs, test connectors) and exit.
+#   --cleanup-only [-y]    Sweep data kept by --keep (mappings, devices, groups, certs, test connectors) and exit.
 #   --list, -l             Print the catalogue (number, category, scope, path); flags missing,
 #                          duplicate or unlisted scripts.
 #   TESTS      a/all i/inbound o/outbound e/extension s/smartfunc r/reliability
@@ -269,7 +269,7 @@ Usage:
     -c, --connector <g|m>            Choose the connector (same as the g/m token)
     -k, --keep                       Keep all created test data (= DM_KEEP=true)
     --cleanup-only [-y]              Delete kept test data (mappings test-*, devices
-                                     test-*/dmtest-*, certs dmtest*, test connectors
+                                     test-*/dmtest-*, groups dmtest-*/auto-group, certs dmtest*, test connectors
                                      test-*/testc8ymqttservice*/testrestpolling*/
                                      testwebhook*/testoutage*) and exit; -y skips the confirmation.
                                      Device groups: remove by hand.
@@ -425,6 +425,19 @@ _check_c8y_session() {
     exit 1
 }
 
+# Abort the whole run when the c8y session no longer authenticates. The token can expire or be
+# replaced mid-run; without this every later test fails with a 401 (or skips misleadingly).
+_check_c8y_auth() {
+    local _err _rc=0
+    _err=$(c8y api --method GET --url "/user/currentUser" --output json </dev/null 2>&1 >/dev/null) || _rc=$?
+    [ "$_rc" -eq 0 ] && return 0
+    printf '%sERROR: c8y session is no longer authenticated (%s). Aborting run.%s\n' \
+        "${C_RED}" "$(printf '%s' "$_err" | tr '\n' ' ' | head -c 200)" "${C_RESET}" >&2
+    printf '  Log in again (c8y sessions login / set-session), then re-run the remaining tests.\n' >&2
+    _print_suite_summary
+    exit 1
+}
+
 _suite_health_check() {
     [ "$_HEALTH_CHECK_DONE" -eq 1 ] && return 0
     _HEALTH_CHECK_DONE=1
@@ -543,6 +556,7 @@ _run_one() {   # <entry-from-TESTS>
     fi
 
     _suite_health_check
+    _check_c8y_auth
     # Independent tests (scope own / none) ignore g/m: no run-wide MQTT Service certificate for them.
     if [ "$scope" = "mqtt" ]; then
         _ensure_suite_mqtt_cert
@@ -745,10 +759,14 @@ _interactive() {
 #   connectors (by identifier) test-*, testc8ymqttservice*, testrestpolling*, testwebhook*/testoutage*
 #     — exactly the identifiers the tests create; a connector you configured yourself
 #       is never matched unless its identifier starts with one of these.
-# Device groups are NOT swept (names too generic) — remove by hand.
+#   device groups  dmtest-* | auto-group   (the exact name test-outbound-group-subscription creates;
+#     a group of yours that happens to be called auto-group is matched too — the list is
+#     printed first and needs confirmation unless -y is given)
+#   state file     tmp/dm-test-III-state.env (hand-off between the group subscription tests)
 _cleanup_only() {   # [assume_yes]
     local _yes="${1:-false}" _svc="${DM_SERVICE:-/service/dynamic-mapper-service}"
-    local _maps _devs _certs _conns _reply id name
+    local _maps _devs _certs _conns _groups _state _reply id name
+    _state="${SCRIPT_DIR}/tmp/dm-test-III-state.env"
 
     _check_c8y_session || exit 1
 
@@ -760,6 +778,10 @@ _cleanup_only() {   # [assume_yes]
     _certs=$(c8y devicemanagement certificates list --includeAll --output json </dev/null 2>/dev/null \
         | jq -r 'select((.name // "")|startswith("dmtest")) | .name')
 
+    _groups=$({ c8y devicegroups list --name "dmtest-*" --includeAll --output json </dev/null 2>/dev/null
+                c8y devicegroups list --name "auto-group" --includeAll --output json </dev/null 2>/dev/null; } \
+        | jq -r 'select(.id and ((.name // "") | (startswith("dmtest-") or . == "auto-group"))) | "\(.id)\t\(.name)"' | sort -u)
+
     _conns=$(c8y api --method GET --url "${_svc}/configuration/connector/instance" --output json </dev/null 2>/dev/null \
         | jq -rs '[ .[] | if type == "array" then .[] else . end ] | map(select(type == "object")) | .[]
                   | (.identifier // "") as $i
@@ -768,9 +790,11 @@ _cleanup_only() {   # [assume_yes]
 
     printf "${C_BOLD}Mappings (test-*):${C_RESET}\n%s\n" "${_maps:-  (none)}"
     printf "${C_BOLD}Devices (test-*, dmtest-*):${C_RESET}\n%s\n" "${_devs:-  (none)}"
+    printf "${C_BOLD}Device groups (dmtest-*, auto-group):${C_RESET}\n%s\n" "${_groups:-  (none)}"
+    [ -f "$_state" ] && printf "${C_BOLD}State file:${C_RESET}\n%s\n" "$_state"
     printf "${C_BOLD}Trusted certificates (dmtest*):${C_RESET}\n%s\n" "${_certs:-  (none)}"
     printf "${C_BOLD}Connectors (test-*, testc8ymqttservice*, testrestpolling*, testwebhook*/testoutage*):${C_RESET}\n%s\n" "${_conns:-  (none)}"
-    if [ -z "$_maps$_devs$_certs$_conns" ]; then echo "Nothing to clean up."; return 0; fi
+    if [ -z "$_maps$_devs$_certs$_conns$_groups" ] && [ ! -f "$_state" ]; then echo "Nothing to clean up."; return 0; fi
 
     if [ "$_yes" != "true" ]; then
         printf "\nDelete all of the above? [y/N] "
@@ -797,6 +821,14 @@ _cleanup_only() {   # [assume_yes]
         c8y devices delete --id "$id" --force </dev/null >/dev/null 2>&1 || true
         printf "Deleted device: %s (%s)\n" "$id" "$name"
     done <<< "$_devs"
+    # Groups after the devices; --cascade is not used, so a group's child devices are only
+    # removed by the device pass above (the tests' devices are matched by name).
+    while IFS=$'\t' read -r id name; do
+        [ -z "$id" ] && continue
+        c8y devicegroups delete --id "$id" --force </dev/null >/dev/null 2>&1 || true
+        printf "Deleted device group: %s (%s)\n" "$id" "$name"
+    done <<< "$_groups"
+    [ -f "$_state" ] && rm -f "$_state" && printf "Deleted state file: %s\n" "$_state"
     while IFS= read -r name; do
         [ -z "$name" ] && continue
         c8y devicemanagement certificates delete --id "$name" --force </dev/null >/dev/null 2>&1 || true

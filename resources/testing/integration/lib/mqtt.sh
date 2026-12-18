@@ -204,7 +204,14 @@ dm_require_mqtt_broker() {
     # Ensure the selected publish target matches at least one enabled MQTT
     # connector in Dynamic Mapper. Otherwise tests publish to the wrong broker
     # and inbound mappings never receive any message.
-    _cfg=$(dm_api_json_array GET /configuration/connector/instance | jq -rs 'map(select(type=="object"))' 2>/dev/null || printf '[]')
+    # dm_api_must (not dm_api_json_array): a failed call, typically a 401 from an expired
+    # c8y session, must abort the test. The lenient helper turned it into '[]' and reported
+    # a misleading "No enabled MQTT connector" SKIP.
+    # dm_api_must calls exit inside $( ), which only ends the subshell, so the status is
+    # checked explicitly; without this the run carried on with an empty config.
+    local _cfg_raw
+    _cfg_raw=$(dm_api_must GET /configuration/connector/instance) || exit 1
+    _cfg=$(printf '%s' "$_cfg_raw" | jq -rs 'map(select(type=="object"))' 2>/dev/null || printf '[]')
     _match_count=$(printf '%s' "$_cfg" | jq -r --arg host "$_host" --arg port "$_port" '
         [ .[]
           | select((.connectorType // "") == "MQTT")
@@ -430,6 +437,7 @@ dm_mqtt_subscribe_one() {   # <topic> [timeout_secs=10]
     local _topic=$1 _timeout=${2:-10}
     local _host="${MQTT_HOST:-broker.hivemq.com}" _port="${MQTT_PORT:-1883}"
     local _args=(-h "$_host" -p "$_port" -t "$_topic" -C 1 -W "$_timeout")
+    [ "${DM_MQTT_SUB_DEBUG:-false}" = "true" ] && _args+=(-d)
     # Unique client id avoids any collision with the broker connector or other
     # clients on a shared public broker (a collision shows up as MOSQ_ERR_PROTOCOL).
     # In c8y mode the auth helper overrides this with the cert CN.
@@ -448,6 +456,7 @@ dm_mqtt_subscribe_one_verbose() {   # <topic> [timeout_secs=10]
     local _topic=$1 _timeout=${2:-10}
     local _host="${MQTT_HOST:-broker.hivemq.com}" _port="${MQTT_PORT:-1883}"
     local _args=(-h "$_host" -p "$_port" -t "$_topic" -C 1 -W "$_timeout" -v)
+    [ "${DM_MQTT_SUB_DEBUG:-false}" = "true" ] && _args+=(-d)
     _dm_mqtt_append_auth_args _args "dmtest-sub-$$-${RANDOM}"
     _dm_mqtt_append_tls_args _args
     mosquitto_sub "${_args[@]}"
@@ -460,6 +469,7 @@ dm_mqtt_subscribe_one_hex() {   # <topic> [timeout_secs=10]
     local _topic=$1 _timeout=${2:-10}
     local _host="${MQTT_HOST:-broker.hivemq.com}" _port="${MQTT_PORT:-1883}"
     local _args=(-h "$_host" -p "$_port" -t "$_topic" -C 1 -W "$_timeout" -F "%x")
+    [ "${DM_MQTT_SUB_DEBUG:-false}" = "true" ] && _args+=(-d)
     _dm_mqtt_append_auth_args _args "dmtest-sub-$$-${RANDOM}"
     _dm_mqtt_append_tls_args _args
     mosquitto_sub "${_args[@]}"
@@ -468,6 +478,21 @@ dm_mqtt_subscribe_one_hex() {   # <topic> [timeout_secs=10]
 # The lowercase hex of a string's bytes, as dm_mqtt_subscribe_one_hex prints a payload.
 dm_hex_of() {   # <string>
     printf '%s' "$1" | od -An -v -tx1 | tr -d ' \n'
+}
+
+# Wait until background mosquitto_sub client(s) have really subscribed. A fixed `sleep` is not
+# enough: connecting to the public broker can take 5-10 s, and anything the mapper publishes
+# before the SUBACK is lost. Start the subscriber with DM_MQTT_SUB_DEBUG=true and its stderr
+# going to <err_file>, then call this before triggering the outbound message.
+dm_mqtt_wait_subscribed() {   # <err_file> [count=1] [timeout_secs=30]
+    local _err=$1 _want=${2:-1} _timeout=${3:-30} _i _have=0
+    for _i in $(seq 1 "$_timeout"); do
+        _have=$(grep -ci 'received SUBACK' "$_err" 2>/dev/null || true)
+        [ "${_have:-0}" -ge "$_want" ] && return 0
+        sleep 1
+    done
+    dm_warn "MQTT subscriber not subscribed after ${_timeout}s (${_have:-0}/${_want} SUBACK)"
+    return 1
 }
 
 # Prime a topic subscription to reduce timing races where a test publishes before
