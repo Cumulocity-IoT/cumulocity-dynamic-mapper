@@ -49,8 +49,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Future;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.springframework.core.annotation.Order;
+
+import dynamic.mapper.core.TenantInitContext;
 
 /**
  * Facade/Orchestrator for notification subscription management.
@@ -117,7 +121,7 @@ public class NotificationSubscriber implements TenantScoped, NotificationClientO
 
     /** Nothing to create: connections and tokens are set up when connectors and subscriptions start. */
     @Override
-    public void initializeTenant(dynamic.mapper.core.TenantInitContext ctx) {
+    public void initializeTenant(TenantInitContext ctx) {
         dispatcherRegistry.initializeTenant(ctx.tenant());
     }
 
@@ -203,7 +207,7 @@ public class NotificationSubscriber implements TenantScoped, NotificationClientO
      *         receives no events)
      */
     public String initializeExplorerDeviceClient(String tenant, String sessionId,
-            java.util.function.Consumer<String> connectionIssue) {
+            Consumer<String> connectionIssue) {
         return connectionManager.initializeExplorerDeviceClient(tenant, sessionId, connectionIssue);
     }
 
@@ -451,7 +455,7 @@ public class NotificationSubscriber implements TenantScoped, NotificationClientO
     }
 
     private int cleanupAllSubscribers(String tenant, String subscriptionName,
-            java.util.function.Predicate<String> isOwn) {
+            Predicate<String> isOwn) {
         int cleaned = 0;
         for (String subscriber : messagingManagementService.getSubscribers(tenant, subscriptionName)) {
             if (!isOwn.test(subscriber)) {

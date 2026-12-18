@@ -21,6 +21,9 @@
 
 package dynamic.mapper.mapping;
 
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+
 import com.cumulocity.microservice.subscription.service.MicroserviceSubscriptionsService;
 
 import dynamic.mapper.connector.core.client.AConnectorClient;
@@ -49,6 +52,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+
+import org.springframework.context.ApplicationEventPublisher;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -88,7 +93,7 @@ class MappingServiceFailureThresholdTest {
     @Mock private MappingVersionService mappingVersionService;
     @Mock private ConnectorRegistry connectorRegistry;
     @Mock private AConnectorClient connectorClient;
-    @Mock private org.springframework.context.ApplicationEventPublisher eventPublisher;
+    @Mock private ApplicationEventPublisher eventPublisher;
 
     private ExecutorService pool;
     private MappingService service;
@@ -104,7 +109,7 @@ class MappingServiceFailureThresholdTest {
         lenient().when(serviceRegistry.getConnectorRegistry()).thenReturn(connectorRegistry);
         lenient().when(connectorRegistry.getClientForTenant(eq(TENANT), anyString())).thenReturn(connectorClient);
         lenient().when(deploymentMapService.getDeployedConnectors(TENANT, IDENTIFIER))
-                .thenReturn(java.util.List.of("connector-1"));
+                .thenReturn(List.of("connector-1"));
         // The deactivation itself is exercised by MappingServiceActivationTest; here we only
         // care about whether — and how often — it is triggered.
         lenient().doReturn(null).when(service).setActivationMapping(anyString(), anyString(), anyBoolean(), any());
@@ -171,7 +176,7 @@ class MappingServiceFailureThresholdTest {
         when(statusService.incrementFailureCount(TENANT, mapping, status)).thenReturn(true);
         // Hold the deactivation open so every follow-up failure arrives while the first is
         // still in flight — the situation this guard exists for.
-        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
         doAnswer(inv -> {
             release.await(5, TimeUnit.SECONDS);
             return null;

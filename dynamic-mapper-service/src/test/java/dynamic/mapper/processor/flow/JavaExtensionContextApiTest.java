@@ -35,7 +35,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiPredicate;
 
 import org.junit.jupiter.api.Test;
 
@@ -60,7 +65,7 @@ class JavaExtensionContextApiTest {
     }
 
     private JavaExtensionContextImpl context(C8YAgent agent, FlowStateStore withStore,
-            java.util.function.BiPredicate<String, Integer> duplicateCheck) {
+            BiPredicate<String, Integer> duplicateCheck) {
         return new JavaExtensionContextImpl(null, agent, TENANT, false, mapping(), processing, withStore,
                 withStore == null ? null : store.loadState(TENANT, MAPPING), duplicateCheck);
     }
@@ -86,6 +91,28 @@ class JavaExtensionContextApiTest {
         assertThrows(UnsupportedOperationException.class, () -> ctx.incrementState("k", null));
         assertTrue(assertThrows(UnsupportedOperationException.class, () -> ctx.collect("g", "i", null, null))
                 .getMessage().contains("collectNative"));
+    }
+
+    @Test
+    void theExternalIdDryRunOfALiveTestReadsTheRealInventoryAnyOtherTestRunUsesTheMock() {
+        C8YAgent agent = mock(C8YAgent.class);
+        ExternalId id = new ExternalId("x", "c8y_Serial");
+        when(agent.getMOFromInventoryCache(TENANT, "42", true)).thenReturn(Map.of("src", "mock"));
+        when(agent.getMOFromInventoryCache(TENANT, "42", false)).thenReturn(Map.of("src", "real"));
+        when(agent.getMOFromInventoryCacheByExternalId(TENANT, id, true)).thenReturn(Map.of("src", "mock"));
+        when(agent.getMOFromInventoryCacheByExternalId(TENANT, id, false)).thenReturn(Map.of("src", "real"));
+        ProcessingContext<byte[]> realReads = ProcessingContext.<byte[]>builder().readRealInventory(true).build();
+
+        JavaExtensionContextImpl dryRun = new JavaExtensionContextImpl(null, agent, TENANT, true, mapping(),
+                processing, null, null, null);
+        JavaExtensionContextImpl preRun = new JavaExtensionContextImpl(null, agent, TENANT, true, mapping(),
+                realReads, null, null, null);
+
+        assertEquals("mock", dryRun.getManagedObjectAsMap("42").get("src"));
+        assertEquals("mock", dryRun.getManagedObjectAsMap(id).get("src"));
+        assertEquals("real", preRun.getManagedObjectAsMap("42").get("src"));
+        assertEquals("real", preRun.getManagedObjectAsMap(id).get("src"));
+        assertTrue(preRun.getTesting(), "a function that branches on getTesting() still sees a test");
     }
 
     @Test
@@ -129,8 +156,8 @@ class JavaExtensionContextApiTest {
     @Test
     void incrementNativeStateCountsAtomicallyAcrossMessages() throws Exception {
         int threads = 8, perThread = 400;
-        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(threads);
-        List<java.util.concurrent.Future<?>> done = new ArrayList<>();
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        List<Future<?>> done = new ArrayList<>();
         for (int t = 0; t < threads; t++) {
             done.add(pool.submit(() -> {
                 for (int i = 0; i < perThread; i++) {
@@ -197,8 +224,8 @@ class JavaExtensionContextApiTest {
         assertEquals(3, processing.getWarnings().size());
     }
 
-    private final java.util.concurrent.atomic.AtomicReference<String> lastKey =
-            new java.util.concurrent.atomic.AtomicReference<>();
+    private final AtomicReference<String> lastKey =
+            new AtomicReference<>();
 
     @Test
     void isDuplicateIsAlwaysFalseWithoutACheck() {

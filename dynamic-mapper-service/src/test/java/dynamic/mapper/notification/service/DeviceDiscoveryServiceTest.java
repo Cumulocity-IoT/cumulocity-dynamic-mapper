@@ -31,8 +31,10 @@ import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
@@ -87,7 +89,7 @@ class DeviceDiscoveryServiceTest {
         mo.setId(new GId(id));
         mo.setName("name-" + id);
         mo.setType("c8y_TestDevice");
-        mo.setProperty("c8y_IsDevice", new java.util.HashMap<>());
+        mo.setProperty("c8y_IsDevice", new HashMap<>());
         return mo;
     }
 
@@ -108,7 +110,7 @@ class DeviceDiscoveryServiceTest {
         ManagedObjectRepresentation group = new ManagedObjectRepresentation();
         group.setId(new GId(groupId));
         group.setName("group-" + groupId);
-        group.setProperty("c8y_IsDeviceGroup", new java.util.HashMap<>());
+        group.setProperty("c8y_IsDeviceGroup", new HashMap<>());
 
         ManagedObjectReferenceCollectionRepresentation childAssets = new ManagedObjectReferenceCollectionRepresentation();
         List<ManagedObjectReferenceRepresentation> refs = new ArrayList<>();
@@ -166,7 +168,7 @@ class DeviceDiscoveryServiceTest {
         CountDownLatch doneLatch = new CountDownLatch(2);
         List<Device> resultA = new ArrayList<>();
         List<Device> resultB = new ArrayList<>();
-        List<Throwable> failures = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<Throwable> failures = new CopyOnWriteArrayList<>();
 
         ExecutorService executor = Executors.newFixedThreadPool(2);
         try {

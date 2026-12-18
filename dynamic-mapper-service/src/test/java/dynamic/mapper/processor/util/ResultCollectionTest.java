@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -29,6 +30,7 @@ import java.util.concurrent.Future;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -40,6 +42,7 @@ import dynamic.mapper.model.Mapping;
 import dynamic.mapper.model.status.MappingStatus;
 import dynamic.mapper.processor.ProcessingException;
 import dynamic.mapper.processor.runtime.ProcessingContext;
+import dynamic.mapper.processor.runtime.ProcessingResultWrapper;
 
 /** How the result of one leg (requests, errors, warnings) is collected and judged at the end of the pipeline. */
 class ResultCollectionTest {
@@ -107,7 +110,7 @@ class ResultCollectionTest {
     void replaceRequests_keepsTheListConcurrent() {
         ProcessingContext<Object> context = context();
         context.replaceRequests(new ArrayList<>(List.of(DynamicMapperRequest.builder().build())));
-        assertTrue(context.getRequests() instanceof java.util.concurrent.CopyOnWriteArrayList);
+        assertTrue(context.getRequests() instanceof CopyOnWriteArrayList);
     }
 
     @Test
@@ -138,7 +141,7 @@ class ResultCollectionTest {
     @Test
     void cancelledLegWithoutError_isNotBookedAsProcessed() throws Exception {
         ProcessingContext<Object> context = context();
-        var wrapper = dynamic.mapper.processor.runtime.ProcessingResultWrapper.<Object>builder().build();
+        var wrapper = ProcessingResultWrapper.<Object>builder().build();
         wrapper.getCancellationRequested().set(true);
         context.setProcessingResultWrapper(wrapper);
 
@@ -164,8 +167,8 @@ class ResultCollectionTest {
         context.addError(new ProcessingException("late failure"));
         processor.process(context);
 
-        verify(status, times(1)).recordWork(anyLong(), org.mockito.ArgumentMatchers.anyInt(),
-                org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt());
+        verify(status, times(1)).recordWork(anyLong(), ArgumentMatchers.anyInt(),
+                ArgumentMatchers.anyInt(), ArgumentMatchers.anyInt());
         verify(status, times(1)).recordProcessed(anyLong());
         verify(status, never()).recordError(anyLong(), anyString());
     }

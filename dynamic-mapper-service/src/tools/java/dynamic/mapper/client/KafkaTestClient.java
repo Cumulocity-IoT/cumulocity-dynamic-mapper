@@ -21,6 +21,8 @@
 
 package dynamic.mapper.client;
 
+import java.util.Locale;
+
 import java.util.Properties;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -123,7 +125,7 @@ public class KafkaTestClient {
 
         double temperature = ThreadLocalRandom.current().nextDouble(15.0, 35.0);
         String payload = String.format(
-                java.util.Locale.US,
+                Locale.US,
                 "{ \"deviceId\": \"%s\", \"version\": \"1\", \"deviceType\": \"20\","
                 + " \"deviceTimestamp\": \"%d\", \"deviceStatus\": \"BTR\", \"temperature\": %.1f }",
                 serialNumber, System.currentTimeMillis(), temperature);

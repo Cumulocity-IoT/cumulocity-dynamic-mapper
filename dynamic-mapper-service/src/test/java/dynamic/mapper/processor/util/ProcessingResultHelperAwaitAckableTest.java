@@ -27,6 +27,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.net.ConnectException;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
+
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
@@ -35,8 +40,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.cumulocity.sdk.client.SDKException;
+import com.fasterxml.jackson.core.JsonParseException;
 import dynamic.mapper.model.DynamicMapperRequest;
 import dynamic.mapper.model.Qos;
+import dynamic.mapper.processor.ConnectorNotConnectedException;
 import dynamic.mapper.processor.ProcessingException;
 import dynamic.mapper.processor.util.ProcessingResultHelper.AckOutcome;
 import dynamic.mapper.processor.runtime.ProcessingContext;
@@ -158,7 +165,7 @@ class ProcessingResultHelperAwaitAckableTest {
     @Test
     void aNotConnectedConnectorIsRetriedWithoutCountingAsAMessageFailure() {
         ProcessingResultWrapper<Object> result = withRequestError(
-                new dynamic.mapper.processor.ConnectorNotConnectedException("mqtt"));
+                new ConnectorNotConnectedException("mqtt"));
 
         assertEquals(AckOutcome.RETRY_CONNECTOR_UNAVAILABLE,
                 ProcessingResultHelper.awaitOutcome(result, "t", "topic", LOG, null, true));
@@ -208,25 +215,25 @@ class ProcessingResultHelperAwaitAckableTest {
     @Test
     void aNetworkErrorWithoutAStatusIsRetried() {
         // the platform could not be reached: there is no status to read, and the message is fine
-        assertFalse(ackable(new ProcessingException("c8y", new java.net.ConnectException("refused"))));
-        assertFalse(ackable(new ProcessingException("c8y", new java.net.SocketTimeoutException("read timed out"))));
-        assertFalse(ackable(new ProcessingException("c8y", new java.net.UnknownHostException("tenant.example"))));
+        assertFalse(ackable(new ProcessingException("c8y", new ConnectException("refused"))));
+        assertFalse(ackable(new ProcessingException("c8y", new SocketTimeoutException("read timed out"))));
+        assertFalse(ackable(new ProcessingException("c8y", new UnknownHostException("tenant.example"))));
         assertFalse(ackable(new ProcessingException("c8y",
-                new RuntimeException("wrapped", new java.net.SocketException("connection reset")))));
+                new RuntimeException("wrapped", new SocketException("connection reset")))));
     }
 
     @Test
     void aProblemOfThePayloadIsNotANetworkErrorEvenThoughJacksonParseErrorsAreIoExceptions() {
         assertTrue(ackable(new ProcessingException("bad payload",
-                new com.fasterxml.jackson.core.JsonParseException(null, "Unexpected character"))));
+                new JsonParseException(null, "Unexpected character"))));
         assertTrue(ackable(new ProcessingException("template error")));
         assertTrue(ackable(new IllegalStateException("not a network problem")));
     }
 
     @Test
     void aStatusDecidesEvenWhenANetworkErrorIsInTheChain() {
-        assertTrue(ackable(new ProcessingException("rejected", new java.net.ConnectException("c"), 400)));
-        assertFalse(ackable(new ProcessingException("limited", new java.net.ConnectException("c"), 429)));
+        assertTrue(ackable(new ProcessingException("rejected", new ConnectException("c"), 400)));
+        assertFalse(ackable(new ProcessingException("limited", new ConnectException("c"), 429)));
     }
 
     @Test

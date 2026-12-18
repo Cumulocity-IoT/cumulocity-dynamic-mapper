@@ -338,9 +338,13 @@ export class ServiceConfigurationComponent implements OnInit, OnDestroy {
     ]);
   }
 
-  /** Save is only enabled when something differs from the loaded/saved configuration. */
+  /**
+   * Save is only enabled when something differs from the loaded/saved configuration. Until the
+   * configuration has loaded there is no snapshot to compare with, and the empty form would
+   * otherwise count as changed and enable Save.
+   */
   get isDirty(): boolean {
-    return this.currentSnapshot() !== this.savedSnapshot;
+    return !!this.savedSnapshot && this.currentSnapshot() !== this.savedSnapshot;
   }
 
   async clickedClearInboundExternalIdCache() {

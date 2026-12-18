@@ -505,6 +505,8 @@ export interface Feature {
   suppressDeprecationWarning: boolean;
   /** Version string of the last accepted deprecation notice, e.g. '6.2.0'. */
   acceptedDeprecationNotice: string;
+  /** Version of the deployed microservice. Absent on microservices older than this field. */
+  backendVersion?: string;
 }
 
 /** Version identifying the current content of the deprecation notice modal

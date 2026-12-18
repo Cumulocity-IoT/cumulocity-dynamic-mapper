@@ -134,6 +134,16 @@ export class MappingUnifiedEditorComponent extends MappingEditorBase implements 
     return this.connectorSelectionEmpty() ? gettext('Connector *') : gettext('Connector');
   }
 
+  /** True while any tab label carries a `*`; drives the hint that explains it. */
+  tabsNeedInput(): boolean {
+    return (
+      (this.isTabVisible(this.TAB_CONNECTOR) && this.connectorSelectionEmpty()) ||
+      (this.isTabVisible(this.TAB_GENERAL_SETTINGS) &&
+        this.stepperConfiguration.direction === this.Direction.INBOUND &&
+        !this.mapping.mappingTopic?.trim())
+    );
+  }
+
   generalSettingsTabLabel(): string {
     return this.stepperConfiguration.direction === this.Direction.INBOUND && !this.mapping.mappingTopic?.trim()
       ? gettext('General Settings *')

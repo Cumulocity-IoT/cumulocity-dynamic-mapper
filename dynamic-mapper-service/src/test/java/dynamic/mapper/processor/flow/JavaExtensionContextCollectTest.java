@@ -37,6 +37,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import org.junit.jupiter.api.Test;
 
@@ -195,7 +196,7 @@ class JavaExtensionContextCollectTest {
         ExecutorService pool = Executors.newFixedThreadPool(8);
         CountDownLatch go = new CountDownLatch(1);
         ConcurrentLinkedQueue<Map<String, Object>> complete = new ConcurrentLinkedQueue<>();
-        List<java.util.concurrent.Future<?>> futures = new ArrayList<>();
+        List<Future<?>> futures = new ArrayList<>();
         for (int i = 0; i < n; i++) {
             int item = i;
             futures.add(pool.submit(() -> {
@@ -208,7 +209,7 @@ class JavaExtensionContextCollectTest {
             }));
         }
         go.countDown();
-        for (java.util.concurrent.Future<?> f : futures) {
+        for (Future<?> f : futures) {
             f.get();
         }
         pool.shutdown();

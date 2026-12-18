@@ -33,6 +33,15 @@
       }
     </ul>
   }
+  @if (toggleLabel) {
+    <div class="m-b-16">
+      <label class="c8y-switch" data-cy="dm-confirmation-toggle">
+        <input type="checkbox" [checked]="toggleValue" (change)="toggleValue = $any($event.target).checked" />
+        <span></span>
+        <span>{{ toggleLabel }}</span>
+      </label>
+    </div>
+  }
   @if (footerTranslated) {
     <p class="m-b-0">{{ footerTranslated }}</p>
   }

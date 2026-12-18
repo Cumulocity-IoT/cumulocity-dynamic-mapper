@@ -30,6 +30,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -83,7 +84,7 @@ public class TenantRegistry implements IMapperConfiguration {
     private final Object externalIdMonitor = new Object();
 
     // Structure: < tenant|externalIdType|externalId, internalC8YId >, access-ordered and bounded
-    private final Map<String, String> externalIdCache = new java.util.LinkedHashMap<>(16, 0.75f, true) {
+    private final Map<String, String> externalIdCache = new LinkedHashMap<>(16, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
             if (size() > EXTERNAL_ID_CACHE_MAX_ENTRIES) {
@@ -97,7 +98,7 @@ public class TenantRegistry implements IMapperConfiguration {
     // Structure: < tenant|internalC8YId, {tenant|externalIdType|externalId} > — reverse index
     // enabling eviction of stale externalIdCache entries when only the internal id (e.g. from a
     // deleted managed object) is known. One device can have several external ids, so multi-valued.
-    private final Map<String, Set<String>> externalIdCacheReverse = new java.util.HashMap<>();
+    private final Map<String, Set<String>> externalIdCacheReverse = new HashMap<>();
 
     // Striped monitors for double-check locking during implicit device creation. Striping instead
     // of one lock per key means a lock can never be removed while another thread holds it.

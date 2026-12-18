@@ -51,6 +51,7 @@ import com.cumulocity.model.ID;
 import com.cumulocity.model.idtype.GId;
 import com.cumulocity.rest.representation.identity.ExternalIDRepresentation;
 import com.cumulocity.rest.representation.inventory.ManagedObjectRepresentation;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import static org.mockito.ArgumentMatchers.anyString;
 
@@ -74,6 +75,7 @@ import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.model.TransformationType;
 import dynamic.mapper.processor.util.JavaScriptInteropHelper;
 import dynamic.mapper.mapping.MappingService;
+import dynamic.mapper.model.Substitution;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
@@ -210,7 +212,7 @@ void setUp() throws Exception {
                         "{\"c8y_TemperatureMeasurement\":{\"T\":{\"value\":110,\"unit\":\"C\"}},\"time\":\"2022-08-05T00:14:49.389+02:00\",\"type\":\"c8y_TemperatureMeasurement\"}")
                 .targetTemplate(
                         "{\"Temperature\":{\"value\":110,\"unit\":\"C\"},\"time\":\"2022-08-05T00:14:49.389+02:00\",\"deviceId\":\"909090\"}")
-                .substitutions(new dynamic.mapper.model.Substitution[0])
+                .substitutions(new Substitution[0])
                 .build();
     }
 
@@ -690,8 +692,8 @@ void setUp() throws Exception {
 
         // Given - a function that returns JSON.stringify(obj); cloning a string into an object never worked
         // (the class mocks the ObjectMapper; deciding whether a string is JSON needs a real reader)
-        when(objectMapper.readerFor(com.fasterxml.jackson.databind.JsonNode.class))
-                .thenReturn(new ObjectMapper().readerFor(com.fasterxml.jackson.databind.JsonNode.class));
+        when(objectMapper.readerFor(JsonNode.class))
+                .thenReturn(new ObjectMapper().readerFor(JsonNode.class));
         DeviceMessage deviceMsg = createTemperatureMeasurementDeviceMessage();
         deviceMsg.setTopic("device/out");
         deviceMsg.setPayload("{\"temp\":21.5}");
@@ -874,7 +876,7 @@ void setUp() throws Exception {
     @Test
     void testRawPayloadFailsForSparkplugBMapping() throws Exception {
         TestableFlowResultOutboundProcessor fullProcessor = createFullProcessingProcessor();
-        processingContext.getMapping().setMappingType(dynamic.mapper.model.MappingType.SPARKPLUGB);
+        processingContext.getMapping().setMappingType(MappingType.SPARKPLUGB);
 
         DeviceMessage deviceMsg = createTemperatureMeasurementDeviceMessage();
         deviceMsg.setTopic("spBv1.0/g/NCMD/n");
@@ -916,7 +918,7 @@ void setUp() throws Exception {
         // Outbound DeviceMessages carry the internal managed object ID in sourceId; it belongs in the body, while the
         // path addresses the event itself, whose id differs from the device's
         deviceMsg.setSourceId(TEST_DEVICE_ID);
-        deviceMsg.setPayload(new java.util.HashMap<>(Map.of("id", "7001", "text", "x")));
+        deviceMsg.setPayload(new HashMap<>(Map.of("id", "7001", "text", "x")));
 
         processingContext.setFlowResult(deviceMsg);
 
@@ -978,7 +980,7 @@ void setUp() throws Exception {
         // Outbound DeviceMessages carry the internal managed object ID in sourceId; it belongs in the body, while the
         // path addresses the event itself, whose id differs from the device's
         deviceMsg.setSourceId(TEST_DEVICE_ID);
-        deviceMsg.setPayload(new java.util.HashMap<>(Map.of("id", "7001", "text", "x")));
+        deviceMsg.setPayload(new HashMap<>(Map.of("id", "7001", "text", "x")));
 
         processingContext.setFlowResult(deviceMsg);
 
@@ -1101,7 +1103,7 @@ void setUp() throws Exception {
         // Outbound DeviceMessages carry the internal managed object ID in sourceId; it belongs in the body, while the
         // path addresses the event itself, whose id differs from the device's
         deviceMsg.setSourceId(TEST_DEVICE_ID);
-        deviceMsg.setPayload(new java.util.HashMap<>(Map.of("id", "7001", "text", "x")));
+        deviceMsg.setPayload(new HashMap<>(Map.of("id", "7001", "text", "x")));
 
         processingContext.setFlowResult(deviceMsg);
 

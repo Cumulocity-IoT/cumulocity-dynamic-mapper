@@ -180,6 +180,40 @@ class OutboundAnyPayloadPipelineIntegrationTest {
     // ----------------------------------------------------------------------------------------------------------
 
     @Test
+    void aCumulocityResultWithoutSourceIdUsesTheDeviceIdOfThePayload() {
+        Mapping mapping = smartFunctionMapping("""
+                function onMessage(msg, context) {
+                    return { cumulocityType: "measurement", action: "create", topic: "measurement/measurements",
+                             payload: { source: { id: msg.payload.deviceId }, type: "t",
+                                        time: "2025-01-01T12:00:00.000Z", c8y_T: { T: { value: 1, unit: "C" } } } };
+                }
+                """);
+
+        ProcessingContext<Object> result = run(mapping);
+
+        assertNoErrors(result);
+        DynamicMapperRequest request = onlyRequest();
+        assertTrue(request.getRequest().contains("\"id\":\"" + DEVICE_ID + "\""), request.getRequest());
+    }
+
+    @Test
+    void aCumulocityResultWithAnUndefinedDeviceIdIsSkippedWithAWarning() {
+        Mapping mapping = smartFunctionMapping("""
+                function onMessage(msg, context) {
+                    return { cumulocityType: "measurement", action: "create", topic: "measurement/measurements",
+                             payload: { source: { id: msg.sourceIdent }, type: "t",
+                                        time: "2025-01-01T12:00:00.000Z", c8y_T: { T: { value: 1, unit: "C" } } } };
+                }
+                """);
+
+        ProcessingContext<Object> result = run(mapping);
+
+        assertTrue(published.isEmpty() || published.get(0).isEmpty(), "nothing may be published");
+        assertTrue(result.getWarnings().stream().anyMatch(w -> w.contains("target device is unknown")),
+                "the skip must be explained: " + result.getWarnings());
+    }
+
+    @Test
     void aSmartFunctionSendsARawTextCommandExactlyAsReturned() {
         Mapping mapping = smartFunctionMapping("""
                 function onMessage(msg, context) {

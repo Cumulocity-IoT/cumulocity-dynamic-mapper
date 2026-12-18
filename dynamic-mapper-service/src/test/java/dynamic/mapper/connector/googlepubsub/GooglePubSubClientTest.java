@@ -32,13 +32,27 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
+import java.net.ConnectException;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Supplier;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
+import org.mockito.Mockito;
+
+import com.cumulocity.sdk.client.SDKException;
+import com.google.api.gax.grpc.GrpcStatusCode;
+import com.google.api.gax.rpc.DeadlineExceededException;
+import com.google.api.gax.rpc.InvalidArgumentException;
+import com.google.api.gax.rpc.StatusCode;
+import com.google.api.gax.rpc.UnavailableException;
 
 import com.google.protobuf.ByteString;
 import com.google.pubsub.v1.PubsubMessage;
@@ -57,6 +71,13 @@ import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.processor.runtime.ProcessingResultWrapper;
 
 import com.google.cloud.pubsub.v1.AckReplyConsumer;
+
+import io.grpc.Status;
+
+import dynamic.mapper.connector.core.callback.MessageFailureTracker;
+import dynamic.mapper.model.Mapping;
+import dynamic.mapper.processor.ConnectorNotConnectedException;
+import dynamic.mapper.processor.ProcessingException;
 
 /**
  * Tests for GooglePubSubClient's connector-declaration and pure-logic pieces (topic resolution,
@@ -162,24 +183,24 @@ public class GooglePubSubClientTest {
 
     @Test
     public void testPublishUnavailable_classifiesUnreachableNotMessageProblems() {
-        com.google.api.gax.rpc.StatusCode unavailable =
-                com.google.api.gax.grpc.GrpcStatusCode.of(io.grpc.Status.Code.UNAVAILABLE);
-        com.google.api.gax.rpc.StatusCode deadline =
-                com.google.api.gax.grpc.GrpcStatusCode.of(io.grpc.Status.Code.DEADLINE_EXCEEDED);
-        com.google.api.gax.rpc.StatusCode invalid =
-                com.google.api.gax.grpc.GrpcStatusCode.of(io.grpc.Status.Code.INVALID_ARGUMENT);
+        StatusCode unavailable =
+                GrpcStatusCode.of(Status.Code.UNAVAILABLE);
+        StatusCode deadline =
+                GrpcStatusCode.of(Status.Code.DEADLINE_EXCEEDED);
+        StatusCode invalid =
+                GrpcStatusCode.of(Status.Code.INVALID_ARGUMENT);
 
         assertTrue(GooglePubSubClient.isPublishUnavailable(
-                new com.google.api.gax.rpc.UnavailableException(new RuntimeException("down"), unavailable, true)));
+                new UnavailableException(new RuntimeException("down"), unavailable, true)));
         assertTrue(GooglePubSubClient.isPublishUnavailable(
-                new java.util.concurrent.ExecutionException(
-                        new com.google.api.gax.rpc.DeadlineExceededException(new RuntimeException("slow"), deadline, true))));
-        assertTrue(GooglePubSubClient.isPublishUnavailable(new java.util.concurrent.TimeoutException("publish")));
-        assertTrue(GooglePubSubClient.isPublishUnavailable(new java.net.ConnectException("refused")));
+                new ExecutionException(
+                        new DeadlineExceededException(new RuntimeException("slow"), deadline, true))));
+        assertTrue(GooglePubSubClient.isPublishUnavailable(new TimeoutException("publish")));
+        assertTrue(GooglePubSubClient.isPublishUnavailable(new ConnectException("refused")));
 
         // a problem of the message or of the credentials is not an outage
         assertFalse(GooglePubSubClient.isPublishUnavailable(
-                new com.google.api.gax.rpc.InvalidArgumentException(new RuntimeException("bad"), invalid, false)));
+                new InvalidArgumentException(new RuntimeException("bad"), invalid, false)));
         assertFalse(GooglePubSubClient.isPublishUnavailable(new IllegalStateException("config")));
     }
 
@@ -193,15 +214,15 @@ public class GooglePubSubClientTest {
         GooglePubSubClient client = new GooglePubSubClient(); // no credentials: never connected
         DynamicMapperRequest request = DynamicMapperRequest.builder().request("{}").publishTopic("t").build();
         ProcessingContext<Object> context = ProcessingContext.builder()
-                .mapping(dynamic.mapper.model.Mapping.builder().name("outbound").debug(false).build())
+                .mapping(Mapping.builder().name("outbound").debug(false).build())
                 .requests(List.of(request))
                 .build();
 
         client.publishMEAO(context);
 
-        assertTrue(request.getError() instanceof dynamic.mapper.processor.ConnectorNotConnectedException,
+        assertTrue(request.getError() instanceof ConnectorNotConnectedException,
                 "returning silently would acknowledge the notification and lose the message");
-        assertEquals(503, ((dynamic.mapper.processor.ProcessingException) context.getErrors().get(0))
+        assertEquals(503, ((ProcessingException) context.getErrors().get(0))
                 .getHttpStatusCode());
     }
 
@@ -258,7 +279,7 @@ public class GooglePubSubClientTest {
         CompletableFuture<List<ProcessingContext<Object>>> future = CompletableFuture.completedFuture(
                 Collections.singletonList(ctx));
         return ProcessingResultWrapper.<Object>builder()
-                .processingResult((java.util.concurrent.Future) future)
+                .processingResult((Future) future)
                 .consolidatedQos(Qos.AT_LEAST_ONCE)
                 .pipelineTimeoutMS(0)
                 .build();
@@ -271,7 +292,7 @@ public class GooglePubSubClientTest {
         CompletableFuture<List<ProcessingContext<Object>>> future = CompletableFuture.completedFuture(
                 Collections.singletonList(ctx));
         return ProcessingResultWrapper.<Object>builder()
-                .processingResult((java.util.concurrent.Future) future)
+                .processingResult((Future) future)
                 .consolidatedQos(Qos.AT_LEAST_ONCE)
                 .pipelineTimeoutMS(0)
                 .build();
@@ -323,12 +344,12 @@ public class GooglePubSubClientTest {
     private ProcessingResultWrapper<Object> serverErrorWrapper() {
         ProcessingContext<Object> ctx = mock(ProcessingContext.class);
         when(ctx.hasError()).thenReturn(true);
-        when(ctx.getErrors()).thenReturn(List.of(new dynamic.mapper.processor.ProcessingException("Cumulocity down",
-                new com.cumulocity.sdk.client.SDKException(503, "unavailable"))));
+        when(ctx.getErrors()).thenReturn(List.of(new ProcessingException("Cumulocity down",
+                new SDKException(503, "unavailable"))));
         CompletableFuture<List<ProcessingContext<Object>>> future = CompletableFuture.completedFuture(
                 Collections.singletonList(ctx));
         return ProcessingResultWrapper.<Object>builder()
-                .processingResult((java.util.concurrent.Future) future)
+                .processingResult((Future) future)
                 .consolidatedQos(Qos.AT_LEAST_ONCE)
                 .pipelineTimeoutMS(0)
                 .build();
@@ -344,7 +365,7 @@ public class GooglePubSubClientTest {
         return consumer;
     }
 
-    private GooglePubSubClient clientReturning(java.util.function.Supplier<ProcessingResultWrapper<Object>> result)
+    private GooglePubSubClient clientReturning(Supplier<ProcessingResultWrapper<Object>> result)
             throws Exception {
         InboundMessageDispatcher dispatcher = mock(InboundMessageDispatcher.class);
         ServiceConfiguration sc = mock(ServiceConfiguration.class);
@@ -356,10 +377,10 @@ public class GooglePubSubClientTest {
 
     // ---- the wait before a nack (the test run sets the delay step to 0, so a removed call would go unnoticed)
 
-    private dynamic.mapper.connector.core.callback.MessageFailureTracker spyTrackerOf(GooglePubSubClient client)
+    private MessageFailureTracker spyTrackerOf(GooglePubSubClient client)
             throws Exception {
-        dynamic.mapper.connector.core.callback.MessageFailureTracker spy = org.mockito.Mockito.spy(
-                new dynamic.mapper.connector.core.callback.MessageFailureTracker(() -> 3));
+        MessageFailureTracker spy = Mockito.spy(
+                new MessageFailureTracker(() -> 3));
         Field field = findField(client.getClass(), "failureTracker");
         field.setAccessible(true);
         field.set(client, spy);
@@ -373,7 +394,7 @@ public class GooglePubSubClientTest {
         when(sc.getLogPayload()).thenReturn(false);
         doReturn(serverErrorWrapper()).when(dispatcher).onMessage(any(ConnectorMessage.class));
         GooglePubSubClient client = clientWithMocks(dispatcher, sc);
-        dynamic.mapper.connector.core.callback.MessageFailureTracker tracker = spyTrackerOf(client);
+        MessageFailureTracker tracker = spyTrackerOf(client);
         AckReplyConsumer consumer = mock(AckReplyConsumer.class);
         PubsubMessage message = PubsubMessage.newBuilder().setData(ByteString.copyFromUtf8("{}"))
                 .setMessageId("msg-wait").build();
@@ -381,7 +402,7 @@ public class GooglePubSubClientTest {
         client.processPubSubMessage(message, consumer, "test-topic", Qos.AT_LEAST_ONCE);
 
         // Pub/Sub redelivers a nacked message at once: the wait has to come first
-        org.mockito.InOrder order = org.mockito.Mockito.inOrder(tracker, consumer);
+        InOrder order = Mockito.inOrder(tracker, consumer);
         order.verify(tracker).awaitRetryDelay("msg-wait");
         order.verify(consumer).nack();
     }
@@ -392,14 +413,14 @@ public class GooglePubSubClientTest {
         ServiceConfiguration sc = mock(ServiceConfiguration.class);
         when(sc.getLogPayload()).thenReturn(false);
         GooglePubSubClient client = clientWithMocks(dispatcher, sc);
-        dynamic.mapper.connector.core.callback.MessageFailureTracker tracker = spyTrackerOf(client);
+        MessageFailureTracker tracker = spyTrackerOf(client);
         AckReplyConsumer consumer = mock(AckReplyConsumer.class);
         PubsubMessage ok = PubsubMessage.newBuilder().setData(ByteString.copyFromUtf8("{}"))
                 .setMessageId("msg-ok").build();
 
         doReturn(successWrapper()).when(dispatcher).onMessage(any(ConnectorMessage.class));
         client.processPubSubMessage(ok, consumer, "test-topic", Qos.AT_LEAST_ONCE);
-        org.mockito.Mockito.verify(tracker, org.mockito.Mockito.never()).awaitRetryDelay("msg-ok");
+        Mockito.verify(tracker, Mockito.never()).awaitRetryDelay("msg-ok");
 
         // three failures of one message (the limit is 3): the first two wait, the third is dropped at once
         PubsubMessage poison = PubsubMessage.newBuilder().setData(ByteString.copyFromUtf8("{}"))
@@ -408,7 +429,7 @@ public class GooglePubSubClientTest {
         for (int i = 0; i < 3; i++) {
             client.processPubSubMessage(poison, consumer, "test-topic", Qos.AT_LEAST_ONCE);
         }
-        org.mockito.Mockito.verify(tracker, org.mockito.Mockito.times(2)).awaitRetryDelay("msg-poison");
+        Mockito.verify(tracker, Mockito.times(2)).awaitRetryDelay("msg-poison");
     }
 
     @Test

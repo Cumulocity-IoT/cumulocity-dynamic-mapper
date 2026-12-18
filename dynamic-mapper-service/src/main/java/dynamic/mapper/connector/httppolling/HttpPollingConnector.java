@@ -67,6 +67,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -80,6 +81,8 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
+
+import org.springframework.web.util.UriComponentsBuilder;
 
 /**
  * REST/HTTP Polling Connector Client (inbound only).
@@ -883,7 +886,7 @@ public class HttpPollingConnector extends AConnectorClient {
         try {
             WebClient client = buildWebClient();
             ResponseEntity<String> response = client.get().retrieve()
-                    .onStatus(status -> true, r -> reactor.core.publisher.Mono.empty())
+                    .onStatus(status -> true, r -> Mono.empty())
                     .toEntity(String.class)
                     .timeout(REQUEST_TIMEOUT)
                     .block();
@@ -958,6 +961,16 @@ public class HttpPollingConnector extends AConnectorClient {
         return builder.build();
     }
 
+    /** The URL the poll request for {@code topic} was sent to: the followed Link, or base URL plus topic path. */
+    private URI requestUri(String topic, URI followedLink) {
+        if (followedLink != null) {
+            return followedLink;
+        }
+        String base = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
+        return UriComponentsBuilder.fromUriString(base)
+                .path(HttpPollingRequestHelper.topicPath(topic)).build().encode().toUri();
+    }
+
     /**
      * @param topic       the mapping topic this poll is for — appended to {@link #baseUrl} as the
      *                    request path (see {@link #topicPath}), the same convention the Default
@@ -971,16 +984,6 @@ public class HttpPollingConnector extends AConnectorClient {
      *                    this URI directly instead of {@link #baseUrl} + path + {@code queryParams}
      *                    — the server already handed back the complete next-page URL.
      */
-    /** The URL the poll request for {@code topic} was sent to: the followed Link, or base URL plus topic path. */
-    private URI requestUri(String topic, URI followedLink) {
-        if (followedLink != null) {
-            return followedLink;
-        }
-        String base = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
-        return org.springframework.web.util.UriComponentsBuilder.fromUriString(base)
-                .path(HttpPollingRequestHelper.topicPath(topic)).build().encode().toUri();
-    }
-
     private Mono<ResponseEntity<String>> executeGet(String topic, Map<String, String> queryParams, URI absoluteUri) {
         WebClient.RequestHeadersSpec<?> request;
         if (absoluteUri != null) {
@@ -991,7 +994,7 @@ public class HttpPollingConnector extends AConnectorClient {
                 // Values go in as URI variables, not literals: literal query values are only
                 // template-encoded, so a "+" (ISO timestamp offset, base64 token) reaches the server
                 // as a space and "{" is parsed as a template variable.
-                Map<String, String> vars = new java.util.HashMap<>();
+                Map<String, String> vars = new HashMap<>();
                 int i = 0;
                 for (Map.Entry<String, String> entry : queryParams.entrySet()) {
                     String var = "q" + i++;

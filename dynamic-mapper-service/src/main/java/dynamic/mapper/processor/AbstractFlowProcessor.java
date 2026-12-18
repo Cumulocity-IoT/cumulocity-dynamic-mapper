@@ -21,6 +21,8 @@
 
 package dynamic.mapper.processor;
 
+import java.nio.charset.StandardCharsets;
+
 import dynamic.mapper.core.GraalHostAccessPolicy;
 import static dynamic.mapper.model.Substitution.toPrettyJsonString;
 
@@ -33,6 +35,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Source;
@@ -49,6 +52,9 @@ import dynamic.mapper.processor.runtime.OutputCollector;
 import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.core.GraalVMContextService;
 import dynamic.mapper.mapping.MappingService;
+import dynamic.mapper.processor.runtime.PooledGraalContext;
+import dynamic.mapper.processor.runtime.ProcessingResultWrapper;
+import dynamic.mapper.processor.runtime.SmartFunctionContext;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -109,7 +115,7 @@ public abstract class AbstractFlowProcessor extends CommonProcessor {
         // Register a GraalVM cancel action on the wrapper (if present) so that a
         // TimeoutException in the MQTT callback can forcibly stop JS execution via
         // Context.close(cancelIfExecuting=true) — plain thread interruption is ignored by GraalVM.
-        dynamic.mapper.processor.runtime.ProcessingResultWrapper<?> wrapper = context.getProcessingResultWrapper();
+        ProcessingResultWrapper<?> wrapper = context.getProcessingResultWrapper();
 
         // ── Early-exit: cancellation was requested before this processor was even reached.
         // This happens when the MQTT timeout fires before the route reaches the
@@ -148,8 +154,8 @@ public abstract class AbstractFlowProcessor extends CommonProcessor {
             return;
         }
 
-        org.graalvm.polyglot.Context graalCtx = context.getGraalContext();
-        dynamic.mapper.processor.runtime.PooledGraalContext pooledGraalCtx = context.getPooledGraalContext();
+        Context graalCtx = context.getGraalContext();
+        PooledGraalContext pooledGraalCtx = context.getPooledGraalContext();
         Runnable cancelAction = null;
         if (wrapper != null && (graalCtx != null || pooledGraalCtx != null)) {
             // Capture context identity for diagnostics
@@ -158,8 +164,8 @@ public abstract class AbstractFlowProcessor extends CommonProcessor {
             log.debug("{} - Registering GraalVM cancel action for context: {} ({})", tenant, contextId,
                     pooledGraalCtx != null ? "pooled" : "direct");
 
-            final dynamic.mapper.processor.runtime.PooledGraalContext pooledRef = pooledGraalCtx;
-            final org.graalvm.polyglot.Context directRef = graalCtx;
+            final PooledGraalContext pooledRef = pooledGraalCtx;
+            final Context directRef = graalCtx;
             cancelAction = () -> {
                 log.debug("{} - GraalVM cancel action INVOKED on thread {}, killing context {}",
                         tenant, Thread.currentThread().getName(), contextId);
@@ -283,7 +289,7 @@ public abstract class AbstractFlowProcessor extends CommonProcessor {
                   // Inject a cancellation checker object so JavaScript code can periodically check
                   // if processing has been cancelled and exit early.
                   // The ProcessingResultWrapper updates the cancellationRequested flag on timeout.
-                  dynamic.mapper.processor.runtime.ProcessingResultWrapper<?> wrapper =
+                  ProcessingResultWrapper<?> wrapper =
                           context.getProcessingResultWrapper();
                   if (wrapper != null) {
                       // Create a helper object that JS can call to check if it's been cancelled
@@ -303,7 +309,7 @@ public abstract class AbstractFlowProcessor extends CommonProcessor {
                       log.debug("{} - No ProcessingResultWrapper available, cancellation helper not injected", tenant);
                   }
 
-                 dynamic.mapper.processor.runtime.PooledGraalContext pooledCtx = context.getPooledGraalContext();
+                 PooledGraalContext pooledCtx = context.getPooledGraalContext();
                  if (pooledCtx != null) {
                      // Fast path: shared/system code and mapping function are pre-loaded in the
                      // pooled context — no eval() calls needed per message.
@@ -316,7 +322,7 @@ public abstract class AbstractFlowProcessor extends CommonProcessor {
                      loadSharedCode(graalContext, context);
 
                       byte[] decodedBytes = Base64.getDecoder().decode(mapping.getCode());
-                      String decodedCode = new String(decodedBytes, java.nio.charset.StandardCharsets.UTF_8);
+                      String decodedCode = new String(decodedBytes, StandardCharsets.UTF_8);
 
                      boolean supportESM = Boolean.TRUE.equals(serviceConfiguration.getSupportESM());
                      Source source;
@@ -379,7 +385,7 @@ public abstract class AbstractFlowProcessor extends CommonProcessor {
                  // Last chance to abort before handing control to JavaScript.
                  // Between registering the cancel action above and reaching this line,
                  // the timeout thread may have fired and set cancellationRequested.
-                 dynamic.mapper.processor.runtime.ProcessingResultWrapper<?> wrapperCheck =
+                 ProcessingResultWrapper<?> wrapperCheck =
                          context.getProcessingResultWrapper();
                  if (wrapperCheck != null && wrapperCheck.getCancellationRequested().get()) {
                      log.warn("{} - Cancellation requested just before JS execute(), skipping for mapping: {}",
@@ -397,13 +403,13 @@ public abstract class AbstractFlowProcessor extends CommonProcessor {
                  // close(true) when it wins; if execute() completes first the timer sees
                  // true and skips. This prevents a false PolyglotException(isCancelled=true)
                  // in processResult() when JS finishes just as the deadline fires.
-                 final java.util.concurrent.atomic.AtomicBoolean executionWindowClosed =
-                         new java.util.concurrent.atomic.AtomicBoolean(false);
+                 final AtomicBoolean executionWindowClosed =
+                         new AtomicBoolean(false);
                  if (maxCPUTimeMS > 0) {
-                     final dynamic.mapper.processor.runtime.PooledGraalContext pooledCtxRef =
+                     final PooledGraalContext pooledCtxRef =
                              context.getPooledGraalContext();
                      final Context graalCtxRef = graalContext;
-                     final dynamic.mapper.processor.runtime.ProcessingResultWrapper<?> wrapperRef =
+                     final ProcessingResultWrapper<?> wrapperRef =
                              context.getProcessingResultWrapper();
                      cpuTimeoutFuture = JS_TIMEOUT_SCHEDULER.schedule(() -> {
                          if (!executionWindowClosed.compareAndSet(false, true)) return;
@@ -481,7 +487,7 @@ public abstract class AbstractFlowProcessor extends CommonProcessor {
      * Extract warnings from the flow context into a List target.
      */
     protected void extractWarnings(DataPrepContext flowContext, List<String> target, String tenant) {
-        if (flowContext instanceof dynamic.mapper.processor.runtime.SmartFunctionContext smartFunctionContext) {
+        if (flowContext instanceof SmartFunctionContext smartFunctionContext) {
             target.addAll(smartFunctionContext.collectedWarnings());
             return;
         }
@@ -519,7 +525,7 @@ public abstract class AbstractFlowProcessor extends CommonProcessor {
      * Extract logs from the flow context into a List target.
      */
     protected void extractLogs(DataPrepContext flowContext, List<String> target, String tenant) {
-        if (flowContext instanceof dynamic.mapper.processor.runtime.SmartFunctionContext smartFunctionContext) {
+        if (flowContext instanceof SmartFunctionContext smartFunctionContext) {
             target.addAll(smartFunctionContext.collectedLogs());
             return;
         }

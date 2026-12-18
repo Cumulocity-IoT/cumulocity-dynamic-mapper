@@ -20,6 +20,8 @@
 
 package dynamic.mapper.util;
 
+import java.util.function.Supplier;
+
 import ch.qos.logback.classic.PatternLayout;
 import ch.qos.logback.classic.pattern.ClassicConverter;
 
@@ -55,7 +57,7 @@ public final class TenantLogging {
     }
 
     private static void put(String word, Class<? extends ClassicConverter> type,
-            java.util.function.Supplier<ClassicConverter> supplier) {
+            Supplier<ClassicConverter> supplier) {
         PatternLayout.DEFAULT_CONVERTER_MAP.put(word, type.getName());
         PatternLayout.DEFAULT_CONVERTER_SUPPLIER_MAP.put(word, supplier::get);
     }

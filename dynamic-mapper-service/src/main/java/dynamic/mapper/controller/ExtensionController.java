@@ -22,8 +22,11 @@
 package dynamic.mapper.controller;
 
 import java.io.IOException;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import dynamic.mapper.core.ExtensionManager;
 import dynamic.mapper.core.ExtensionUploadException;
@@ -75,7 +78,6 @@ public class ExtensionController {
             @ApiResponse(responseCode = "200", description = "Extensions retrieved successfully", content = @Content(mediaType = "application/json", schema = @Schema(type = "object", description = "Map of extension names to their configurations"))),
             @ApiResponse(responseCode = "500", description = "Internal server error", content = @Content)
     })
-    @PreAuthorize("hasAnyRole('ROLE_DYNAMIC_MAPPER_ADMIN', 'ROLE_DYNAMIC_MAPPER_CREATE')")
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Map<String, Extension>> getProcessorExtensions() {
         String tenant = contextService.getContext().getTenant();
@@ -143,7 +145,6 @@ public class ExtensionController {
             @ApiResponse(responseCode = "404", description = "Extension not found", content = @Content(mediaType = "application/json", schema = @Schema(type = "object", description = "Error details indicating the extension was not found"))),
             @ApiResponse(responseCode = "500", description = "Internal server error", content = @Content)
     })
-    @PreAuthorize("hasAnyRole('ROLE_DYNAMIC_MAPPER_ADMIN', 'ROLE_DYNAMIC_MAPPER_CREATE')")
     @GetMapping(value = "/{extensionName}", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Extension> getProcessorExtension(
             @PathVariable @NotBlank String extensionName) {
@@ -188,18 +189,18 @@ public class ExtensionController {
                 : mappingService.getMappings(tenant, null).stream()
                         .filter(m -> m.getExtension() != null
                                 && extensionName.equals(m.getExtension().getExtensionName()))
-                        .sorted(java.util.Comparator.comparing(Mapping::getName,
-                                java.util.Comparator.nullsLast(String::compareTo)))
+                        .sorted(Comparator.comparing(Mapping::getName,
+                                Comparator.nullsLast(String::compareTo)))
                         .toList();
         if (!usedBy.isEmpty()) {
             // Built here, not with ResponseStatusException: the message must reach the UI whatever the
             // container does with error pages.
-            java.util.Map<String, Object> body = new java.util.LinkedHashMap<>();
+            Map<String, Object> body = new LinkedHashMap<>();
             body.put("status", HttpStatus.CONFLICT.value());
             body.put("error", HttpStatus.CONFLICT.getReasonPhrase());
             body.put("message", usedByMessage(extensionName, usedBy));
             body.put("mappings", usedBy.stream().map(m -> {
-                java.util.Map<String, Object> entry = new java.util.LinkedHashMap<>();
+                Map<String, Object> entry = new LinkedHashMap<>();
                 entry.put("name", m.getName());
                 entry.put("id", m.getId());
                 entry.put("identifier", m.getIdentifier());
@@ -231,7 +232,7 @@ public class ExtensionController {
                                 : m.getDirection().name().toLowerCase(),
                         "id " + m.getIdentifier(),
                         Boolean.TRUE.equals(m.getActive()) ? "" : ", inactive"))
-                .collect(java.util.stream.Collectors.joining("; "));
+                .collect(Collectors.joining("; "));
         int more = usedBy.size() - MAX_LISTED_MAPPINGS;
         return "Extension " + extensionName + " is used by " + usedBy.size()
                 + (usedBy.size() == 1 ? " mapping: " : " mappings: ") + list

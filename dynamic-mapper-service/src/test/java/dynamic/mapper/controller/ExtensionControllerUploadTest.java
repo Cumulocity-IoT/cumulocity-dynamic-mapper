@@ -33,8 +33,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
+import java.util.Map;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockMultipartFile;
@@ -42,6 +46,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.cumulocity.microservice.context.ContextService;
 import com.cumulocity.microservice.context.credentials.UserCredentials;
+import com.cumulocity.sdk.client.SDKException;
 
 import dynamic.mapper.core.ExtensionManager;
 import dynamic.mapper.core.ExtensionUploadException;
@@ -116,7 +121,7 @@ class ExtensionControllerUploadTest {
 
     @Test
     void reportsACumulocityRejectionAs502WithItsReason() throws Exception {
-        doThrow(new com.cumulocity.sdk.client.SDKException(400,
+        doThrow(new SDKException(400,
                 "Http status code: 400\n{message=\"Missing field in object.\"}"))
                 .when(extensionManager).uploadProcessorExtension(any(), any(), any(), anyBoolean());
 
@@ -159,7 +164,7 @@ class ExtensionControllerUploadTest {
         Extension registered = new Extension();
         registered.setExternal(true);
         when(extensionManager.getProcessorExtension(TENANT, "ext")).thenReturn(registered);
-        when(mappingService.getMappings(TENANT, null)).thenReturn(java.util.List.of(
+        when(mappingService.getMappings(TENANT, null)).thenReturn(List.of(
                 mapping("Zeta", "z-1", Direction.OUTBOUND, false, "ext"),
                 mapping("Alpha", "a-1", Direction.INBOUND, true, "ext"),
                 mapping("Other", "o-1", Direction.INBOUND, true, "different")));
@@ -169,15 +174,15 @@ class ExtensionControllerUploadTest {
 
         assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
         @SuppressWarnings("unchecked")
-        java.util.Map<String, Object> body = (java.util.Map<String, Object>) response.getBody();
-        assertEquals(2, ((java.util.List<?>) body.get("mappings")).size());
+        Map<String, Object> body = (Map<String, Object>) response.getBody();
+        assertEquals(2, ((List<?>) body.get("mappings")).size());
         String message = (String) body.get("message");
         assertTrue(message.contains("2 mappings"), message);
         assertTrue(message.contains("\"Alpha\" (inbound, id a-1)"), message);
         assertTrue(message.contains("\"Zeta\" (outbound, id z-1, inactive)"), message);
         assertTrue(message.indexOf("Alpha") < message.indexOf("Zeta"), "sorted by name");
         assertTrue(!message.contains("Other"), message);
-        org.mockito.Mockito.verify(extensionManager, org.mockito.Mockito.never()).deleteProcessorExtension(any(), any());
+        Mockito.verify(extensionManager, Mockito.never()).deleteProcessorExtension(any(), any());
     }
 
     @Test
@@ -191,7 +196,7 @@ class ExtensionControllerUploadTest {
         registered.setExternal(true);
         when(extensionManager.getProcessorExtension(TENANT, "ext")).thenReturn(registered);
         when(extensionManager.deleteProcessorExtension(TENANT, "ext")).thenReturn(registered);
-        when(mappingService.getMappings(TENANT, null)).thenReturn(java.util.List.of(
+        when(mappingService.getMappings(TENANT, null)).thenReturn(List.of(
                 mapping("Alpha", "a-1", Direction.INBOUND, true, "ext")));
         ExtensionController c = new ExtensionController(contextService, extensionManager, mappingService);
 

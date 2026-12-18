@@ -80,13 +80,15 @@ import { findUncachedFilterAttributes } from './inventory-filter-fragments';
   styleUrls: ['../../shared/mapping/mapping.style.css'],
   // Tighter vertical rhythm so the whole tab fits one screen; scoped to this tab's wrapper.
   styles: [`
-    .d11r-props-compact .legend.form-block { margin: 12px 0 4px; }
+    .inner-scroll:has(> .d11r-props-compact) { padding-top: 0 !important; }
+    .inner-scroll .card-block.d11r-props-compact { padding-top: 0 !important; }
+    .d11r-props-compact .formly-field-wrapper-first, .d11r-props-compact formly-form { display: block; }
+    .d11r-props-compact .legend.form-block { margin: 8px 0 4px; }
     .d11r-props-compact .form-group { margin-bottom: 8px; }
-    /* Expert Mode: out of the layout flow, above the right end of the first section heading line. */
-    .d11r-props-compact .expert-mode-row { position: relative; height: 0; margin: 0; }
-    .d11r-props-compact .expert-mode-corner {
-      position: absolute; top: -36px; right: 0; z-index: 1; width: auto; padding: 0;
-    }
+    /* Expert Mode: its own right-aligned row above the first section heading. It used to be pulled out of
+       the flow with a negative top offset, which the scroll container can clip. */
+    .d11r-props-compact .expert-mode-row { display: flex; justify-content: flex-end; margin: -8px 0 -4px; }
+    .d11r-props-compact .expert-mode-corner { position: static; flex: 0 0 auto; width: auto; padding: 0; }
     .d11r-props-compact .expert-mode-corner .form-group { margin: 0; }
     /* Same preview as the substitution step: the result in monospace with its type tag beside it. The top
        margin lines it up with the input in the neighboring column, which has a label above it. */

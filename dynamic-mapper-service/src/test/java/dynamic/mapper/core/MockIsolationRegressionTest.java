@@ -37,25 +37,40 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.Collections;
+
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Semaphore;
 
+import org.junit.jupiter.api.Assertions;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+import com.cumulocity.microservice.context.ContextService;
+import com.cumulocity.microservice.context.credentials.MicroserviceCredentials;
 
 import com.cumulocity.microservice.subscription.service.MicroserviceSubscriptionsService;
 import com.cumulocity.model.ID;
 import com.cumulocity.model.idtype.GId;
 import com.cumulocity.rest.representation.identity.ExternalIDRepresentation;
 import com.cumulocity.rest.representation.inventory.ManagedObjectRepresentation;
+import com.cumulocity.sdk.client.Platform;
+import com.cumulocity.sdk.client.SDKException;
 import com.cumulocity.sdk.client.identity.ExternalIDCollection;
 import com.cumulocity.sdk.client.identity.IdentityApi;
+import com.cumulocity.sdk.client.identity.PagedExternalIDCollectionRepresentation;
+import com.cumulocity.sdk.client.inventory.InventoryApi;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import dynamic.mapper.configuration.ServiceConfiguration;
@@ -66,7 +81,11 @@ import dynamic.mapper.core.facade.IdentityFacade;
 import dynamic.mapper.core.facade.InventoryFacade;
 import dynamic.mapper.core.mock.MockIdentity;
 import dynamic.mapper.core.mock.MockInventory;
+import dynamic.mapper.model.API;
+import dynamic.mapper.model.DynamicMapperRequest;
 import dynamic.mapper.model.Mapping;
+import dynamic.mapper.processor.ProcessingException;
+import dynamic.mapper.processor.model.ExternalId;
 import dynamic.mapper.processor.runtime.ProcessingContext;
 
 @ExtendWith(MockitoExtension.class)
@@ -179,9 +198,9 @@ class MockIsolationRegressionTest {
         verify(c8yAgent).assertLiveTestMayUse(TEST_TENANT, live, "900");
 
         // and a refusal stops the message instead of writing to the device
-        org.mockito.Mockito.doThrow(new dynamic.mapper.processor.ProcessingException("Live Test refused"))
+        Mockito.doThrow(new ProcessingException("Live Test refused"))
                 .when(c8yAgent).assertLiveTestMayUse(TEST_TENANT, live, "900");
-        org.junit.jupiter.api.Assertions.assertThrows(dynamic.mapper.processor.ProcessingException.class,
+        Assertions.assertThrows(ProcessingException.class,
                 () -> identityResolutionService.getOrCreateDeviceThreadSafe(
                         TEST_TENANT, EXTERNAL_ID_TYPE, identity.getValue(), identity, live));
     }
@@ -227,8 +246,8 @@ class MockIsolationRegressionTest {
 
         ExternalIDCollection collection = mock(ExternalIDCollection.class);
         when(identityApi.getExternalIdsOfGlobalId(gid)).thenReturn(collection);
-        when(collection.get(any(Integer.class))).thenReturn(mock(com.cumulocity.sdk.client.identity.PagedExternalIDCollectionRepresentation.class));
-        when(collection.get(any(Integer.class)).allPages()).thenReturn(java.util.Collections.emptyList());
+        when(collection.get(any(Integer.class))).thenReturn(mock(PagedExternalIDCollectionRepresentation.class));
+        when(collection.get(any(Integer.class)).allPages()).thenReturn(Collections.emptyList());
 
         // Calling with testing = null must not throw NullPointerException
         assertDoesNotThrow(() -> facade.resolveGlobalId2ExternalId(gid, "c8y_Serial", null, semaphore));
@@ -340,7 +359,7 @@ class MockIsolationRegressionTest {
         when(subscriptionsService.getTenant()).thenReturn(TEST_TENANT);
 
         // Real caches and real mocks; only the platform edges are faked.
-        org.springframework.context.ApplicationEventPublisher eventPublisher = mock(org.springframework.context.ApplicationEventPublisher.class);
+        ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
         CacheManager realCacheManager = new CacheManager(eventPublisher);
         realCacheManager.initializeInboundExternalIdCache(TEST_TENANT, 100);
         realCacheManager.initializeOutboundExternalIdCache(TEST_TENANT, 100);
@@ -351,8 +370,8 @@ class MockIsolationRegressionTest {
         MockInventory mockInventory = new MockInventory(subscriptionsService);
         IdentityFacade identityFacade = new IdentityFacade(mockIdentity, identityApi);
         InventoryFacade inventoryFacade = new InventoryFacade(mockInventory,
-                mock(com.cumulocity.sdk.client.inventory.InventoryApi.class),
-                mock(com.cumulocity.sdk.client.Platform.class));
+                mock(InventoryApi.class),
+                mock(Platform.class));
         C8YAgent agent = agentWith(identityFacade, realCacheManager);
 
         // Warm every live cache with device REAL_INTERNAL_ID.
@@ -392,7 +411,7 @@ class MockIsolationRegressionTest {
         assertNull(agent.resolveExternalId2GlobalId(TEST_TENANT, identity, true));
         assertNull(agent.resolveGlobalId2ExternalId(TEST_TENANT, new GId(REAL_INTERNAL_ID), EXTERNAL_ID_TYPE, true));
         assertNull(enrichment.getMOFromInventoryCacheByExternalId(TEST_TENANT,
-                new dynamic.mapper.processor.model.ExternalId(EXTERNAL_ID_VAL, EXTERNAL_ID_TYPE), true, resolver));
+                new ExternalId(EXTERNAL_ID_VAL, EXTERNAL_ID_TYPE), true, resolver));
         Map<String, Object> dryRunMO = enrichment.getMOFromInventoryCache(TEST_TENANT, REAL_INTERNAL_ID, true, resolver);
         assertTrue(dryRunMO.isEmpty(), "a dry run must not see the live managed object's fragments");
 
@@ -419,10 +438,10 @@ class MockIsolationRegressionTest {
     private C8YAgent newAgent(boolean externalIdBinding) throws Exception {
         inventoryFacade = mock(InventoryFacade.class);
         identityFacade = mock(IdentityFacade.class);
-        com.cumulocity.microservice.context.ContextService<com.cumulocity.microservice.context.credentials.MicroserviceCredentials> contextService =
-                mock(com.cumulocity.microservice.context.ContextService.class);
+        ContextService<MicroserviceCredentials> contextService =
+                mock(ContextService.class);
         when(contextService.getContext()).thenReturn(
-                new com.cumulocity.microservice.context.credentials.MicroserviceCredentials(TEST_TENANT, "u", "p", null, null, null, null));
+                new MicroserviceCredentials(TEST_TENANT, "u", "p", null, null, null, null));
         when(contextService.callWithinContext(any(), any())).thenAnswer(inv -> ((Callable<?>) inv.getArgument(1)).call());
         when(inventoryFacade.create(any(ManagedObjectRepresentation.class), eq(false))).thenAnswer(inv -> {
             ManagedObjectRepresentation created = inv.getArgument(0);
@@ -455,9 +474,9 @@ class MockIsolationRegressionTest {
     private ProcessingContext<Object> contextWithDeviceRequest(String livePrefix, String body, String sourceId) {
         ProcessingContext<Object> context = ProcessingContext.<Object>builder()
                 .tenant(TEST_TENANT).testExternalIdPrefix(livePrefix).testing(false).build();
-        context.addRequest(dynamic.mapper.model.DynamicMapperRequest.builder()
-                .api(dynamic.mapper.model.API.INVENTORY)
-                .method(org.springframework.web.bind.annotation.RequestMethod.POST)
+        context.addRequest(DynamicMapperRequest.builder()
+                .api(API.INVENTORY)
+                .method(RequestMethod.POST)
                 .sourceId(sourceId).externalIdType("c8y_Serial").externalId("d11r_liveTest_x")
                 .request(body).build());
         return context;
@@ -489,8 +508,8 @@ class MockIsolationRegressionTest {
                 new ID("c8y_Serial", "d11r_liveTest_x"), context, 0);
 
         assertEquals("4711", device.getId().getValue());
-        org.mockito.ArgumentCaptor<ManagedObjectRepresentation> created =
-                org.mockito.ArgumentCaptor.forClass(ManagedObjectRepresentation.class);
+        ArgumentCaptor<ManagedObjectRepresentation> created =
+                ArgumentCaptor.forClass(ManagedObjectRepresentation.class);
         verify(inventoryFacade).create(created.capture(), eq(false));
         ManagedObjectRepresentation mo = created.getValue();
         assertEquals("issue700-name", mo.getName(), "the name the mapping defined");
@@ -507,8 +526,8 @@ class MockIsolationRegressionTest {
 
         agent.upsertDevice(TEST_TENANT, new ID("c8y_Serial", "issue700-device-1"), context, 0);
 
-        org.mockito.ArgumentCaptor<ManagedObjectRepresentation> created =
-                org.mockito.ArgumentCaptor.forClass(ManagedObjectRepresentation.class);
+        ArgumentCaptor<ManagedObjectRepresentation> created =
+                ArgumentCaptor.forClass(ManagedObjectRepresentation.class);
         verify(inventoryFacade).create(created.capture(), eq(false));
         assertEquals("issue700_Type", created.getValue().getType(), "a productive device keeps the mapping's type");
         assertNull(created.getValue().get("d11r_testDevice"), "and is not marked as a test device");
@@ -522,8 +541,8 @@ class MockIsolationRegressionTest {
 
         agent.upsertDevice(TEST_TENANT, new ID("c8y_Serial", "d11r_liveTest_x"), context, 0);
 
-        org.mockito.ArgumentCaptor<ManagedObjectRepresentation> updated =
-                org.mockito.ArgumentCaptor.forClass(ManagedObjectRepresentation.class);
+        ArgumentCaptor<ManagedObjectRepresentation> updated =
+                ArgumentCaptor.forClass(ManagedObjectRepresentation.class);
         verify(inventoryFacade).update(updated.capture(), eq(false));
         assertEquals("d11r_testDevice", updated.getValue().getType());
         assertEquals(Map.of(), updated.getValue().get("d11r_testDevice"));
@@ -533,13 +552,13 @@ class MockIsolationRegressionTest {
     void testUpsertDevice_inALiveTest_refusesARealDeviceThatWonTheCreationRace() throws Exception {
         C8YAgent agent = newAgent(true); // atomic creation: a lost race is an HTTP 409
         when(inventoryFacade.create(any(ManagedObjectRepresentation.class), eq(false)))
-                .thenThrow(new com.cumulocity.sdk.client.SDKException(409, "already bound"));
+                .thenThrow(new SDKException(409, "already bound"));
         when(identityFacade.resolveExternalId2GlobalId(any(), eq(false), any())).thenReturn(externalId("555"));
         when(inventoryFacade.get(any(GId.class), eq(false))).thenReturn(ownerOf("555", "c8y_RealDevice"));
         ProcessingContext<Object> context = contextWithDeviceRequest("d11r_liveTest_", ISSUE_700_DEVICE, null);
 
-        dynamic.mapper.processor.ProcessingException e = org.junit.jupiter.api.Assertions.assertThrows(
-                dynamic.mapper.processor.ProcessingException.class,
+        ProcessingException e = Assertions.assertThrows(
+                ProcessingException.class,
                 () -> agent.upsertDevice(TEST_TENANT, new ID("c8y_Serial", "d11r_liveTest_x"), context, 0));
 
         assertTrue(e.getMessage().contains("not a mapper test device"), e.getMessage());
@@ -549,7 +568,7 @@ class MockIsolationRegressionTest {
     void testUpsertDevice_inALiveTest_acceptsATestDeviceThatWonTheCreationRace() throws Exception {
         C8YAgent agent = newAgent(true);
         when(inventoryFacade.create(any(ManagedObjectRepresentation.class), eq(false)))
-                .thenThrow(new com.cumulocity.sdk.client.SDKException(409, "already bound"));
+                .thenThrow(new SDKException(409, "already bound"));
         when(identityFacade.resolveExternalId2GlobalId(any(), eq(false), any())).thenReturn(externalId("556"));
         when(inventoryFacade.get(any(GId.class), eq(false))).thenReturn(ownerOf("556", "d11r_testDevice"));
         ProcessingContext<Object> context = contextWithDeviceRequest("d11r_liveTest_", ISSUE_700_DEVICE, null);
@@ -601,7 +620,7 @@ class MockIsolationRegressionTest {
 
         agent.assertLiveTestMayUse(TEST_TENANT, productive, "800"); // a productive run is not restricted
         verify(inventoryFacade, never()).get(any(GId.class), anyBoolean());
-        org.junit.jupiter.api.Assertions.assertThrows(dynamic.mapper.processor.ProcessingException.class,
+        Assertions.assertThrows(ProcessingException.class,
                 () -> agent.assertLiveTestMayUse(TEST_TENANT, live, "800"));
 
         when(inventoryFacade.get(any(GId.class), eq(false))).thenReturn(ownerOf("801", "d11r_testDevice"));

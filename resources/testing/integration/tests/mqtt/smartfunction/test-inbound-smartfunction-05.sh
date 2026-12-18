@@ -199,8 +199,8 @@ MAPPING_JSON=$(jq -cn \
     '{
       name: $name,
       identifier: $identifier,
-      mappingTopic: "perDevStats/+",
-      mappingTopicSample: ("perDevStats/" + $extIdA),
+      mappingTopic: "perDevStatsTest/+",
+      mappingTopicSample: ("perDevStatsTest/" + $extIdA),
       targetAPI: "MEASUREMENT",
       direction: "INBOUND",
       mappingType: "JSON",
@@ -245,17 +245,17 @@ dm_step 4 "Publishing 3 messages from device A (clientId=$EXT_ID_A)"
 # loads a stale snapshot and the counter resets to 1.  A 5 s delay covers the
 # worst case: first message triggers device auto-creation (~2 s) + SmartFunction
 # execution (~2 s) + flush to FlowStateStore.
-publish_with_cid "$EXT_ID_A" "perDevStats/$EXT_ID_A" '{"temperature":20.0}' 1
+publish_with_cid "$EXT_ID_A" "perDevStatsTest/$EXT_ID_A" '{"temperature":20.0}' 1
 sleep 5
-publish_with_cid "$EXT_ID_A" "perDevStats/$EXT_ID_A" '{"temperature":22.0}' 1
+publish_with_cid "$EXT_ID_A" "perDevStatsTest/$EXT_ID_A" '{"temperature":22.0}' 1
 sleep 5
-publish_with_cid "$EXT_ID_A" "perDevStats/$EXT_ID_A" '{"temperature":24.0}' 1
+publish_with_cid "$EXT_ID_A" "perDevStatsTest/$EXT_ID_A" '{"temperature":24.0}' 1
 dm_success "3 messages published for device A"
 
 dm_step 5 "Publishing 2 messages from device B (clientId=$EXT_ID_B)"
-publish_with_cid "$EXT_ID_B" "perDevStats/$EXT_ID_B" '{"temperature":30.0}' 1
+publish_with_cid "$EXT_ID_B" "perDevStatsTest/$EXT_ID_B" '{"temperature":30.0}' 1
 sleep 5
-publish_with_cid "$EXT_ID_B" "perDevStats/$EXT_ID_B" '{"temperature":32.0}' 1
+publish_with_cid "$EXT_ID_B" "perDevStatsTest/$EXT_ID_B" '{"temperature":32.0}' 1
 dm_success "2 messages published for device B"
 
 dm_step 6 "Waiting for measurements to be processed"

@@ -23,9 +23,12 @@ package dynamic.mapper.connector.core.client;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.security.MessageDigest;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
+import java.security.interfaces.RSAPublicKey;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
@@ -89,8 +92,8 @@ public class Certificate {
      * Static factory method to create from PEM file path
      */
     public static Certificate fromFile(String filePath) throws Exception {
-        String pem = java.nio.file.Files.readString(
-                java.nio.file.Paths.get(filePath), StandardCharsets.UTF_8);
+        String pem = Files.readString(
+                Paths.get(filePath), StandardCharsets.UTF_8);
         return new Certificate(pem);
     }
 
@@ -533,8 +536,8 @@ public class Certificate {
      * Export to file
      */
     public void exportToFile(String filePath) throws Exception {
-        java.nio.file.Files.writeString(
-                java.nio.file.Paths.get(filePath),
+        Files.writeString(
+                Paths.get(filePath),
                 certInPemFormat,
                 StandardCharsets.UTF_8);
     }
@@ -652,8 +655,8 @@ public class Certificate {
         }
 
         public int getPublicKeySize() {
-            if (certificate.getPublicKey() instanceof java.security.interfaces.RSAPublicKey) {
-                return ((java.security.interfaces.RSAPublicKey) certificate.getPublicKey())
+            if (certificate.getPublicKey() instanceof RSAPublicKey) {
+                return ((RSAPublicKey) certificate.getPublicKey())
                         .getModulus().bitLength();
             }
             return -1;

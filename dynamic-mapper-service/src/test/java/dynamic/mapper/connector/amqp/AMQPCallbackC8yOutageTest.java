@@ -30,6 +30,7 @@ import static org.mockito.Mockito.when;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -83,7 +84,7 @@ class AMQPCallbackC8yOutageTest {
                 ? List.of(new ProcessingException("Cumulocity down", new SDKException(502, "Bad Gateway")))
                 : List.of());
         return ProcessingResultWrapper.<Object>builder()
-                .processingResult((java.util.concurrent.Future) CompletableFuture.completedFuture(
+                .processingResult((Future) CompletableFuture.completedFuture(
                         Collections.singletonList(context)))
                 .consolidatedQos(Qos.AT_LEAST_ONCE)
                 .pipelineTimeoutMS(0)

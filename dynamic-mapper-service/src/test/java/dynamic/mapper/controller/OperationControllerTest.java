@@ -37,6 +37,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
@@ -70,9 +71,12 @@ import dynamic.mapper.configuration.ConnectorConfigurationService;
 import dynamic.mapper.mapping.MappingService;
 import dynamic.mapper.configuration.CodeTemplateLoader;
 import dynamic.mapper.configuration.ServiceConfigurationService;
+import dynamic.mapper.core.DeviceToClientRegistry;
+import dynamic.mapper.mapping.MappingOrchestrationService;
 import dynamic.mapper.processor.flow.FlowStateStore;
 import dynamic.mapper.mapping.deployment.DeploymentMapService;
 import dynamic.mapper.mapping.status.MappingStatusService;
+import dynamic.mapper.notification.NotificationSubscriber;
 
 /**
  * Unit tests for {@link OperationController}'s {@code ACTIVATE_MAPPING} handling
@@ -87,7 +91,7 @@ class OperationControllerTest {
     private static final String TENANT = "testTenant";
 
     @Mock private ConnectorRegistry connectorRegistry;
-    @Mock private dynamic.mapper.mapping.MappingOrchestrationService mappingOrchestrationService;
+    @Mock private MappingOrchestrationService mappingOrchestrationService;
     @Mock private MappingService mappingService;
     @Mock private ConnectorConfigurationService connectorConfigurationService;
     @Mock private ServiceConfigurationService serviceConfigurationService;
@@ -95,7 +99,7 @@ class OperationControllerTest {
     @Mock private C8YAgent c8YAgent;
     @Mock private ContextService<UserCredentials> contextService;
     @Mock private ServiceRegistry serviceRegistry;
-    @Mock private dynamic.mapper.core.DeviceToClientRegistry deviceToClientRegistry;
+    @Mock private DeviceToClientRegistry deviceToClientRegistry;
     @Mock private DeploymentMapService deploymentMapService;
     @Mock private MappingStatusService mappingStatusService;
     @Mock private IdentityFacade identityFacade;
@@ -110,7 +114,7 @@ class OperationControllerTest {
     @BeforeEach
     void setUp() throws Exception {
         controller = new OperationController(connectorRegistry, mappingService, mappingOrchestrationService, connectorConfigurationService,
-                serviceConfigurationService, mock(CodeTemplateLoader.class), connectorLifecycleService, c8YAgent, contextService, serviceRegistry, org.mockito.Mockito.mock(dynamic.mapper.notification.NotificationSubscriber.class), deviceToClientRegistry,
+                serviceConfigurationService, mock(CodeTemplateLoader.class), connectorLifecycleService, c8YAgent, contextService, serviceRegistry, Mockito.mock(NotificationSubscriber.class), deviceToClientRegistry,
                 cacheManager, deploymentMapService, mappingStatusService, identityFacade, inventoryFacade, flowStateStore,
                 extensionManager, objectMapper);
 

@@ -22,6 +22,7 @@
 package dynamic.mapper.processor.inbound.processor;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -45,6 +46,8 @@ import dynamic.mapper.processor.model.ExternalIdInfo;
 import dynamic.mapper.processor.runtime.OutputCollector;
 import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.processor.runtime.RoutingContext;
+import dynamic.mapper.processor.model.CumulocityType;
+import dynamic.mapper.processor.util.CustomRoute;
 import dynamic.mapper.processor.util.ProcessingResultHelper;
 import dynamic.mapper.processor.util.APITopicUtil;
 import dynamic.mapper.mapping.MappingService;
@@ -133,7 +136,8 @@ public class ExtensibleResultInboundProcessor extends AbstractExtensibleResultPr
             log.info("{} - No requests generated from extension result", tenant);
             context.setIgnoreFurtherProcessing(true);
         } else {
-            log.info("{} - Generated {} requests from extension result", tenant, output.getRequests().size());
+            log.info("{} - Generated {} requests from extension result{}", tenant, output.getRequests().size(),
+                    CustomRoute.summary(output.getRequests()));
         }
     }
 
@@ -203,6 +207,16 @@ public class ExtensibleResultInboundProcessor extends AbstractExtensibleResultPr
         Mapping mapping = context.getMapping();
 
         try {
+            // Custom routing: bypass device resolution, call a tenant-local microservice directly
+            if (CumulocityType.CUSTOM.equals(c8yObj.getCumulocityType())) {
+                DynamicMapperRequest customRequest = CustomRoute.request(c8yObj.getTargetPath(), "targetPath",
+                        c8yObj.getAction(), c8yObj.getPayload(), objectMapper);
+                output.addRequest(customRequest);
+                log.debug("{} - Created CUSTOM route request: path={}, method={}",
+                        tenant, customRequest.getPathCumulocity(), customRequest.getMethod());
+                return;
+            }
+
             // Get the API from the cumulocityType
             if (c8yObj.getCumulocityType() == null) {
                 String warnMsg = String.format(
@@ -342,7 +356,7 @@ public class ExtensibleResultInboundProcessor extends AbstractExtensibleResultPr
     private Map<String, Object> clonePayload(Object payload) throws ProcessingException {
         try {
             if (payload instanceof Map) {
-                return new java.util.HashMap<>((Map<String, Object>) payload);
+                return new HashMap<>((Map<String, Object>) payload);
             } else {
                 // Convert object to map using Jackson
                 return objectMapper.convertValue(payload, Map.class);

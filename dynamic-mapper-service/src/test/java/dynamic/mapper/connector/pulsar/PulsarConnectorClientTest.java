@@ -31,10 +31,25 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
+
+import org.apache.pulsar.client.api.TypedMessageBuilder;
+
+import dynamic.mapper.connector.core.client.ConnectorException;
+import dynamic.mapper.processor.ConnectorNotConnectedException;
+import dynamic.mapper.processor.ProcessingException;
+import dynamic.mapper.util.TestWait;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -220,7 +235,7 @@ class PulsarConnectorClientTest {
     })
     void wildcardFilterIsTranslatedToMatchingPulsarRegex(String filter, String pulsarTopic, boolean matches) {
         String regex = PulsarConnectorClient.buildPulsarTopicRegex(filter, "public", "default");
-        assertEquals(matches, java.util.regex.Pattern.compile(regex).matcher(pulsarTopic).matches(), regex);
+        assertEquals(matches, Pattern.compile(regex).matcher(pulsarTopic).matches(), regex);
     }
 
     @ParameterizedTest
@@ -281,8 +296,8 @@ class PulsarConnectorClientTest {
         PulsarClient pulsarClient = mock(PulsarClient.class);
         ProducerBuilder<byte[]> producerBuilder = mock();
         Producer<byte[]> producer = mock();
-        org.apache.pulsar.client.api.TypedMessageBuilder<byte[]> message = mock(
-                org.apache.pulsar.client.api.TypedMessageBuilder.class, RETURNS_SELF);
+        TypedMessageBuilder<byte[]> message = mock(
+                TypedMessageBuilder.class, RETURNS_SELF);
         ConnectorConfiguration configuration = mock(ConnectorConfiguration.class);
         when(configuration.getProperties()).thenReturn(Map.of(
                 "pulsarTenant", "public", "pulsarNamespace", "default"));
@@ -420,8 +435,8 @@ class PulsarConnectorClientTest {
                 new PulsarClientException.TimeoutException("send timed out"));
 
         assertTrue(context.getRequests().get(0).getError()
-                instanceof dynamic.mapper.processor.ConnectorNotConnectedException);
-        assertEquals(503, ((dynamic.mapper.processor.ProcessingException) context.getErrors().get(0))
+                instanceof ConnectorNotConnectedException);
+        assertEquals(503, ((ProcessingException) context.getErrors().get(0))
                 .getHttpStatusCode());
     }
 
@@ -431,8 +446,8 @@ class PulsarConnectorClientTest {
                 new PulsarClientException.InvalidMessageException("bad message"));
 
         assertFalse(context.getRequests().get(0).getError()
-                instanceof dynamic.mapper.processor.ConnectorNotConnectedException);
-        assertEquals(0, ((dynamic.mapper.processor.ProcessingException) context.getErrors().get(0))
+                instanceof ConnectorNotConnectedException);
+        assertEquals(0, ((ProcessingException) context.getErrors().get(0))
                 .getHttpStatusCode());
     }
 
@@ -453,14 +468,14 @@ class PulsarConnectorClientTest {
         }
 
         /** The connector state is not wired here either, so the real subscribe() would return without doing anything. */
-        final List<String> subscribed = new java.util.ArrayList<>();
+        final List<String> subscribed = new ArrayList<>();
         volatile boolean subscribeFails;
 
         @Override
         @SuppressWarnings("unchecked")
-        protected void subscribe(String topic, Qos qos) throws dynamic.mapper.connector.core.client.ConnectorException {
+        protected void subscribe(String topic, Qos qos) throws ConnectorException {
             if (subscribeFails) {
-                throw new dynamic.mapper.connector.core.client.ConnectorException("broker down");
+                throw new ConnectorException("broker down");
             }
             subscribed.add(topic + "@" + qos);
             consumers.put(topic, mock(Consumer.class));
@@ -505,27 +520,49 @@ class PulsarConnectorClientTest {
         when(pulsarClient.newProducer()).thenReturn(producerBuilder);
         when(producerBuilder.topic(anyString())).thenReturn(producerBuilder);
         when(producerBuilder.sendTimeout(anyInt(), any())).thenReturn(producerBuilder);
-        // a slow create, like one against a broker that is coming back: every thread is inside the race window
+        // a slow create, like one against a broker that is coming back: the first create stays in flight until
+        // the test has seen every other thread arrive (or a second create start, which is the bug)
+        AtomicInteger creates = new AtomicInteger();
+        CountDownLatch releaseCreate = new CountDownLatch(1);
         when(producerBuilder.create()).thenAnswer(inv -> {
-            Thread.sleep(200);
+            creates.incrementAndGet();
+            releaseCreate.await(10, TimeUnit.SECONDS);
             return producer;
         });
         TestPulsarConnectorClient client = new TestPulsarConnectorClient(pulsarClient, publicDefault());
 
         int threads = 16;
-        ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(threads);
-        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
-        List<java.util.concurrent.Future<?>> done = new java.util.ArrayList<>();
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<?>> done = new ArrayList<>();
+        List<Thread> workers = Collections.synchronizedList(new ArrayList<>());
+        // counted AFTER the start gate: a worker still blocked in start.await() also reports WAITING, which
+        // must not be mistaken for "parked behind the topic lock"
+        AtomicInteger passedGate = new AtomicInteger();
         for (int i = 0; i < threads; i++) {
             done.add(pool.submit(() -> {
+                workers.add(Thread.currentThread());
                 start.await();
+                passedGate.incrementAndGet();
                 client.publishMEAO(contextFor("device/commands"));
                 return null;
             }));
         }
         start.countDown();
-        for (java.util.concurrent.Future<?> f : done) {
-            f.get(10, java.util.concurrent.TimeUnit.SECONDS);
+        // Correct: one thread is inside create() and the other 15, which have all passed the start gate, are
+        // parked behind the topic lock. Broken: a second create() starts. A publisher must have entered
+        // create() before the parked-thread condition counts.
+        TestWait.until(() -> {
+            synchronized (workers) {
+                return creates.get() > 1 || (creates.get() == 1 && passedGate.get() == threads
+                        && workers.size() == threads && workers.stream()
+                                .allMatch(t -> t.getState() == Thread.State.WAITING
+                                        || t.getState() == Thread.State.TIMED_WAITING));
+            }
+        }, "every thread is inside the race window");
+        releaseCreate.countDown();
+        for (Future<?> f : done) {
+            f.get(10, TimeUnit.SECONDS);
         }
         pool.shutdown();
 
@@ -550,8 +587,8 @@ class PulsarConnectorClientTest {
         verify(producer, never()).close();
         for (ProcessingContext<Object> context : List.of(first, second)) {
             assertTrue(context.getRequests().get(0).getError()
-                    instanceof dynamic.mapper.processor.ConnectorNotConnectedException);
-            assertEquals(503, ((dynamic.mapper.processor.ProcessingException) context.getErrors().get(0))
+                    instanceof ConnectorNotConnectedException);
+            assertEquals(503, ((ProcessingException) context.getErrors().get(0))
                     .getHttpStatusCode());
         }
     }
@@ -582,8 +619,8 @@ class PulsarConnectorClientTest {
 
         verify(pulsarClient, never()).newProducer();
         assertTrue(context.getRequests().get(0).getError()
-                instanceof dynamic.mapper.processor.ConnectorNotConnectedException);
-        assertEquals(503, ((dynamic.mapper.processor.ProcessingException) context.getErrors().get(0))
+                instanceof ConnectorNotConnectedException);
+        assertEquals(503, ((ProcessingException) context.getErrors().get(0))
                 .getHttpStatusCode());
     }
 

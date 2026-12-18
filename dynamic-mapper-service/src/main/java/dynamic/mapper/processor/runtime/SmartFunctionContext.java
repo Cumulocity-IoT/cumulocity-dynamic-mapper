@@ -27,8 +27,12 @@ import dynamic.mapper.processor.model.DataPrepContext;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.BiPredicate;
 
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Value;
@@ -63,6 +67,8 @@ public class SmartFunctionContext implements DataPrepContext {
     private final String tenant;
     private final InventoryEnrichmentClient inventoryEnrichmentClient;
     private Boolean testing;
+    /** Lookups read the real inventory although {@link #testing} is on, see the constructor. */
+    private final boolean readRealInventory;
     private String clientId;
     private final FlowStateStore stateStore;
     private final String mappingIdentifier;
@@ -71,10 +77,10 @@ public class SmartFunctionContext implements DataPrepContext {
     // that calls context.getConfig() several times (or in a loop) rebuilt the whole proxy tree each time.
     private Value configValue;
     // Keys this invocation wrote, and whether it called clearState(): only these reach the store.
-    private final java.util.Set<String> changedKeys = new java.util.HashSet<>();
+    private final Set<String> changedKeys = new HashSet<>();
     private boolean wipeRequested;
     // Atomic "seen this fingerprint within the window?" check; null in test runs, where nothing may be recorded.
-    private final java.util.function.BiPredicate<String, Integer> duplicateCheck;
+    private final BiPredicate<String, Integer> duplicateCheck;
 
     /**
      * Creates a context without persistence (backward-compatible constructor).
@@ -110,7 +116,23 @@ public class SmartFunctionContext implements DataPrepContext {
      */
     public SmartFunctionContext(Context graalContext, String tenant, InventoryEnrichmentClient inventoryEnrichmentClient,
             Boolean testing, FlowStateStore stateStore, String mappingIdentifier, Map<String, Object> initialState,
-            java.util.function.BiPredicate<String, Integer> duplicateCheck) {
+            BiPredicate<String, Integer> duplicateCheck) {
+        this(graalContext, tenant, inventoryEnrichmentClient, testing, false, stateStore, mappingIdentifier,
+                initialState, duplicateCheck);
+    }
+
+    /**
+     * Creates a context whose inventory lookups can read the real inventory in a test run.
+     *
+     * @param readRealInventory true for the dry run that finds the external ID of a Live Test: the lookups
+     *                          ({@code getManagedObject}, {@code getManagedObjectByExternalId}) then read the real
+     *                          inventory although {@code testing} is on, so a mapping that enriches from it can name
+     *                          its device. {@link #getTesting()} is unchanged and nothing is created or written.
+     */
+    public SmartFunctionContext(Context graalContext, String tenant, InventoryEnrichmentClient inventoryEnrichmentClient,
+            Boolean testing, boolean readRealInventory, FlowStateStore stateStore, String mappingIdentifier,
+            Map<String, Object> initialState, BiPredicate<String, Integer> duplicateCheck) {
+        this.readRealInventory = readRealInventory;
         this.duplicateCheck = duplicateCheck;
         this.state = (initialState != null && !initialState.isEmpty()) ? new HashMap<>(initialState) : new HashMap<>();
         this.graalContext = graalContext;
@@ -276,7 +298,7 @@ public class SmartFunctionContext implements DataPrepContext {
             return null;
         }
         Integer count = null;
-        java.util.Set<String> keys = null;
+        Set<String> keys = null;
         boolean last = false;
         Integer maxAge = null;
         // Only the types are checked here; the ranges and the combination are checked by CollectOptions.problem(),
@@ -297,7 +319,7 @@ public class SmartFunctionContext implements DataPrepContext {
                         + " item keys, the message was not collected");
                 return null;
             }
-            keys = new java.util.HashSet<>();
+            keys = new HashSet<>();
             for (long i = 0; i < k.getArraySize(); i++) {
                 Value e = k.getArrayElement(i);
                 if (!e.isString()) {
@@ -349,10 +371,10 @@ public class SmartFunctionContext implements DataPrepContext {
         if (graalContext == null) {
             return null;
         }
-        java.util.List<String> keys = stateStore == null || mappingIdentifier == null
-                ? java.util.List.of()
+        List<String> keys = stateStore == null || mappingIdentifier == null
+                ? List.of()
                 : stateStore.openGroups(tenant, mappingIdentifier, prefix);
-        return graalContext.asValue(JavaScriptInteropHelper.toJsInterop(new java.util.ArrayList<>(keys)));
+        return graalContext.asValue(JavaScriptInteropHelper.toJsInterop(new ArrayList<>(keys)));
     }
 
     @Override
@@ -423,13 +445,13 @@ public class SmartFunctionContext implements DataPrepContext {
      * Convert GraalJS Value to Java object for safe storage
      */
     private Object convertValueToJavaObject(Value value) {
-        return convertValueToJavaObject(value, new java.util.HashSet<>());
+        return convertValueToJavaObject(value, new HashSet<>());
     }
 
     /**
      * @param path the arrays and objects being converted, to detect a reference to itself
      */
-    private Object convertValueToJavaObject(Value value, java.util.Set<Object> path) {
+    private Object convertValueToJavaObject(Value value, Set<Object> path) {
         if (value == null || value.isNull()) {
             return null;
         } else if (value.isString()) {
@@ -454,7 +476,7 @@ public class SmartFunctionContext implements DataPrepContext {
         } else if (value.hasArrayElements()) {
             enter(value, path);
             try {
-                java.util.List<Object> list = new java.util.ArrayList<>();
+                List<Object> list = new ArrayList<>();
                 long size = value.getArraySize();
                 for (int i = 0; i < size; i++) {
                     list.add(convertValueToJavaObject(value.getArrayElement(i), path));
@@ -467,7 +489,7 @@ public class SmartFunctionContext implements DataPrepContext {
             enter(value, path);
             try {
                 // Insertion order, as the script wrote it: a HashMap reordered the keys.
-                Map<String, Object> map = new java.util.LinkedHashMap<>();
+                Map<String, Object> map = new LinkedHashMap<>();
                 for (String key : value.getMemberKeys()) {
                     map.put(key, convertValueToJavaObject(value.getMember(key), path));
                 }
@@ -481,7 +503,7 @@ public class SmartFunctionContext implements DataPrepContext {
         }
     }
 
-    private static void enter(Value value, java.util.Set<Object> path) {
+    private static void enter(Value value, Set<Object> path) {
         // Value.equals compares the underlying guest object, not the Java wrapper (each read makes a new one)
         if (!path.add(value)) {
             throw new IllegalArgumentException("The value refers to itself and cannot be stored or collected");
@@ -528,7 +550,7 @@ public class SmartFunctionContext implements DataPrepContext {
                     : "getManagedObject: inventory lookup is not available");
             return graalContext.asValue(null);
         }
-        Object javaValue = inventoryEnrichmentClient.getMOFromInventoryCache(tenant, c8ySourceId, testing);
+        Object javaValue = inventoryEnrichmentClient.getMOFromInventoryCache(tenant, c8ySourceId, inventoryTesting());
         if (javaValue == null) {
             addWarning(String.format("Device not found in inventory cache: %s", c8ySourceId));
         }
@@ -571,7 +593,7 @@ public class SmartFunctionContext implements DataPrepContext {
                 return graalContext.asValue(null);
             }
 
-            Object javaValue = inventoryEnrichmentClient.getMOFromInventoryCacheByExternalId(tenant, extId, testing);
+            Object javaValue = inventoryEnrichmentClient.getMOFromInventoryCacheByExternalId(tenant, extId, inventoryTesting());
             if (javaValue == null) {
                 addWarning(String.format("ExternalId not found in inventory cache: %s", extId));
             }
@@ -651,7 +673,7 @@ public class SmartFunctionContext implements DataPrepContext {
             if (stateStore != null && mappingIdentifier != null && !changedKeys.contains(key)) {
                 if (wipeRequested) {
                     // clearState() came first, and the increment must start from nothing
-                    stateStore.commitChanges(tenant, mappingIdentifier, true, Map.of(), java.util.Set.of());
+                    stateStore.commitChanges(tenant, mappingIdentifier, true, Map.of(), Set.of());
                     wipeRequested = false;
                 }
                 result = stateStore.increment(tenant, mappingIdentifier, key, amount);
@@ -691,7 +713,7 @@ public class SmartFunctionContext implements DataPrepContext {
     void persistState() {
         if (stateStore != null && mappingIdentifier != null) {
             Map<String, Object> upserts = new HashMap<>();
-            java.util.Set<String> removals = new java.util.HashSet<>();
+            Set<String> removals = new HashSet<>();
             for (String key : changedKeys) {
                 Object value = state.get(key);
                 if (value == null) {
@@ -705,6 +727,10 @@ public class SmartFunctionContext implements DataPrepContext {
         changedKeys.clear();
         wipeRequested = false;
         state.clear();
+    }
+
+    private Boolean inventoryTesting() {
+        return Boolean.TRUE.equals(testing) && !readRealInventory;
     }
 
     @Override

@@ -20,6 +20,8 @@
 
 package dynamic.mapper.processor.util;
 
+import java.nio.charset.StandardCharsets;
+
 import java.util.Base64;
 import java.util.HexFormat;
 
@@ -114,7 +116,7 @@ public final class OutboundRawPayload {
             }
             if (isJsonDocument(bytes, objectMapper)) {
                 // Legacy: JSON bytes were sent as JSON text
-                return new Raw(new String(bytes, java.nio.charset.StandardCharsets.UTF_8), null, explicitContentType);
+                return new Raw(new String(bytes, StandardCharsets.UTF_8), null, explicitContentType);
             }
             return new Raw(Base64.getEncoder().encodeToString(bytes), bytes,
                     explicitContentType != null ? explicitContentType : CONTENT_TYPE_BINARY);

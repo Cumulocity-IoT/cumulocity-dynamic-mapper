@@ -38,7 +38,7 @@
     <div class="card-header separator j-c-center">
       <h4 id="drawerTitle" class="card-title d-flex">
         <i [c8yIcon]="'plus-circle'" class="icon-32 m-r-16"></i>
-        <span class="m-t-8" translate>
+        <span class="m-t-8">
           {{ 'Select Payload Format and Transformation Type' | translate }}
         </span>
       </h4>
@@ -46,7 +46,7 @@
     <!-- Form Content -->
     <div class="card-inner-scroll flex-grow">
       <div class="card-block">
-        <form [formGroup]="formGroup">
+        <form [formGroup]="formGroup" class="d11r-mapping-type-form">
           <!-- Expert Mode Toggle -->
           <c8y-form-group class="p-l-16 p-r-16">
             <label class="c8y-switch">
@@ -101,7 +101,6 @@
           <c8y-form-group class="p-l-16 p-r-16">
             <label>{{ 'Extensions' | translate }}</label>
             <div class="alert alert-info">
-              <i c8yIcon="info"></i>
               {{ 'No Java extensions available — upload one first' | translate }}
             </div>
           </c8y-form-group>
@@ -142,7 +141,6 @@
           @if (shouldShowAIAvailabilityWarning()) {
           <c8y-form-group class="p-l-16 p-r-16">
             <div class="alert alert-warning" style="max-width: none;">
-              <i c8yIcon="exclamation-triangle"></i>
               {{ 'Could not verify AI agent availability — proceeding with manual entry only.' | translate }}
             </div>
           </c8y-form-group>
@@ -150,7 +148,6 @@
           @if (shouldShowAIDisabledInfo()) {
           <c8y-form-group class="p-l-16 p-r-16">
             <div class="alert alert-info" style="max-width: none;" data-cy="dm-ai-disabled-info">
-              <i c8yIcon="info"></i>
               {{ 'AI capabilities are disabled in this tenant.' | translate }}
             </div>
           </c8y-form-group>
@@ -186,7 +183,6 @@
           @if (shouldShowAIGenerationChoice() && isAIGenerationSelected()) {
           <c8y-form-group class="p-l-16 p-r-16">
             <div class="alert alert-info" style="max-width: none;">
-              <i c8yIcon="info"></i>
               {{ getAIGenerationExplanationText() | translate }}
             </div>
           </c8y-form-group>
@@ -226,7 +222,6 @@
           <c8y-form-group class="p-l-16 p-r-16">
             <label>{{ 'JavaScript Code Template' | translate }}</label>
             <div class="alert alert-info">
-              <i c8yIcon="info"></i>
               {{ 'No code templates available for this transformation type' | translate }}
             </div>
           </c8y-form-group>

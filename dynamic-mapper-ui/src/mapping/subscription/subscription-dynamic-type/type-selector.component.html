@@ -24,8 +24,9 @@
         @if (typeListInternal.length === 0) {
         <div class="d-flex a-i-center fit-w" style="border: 1px dashed var(--c8y-root-component-separator-color); border-radius: 4px; padding: 8px 8px 8px 16px;">
           <span class="text-muted flex-grow" translate>No device types defined. Saving now removes the type-based subscription.</span>
-          <button type="button" class="btn btn-dot text-primary" title="{{ 'Add' | translate }}" [attr.aria-label]="'Add' | translate" (click)="add()" data-cy="dm-type-selector-add-first">
+          <button type="button" class="btn btn-link" (click)="add()" data-cy="dm-type-selector-add-first">
             <i c8yIcon="plus-circle"></i>
+            {{ 'Add device type' | translate }}
           </button>
         </div>
         }
@@ -83,8 +84,9 @@
         @if (typeListInternal.length === 0) {
         <div class="d-flex a-i-center fit-w" style="border: 1px dashed var(--c8y-root-component-separator-color); border-radius: 4px; padding: 8px 8px 8px 16px;">
           <span class="text-muted flex-grow" translate>No device types defined. Saving now removes the type-based subscription.</span>
-          <button type="button" class="btn btn-dot text-primary" title="{{ 'Add' | translate }}" [attr.aria-label]="'Add' | translate" (click)="add()" data-cy="dm-type-selector-add-first">
+          <button type="button" class="btn btn-link" (click)="add()" data-cy="dm-type-selector-add-first">
             <i c8yIcon="plus-circle"></i>
+            {{ 'Add device type' | translate }}
           </button>
         </div>
         }

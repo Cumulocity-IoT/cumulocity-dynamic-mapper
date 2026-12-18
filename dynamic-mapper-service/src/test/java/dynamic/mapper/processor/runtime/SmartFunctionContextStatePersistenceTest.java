@@ -24,7 +24,10 @@ package dynamic.mapper.processor.runtime;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
+
 import java.util.Map;
+import java.util.Set;
 
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Value;
@@ -75,7 +78,7 @@ class SmartFunctionContextStatePersistenceTest {
 
     @Test
     void anInvocationThatOnlyReadsDoesNotRevertConcurrentWrites() {
-        store.commitChanges(TENANT, MAPPING, false, Map.of("count", 1), java.util.Set.of());
+        store.commitChanges(TENANT, MAPPING, false, Map.of("count", 1), Set.of());
         SmartFunctionContext slowReader = invocation(); // loaded count=1
         slowReader.getState("count");
 
@@ -104,7 +107,7 @@ class SmartFunctionContextStatePersistenceTest {
 
     @Test
     void settingNullDoesNotLoseTheOtherKeys() {
-        store.commitChanges(TENANT, MAPPING, false, Map.of("keep", 1, "drop", 2), java.util.Set.of());
+        store.commitChanges(TENANT, MAPPING, false, Map.of("keep", 1, "drop", 2), Set.of());
         SmartFunctionContext ctx = invocation();
         ctx.setState("drop", null); // used to throw inside saveState and silently lose all state
         ctx.persistState();
@@ -116,7 +119,7 @@ class SmartFunctionContextStatePersistenceTest {
 
     @Test
     void clearStateCalledByTheFunctionWipesTheStoredState() {
-        store.commitChanges(TENANT, MAPPING, false, Map.of("old", 1), java.util.Set.of());
+        store.commitChanges(TENANT, MAPPING, false, Map.of("old", 1), Set.of());
         SmartFunctionContext ctx = invocation();
         ctx.clearState();
         ctx.setState("fresh", v(3));
@@ -132,8 +135,8 @@ class SmartFunctionContextStatePersistenceTest {
         ctx.addWarning("careful");
         ctx.clearState();
 
-        assertEquals(java.util.List.of("hello"), ctx.collectedLogs(), "logs must survive clearState()");
-        assertEquals(java.util.List.of("careful"), ctx.collectedWarnings(), "warnings must survive clearState()");
+        assertEquals(List.of("hello"), ctx.collectedLogs(), "logs must survive clearState()");
+        assertEquals(List.of("careful"), ctx.collectedWarnings(), "warnings must survive clearState()");
     }
 
     @Test
@@ -142,8 +145,8 @@ class SmartFunctionContextStatePersistenceTest {
         ctx.addLogMessage("hello");
         ctx.addWarning("careful");
         ctx.setState("k", v(1));
-        assertEquals(java.util.Set.of("k"), ((Value) ctx.getStateKeySet()).getArraySize() == 1
-                ? java.util.Set.of("k") : java.util.Set.of("leaked"), "a script must not see them as keys");
+        assertEquals(Set.of("k"), ((Value) ctx.getStateKeySet()).getArraySize() == 1
+                ? Set.of("k") : Set.of("leaked"), "a script must not see them as keys");
         ctx.persistState();
 
         Map<String, Object> state = store.loadState(TENANT, MAPPING);

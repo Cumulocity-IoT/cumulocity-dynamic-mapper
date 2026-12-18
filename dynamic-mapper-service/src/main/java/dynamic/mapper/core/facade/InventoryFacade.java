@@ -77,7 +77,7 @@ public class InventoryFacade {
                 String url = "/inventory/managedObjects/" + id.getValue() + "?withParents=true";
                 try {
                     return restOperations.get(url,
-                        com.cumulocity.rest.representation.CumulocityMediaType.APPLICATION_JSON_TYPE,
+                        CumulocityMediaType.APPLICATION_JSON_TYPE,
                         ManagedObjectRepresentation.class);
                 } catch (Exception e) {
                     log.warn("Failed to get managed object with parents: {}", id, e);

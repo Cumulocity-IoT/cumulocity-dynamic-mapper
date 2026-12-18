@@ -26,6 +26,12 @@ restore after a reset.
 
 - **Export** covers all mappings of the selected direction, the selected mappings, or one mapping. The file is
   the mapping definitions including Smart Function code.
+- **Drafts are not exported silently.** A mapping with unpublished edits has an active configuration and a
+  draft ([mapping-versioning.md](mapping-versioning.md)). When a mapping with a draft is exported, a dialog
+  warns once and offers a switch, off by default: off exports the active version (what runs), on exports the
+  draft. **Export** continues, **Cancel** aborts. For one mapping the dialog names it; for all or selected
+  mappings the switch applies to the whole file (the draft where one exists, the active configuration
+  otherwise). A draft can be incomplete and may fail validation on import. The file never carries `draftDirty`.
 - **Import is additive.** Every mapping in the file is created as a new mapping with a new identifier and
   inactive. Existing mappings are never changed or replaced, so importing the same file twice creates
   duplicates.

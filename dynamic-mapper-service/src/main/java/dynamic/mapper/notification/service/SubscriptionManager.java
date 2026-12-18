@@ -54,6 +54,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.locks.ReentrantLock;
+
+import dynamic.mapper.model.device.Device;
 /**
  * Manages subscription CRUD operations.
  */
@@ -98,17 +100,17 @@ public class SubscriptionManager {
     // Requests for different buckets of the same device are serialized (striped by tenant:device) so
     // the static/dynamic priority dedup sees a consistent picture instead of racing.
     private static final int DEVICE_LOCK_STRIPES = 64;
-    private final java.util.concurrent.locks.ReentrantLock[] deviceLocks = createLocks();
+    private final ReentrantLock[] deviceLocks = createLocks();
 
-    private static java.util.concurrent.locks.ReentrantLock[] createLocks() {
-        java.util.concurrent.locks.ReentrantLock[] locks = new java.util.concurrent.locks.ReentrantLock[DEVICE_LOCK_STRIPES];
+    private static ReentrantLock[] createLocks() {
+        ReentrantLock[] locks = new ReentrantLock[DEVICE_LOCK_STRIPES];
         for (int i = 0; i < locks.length; i++) {
-            locks[i] = new java.util.concurrent.locks.ReentrantLock();
+            locks[i] = new ReentrantLock();
         }
         return locks;
     }
 
-    private java.util.concurrent.locks.ReentrantLock deviceLock(String tenant, String deviceId) {
+    private ReentrantLock deviceLock(String tenant, String deviceId) {
         return deviceLocks[Math.floorMod((tenant + ":" + deviceId).hashCode(), DEVICE_LOCK_STRIPES)];
     }
 
@@ -207,7 +209,7 @@ public class SubscriptionManager {
         }
 
         return virtualThreadPool.submit(() -> {
-            java.util.concurrent.locks.ReentrantLock deviceLock = deviceLock(tenant, deviceId);
+            ReentrantLock deviceLock = deviceLock(tenant, deviceId);
             deviceLock.lock();
             try {
                 subscriptionCreationSemaphore.acquire();
@@ -886,10 +888,10 @@ public class SubscriptionManager {
         virtualThreadPool.submit(() -> {
             try {
                 Set<String> groupCovered = new HashSet<>();
-                List<dynamic.mapper.model.device.Device> groups = queryService
+                List<Device> groups = queryService
                         .getSubscriptionsByDeviceGroup(tenant).getDevices();
-                for (dynamic.mapper.model.device.Device group : groups == null
-                        ? List.<dynamic.mapper.model.device.Device>of() : groups) {
+                for (Device group : groups == null
+                        ? List.<Device>of() : groups) {
                     ManagedObjectRepresentation groupMor = serviceRegistry.getC8yAgent()
                             .getManagedObjectForId(tenant, group.getId(), false);
                     if (groupMor != null) {
@@ -1215,8 +1217,8 @@ public class SubscriptionManager {
      * sees them and can remove them, and removing the dynamic subscription turns them into real
      * static subscriptions. A device that no longer exists drops out.
      */
-    public List<dynamic.mapper.model.device.Device> shadowedStaticDevices(String tenant) {
-        List<dynamic.mapper.model.device.Device> devices = new ArrayList<>();
+    public List<Device> shadowedStaticDevices(String tenant) {
+        List<Device> devices = new ArrayList<>();
         String prefix = tenant + ":";
         for (String key : List.copyOf(shadowedStatic)) {
             if (!key.startsWith(prefix)) {
@@ -1228,7 +1230,7 @@ public class SubscriptionManager {
                 shadowedStatic.remove(key);
                 continue;
             }
-            dynamic.mapper.model.device.Device device = new dynamic.mapper.model.device.Device();
+            Device device = new Device();
             device.setId(deviceId);
             device.setName(mor.getName());
             device.setType(mor.getType());

@@ -49,7 +49,7 @@
     "autoAckOperation": true,
     "useExternalId": true,
     "externalIdType": "c8y_Serial",
-    "filterMapping": "bus_event",
+    "filterMapping": "bus_event = \"stop_event\"",
     "qos": "AT_LEAST_ONCE",
     "lastUpdate": 1735161611965,
     "genericDeviceIdentifier": "_IDENTITY_.externalId"
@@ -104,7 +104,7 @@
     "autoAckOperation": true,
     "useExternalId": true,
     "externalIdType": "c8y_Serial",
-    "filterMapping": "bus_event",
+    "filterMapping": "bus_event = \"stop_event\"",
     "qos": "AT_LEAST_ONCE",
     "lastUpdate": 1735162010007,
     "genericDeviceIdentifier": "_IDENTITY_.externalId"
@@ -147,7 +147,7 @@
     "autoAckOperation": true,
     "useExternalId": true,
     "externalIdType": "c8y_Serial",
-    "filterMapping": "bus_opp",
+    "filterMapping": "$exists(bus_opp)",
     "qos": "AT_LEAST_ONCE",
     "lastUpdate": 1735162008771,
     "genericDeviceIdentifier": "_IDENTITY_.externalId"
@@ -208,7 +208,7 @@
     "autoAckOperation": true,
     "useExternalId": true,
     "externalIdType": "c8y_Serial",
-    "filterMapping": "bus_event",
+    "filterMapping": "bus_event = \"stop_event\"",
     "qos": "AT_LEAST_ONCE",
     "lastUpdate": 1738945492067
   }

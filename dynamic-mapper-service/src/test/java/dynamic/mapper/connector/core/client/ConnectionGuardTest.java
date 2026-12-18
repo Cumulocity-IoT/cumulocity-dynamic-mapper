@@ -25,6 +25,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -168,7 +171,7 @@ class ConnectionGuardTest {
         try {
             CountDownLatch start = new CountDownLatch(1);
             AtomicInteger proceeded = new AtomicInteger();
-            java.util.List<Future<?>> futures = new java.util.ArrayList<>();
+            List<Future<?>> futures = new ArrayList<>();
             for (int i = 0; i < callers; i++) {
                 futures.add(pool.submit(() -> {
                     start.await();
@@ -196,7 +199,7 @@ class ConnectionGuardTest {
         try {
             CountDownLatch start = new CountDownLatch(1);
             AtomicInteger proceeded = new AtomicInteger();
-            java.util.List<Future<?>> futures = new java.util.ArrayList<>();
+            List<Future<?>> futures = new ArrayList<>();
             for (int i = 0; i < callers; i++) {
                 futures.add(pool.submit(() -> {
                     start.await();

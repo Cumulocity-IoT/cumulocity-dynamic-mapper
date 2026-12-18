@@ -36,6 +36,7 @@ import dynamic.mapper.core.ServiceRegistry;
 import dynamic.mapper.notification.websocket.Notification;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 /**
  * Covers the Notification 2.0 DELETE handling added alongside the fix in
@@ -74,7 +75,7 @@ class CacheInventoryUpdateClientTest {
 
         verify(c8yAgent, times(1)).evictDeletedManagedObjectFromCaches(TENANT, SOURCE_ID);
 
-        var morCaptor = org.mockito.ArgumentCaptor.forClass(ManagedObjectRepresentation.class);
+        var morCaptor = ArgumentCaptor.forClass(ManagedObjectRepresentation.class);
         verify(notificationSubscriber, times(1))
                 .unsubscribeMOForInventoryCacheUpdates(eq(TENANT), morCaptor.capture());
         assertEquals(SOURCE_ID, morCaptor.getValue().getId().getValue());

@@ -21,6 +21,8 @@
 
 package dynamic.mapper.processor.flow;
 
+import java.util.ArrayList;
+
 import dynamic.mapper.processor.model.CollectOptions;
 import dynamic.mapper.core.C8YAgent;
 import dynamic.mapper.model.Mapping;
@@ -33,7 +35,14 @@ import org.graalvm.polyglot.Value;
 
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.BiPredicate;
+
+import dynamic.mapper.processor.inbound.MessageDeduplicationService;
 
 /**
  * Simple implementation of JavaExtensionContext for Java extensions.
@@ -59,10 +68,10 @@ public class JavaExtensionContextImpl implements JavaExtensionContext {
     private final FlowStateStore flowStateStore;
     private final String mappingIdentifier;
     // Keys this invocation wrote, and whether it called clearState(): only these reach the store.
-    private final java.util.Set<String> changedNativeKeys = new java.util.HashSet<>();
+    private final Set<String> changedNativeKeys = new HashSet<>();
     private boolean wipeRequested;
     // Atomic "seen this fingerprint within the window?" check; null in test runs, where nothing may be recorded.
-    private final java.util.function.BiPredicate<String, Integer> duplicateCheck;
+    private final BiPredicate<String, Integer> duplicateCheck;
     // Warnings and log messages one message may record; a loop must not fill the heap with them.
     private static final int MAX_MESSAGES = 500;
 
@@ -110,7 +119,7 @@ public class JavaExtensionContextImpl implements JavaExtensionContext {
             ProcessingContext<?> processingContext,
             FlowStateStore flowStateStore,
             Map<String, Object> initialState,
-            java.util.function.BiPredicate<String, Integer> duplicateCheck) {
+            BiPredicate<String, Integer> duplicateCheck) {
         this.duplicateCheck = duplicateCheck;
         this.dataPrepContext = dataPrepContext;
         this.c8yAgent = c8yAgent;
@@ -132,12 +141,12 @@ public class JavaExtensionContextImpl implements JavaExtensionContext {
             Map<Object, Object> copy = new HashMap<>();
             map.forEach((k, v) -> copy.put(k, deepCopy(v)));
             return copy;
-        } else if (value instanceof java.util.List<?> list) {
-            java.util.List<Object> copy = new java.util.ArrayList<>(list.size());
+        } else if (value instanceof List<?> list) {
+            List<Object> copy = new ArrayList<>(list.size());
             list.forEach(element -> copy.add(deepCopy(element)));
             return copy;
-        } else if (value instanceof java.util.Set<?> set) {
-            java.util.Set<Object> copy = new java.util.HashSet<>();
+        } else if (value instanceof Set<?> set) {
+            Set<Object> copy = new HashSet<>();
             set.forEach(element -> copy.add(deepCopy(element)));
             return copy;
         }
@@ -212,7 +221,7 @@ public class JavaExtensionContextImpl implements JavaExtensionContext {
         log.debug("{} - Extension log: {}", tenant, logMessage);
     }
 
-    private static void append(java.util.List<String> target, String message, String what) {
+    private static void append(List<String> target, String message, String what) {
         int size = target.size();
         if (size < MAX_MESSAGES) {
             target.add(message);
@@ -222,8 +231,8 @@ public class JavaExtensionContextImpl implements JavaExtensionContext {
     }
 
     @Override
-    public java.util.Map<String, Object> getConfigAsMap() {
-        java.util.Map<String, Object> config = new java.util.HashMap<>();
+    public Map<String, Object> getConfigAsMap() {
+        Map<String, Object> config = new HashMap<>();
         config.put("tenant", tenant);
         config.put("clientId", getClientId());
         if (externalId != null) {
@@ -265,20 +274,29 @@ public class JavaExtensionContextImpl implements JavaExtensionContext {
         return externalId;
     }
 
+    /**
+     * Whether an inventory lookup uses the mock. A test run does, except the dry run that finds the external ID
+     * of a Live Test ({@code readRealInventory}): that one reads the real inventory so an extension that enriches
+     * from it can name its device. {@link #getTesting()} is unchanged.
+     */
+    private boolean inventoryTesting() {
+        return testing && !(processingContext != null && processingContext.isReadRealInventory());
+    }
+
     @Override
-    public java.util.Map<String, Object> getManagedObjectAsMap(ExternalId externalId) {
+    public Map<String, Object> getManagedObjectAsMap(ExternalId externalId) {
         if (c8yAgent == null) {
             log.warn("{} - getManagedObjectAsMap() called but C8YAgent not available", tenant);
             return null;
         }
         // Direct cache lookup without exposing C8YAgent to extensions. A copy: the cache hands out the map every
         // message shares, and an extension that changed it would change it for all of them.
-        Object copy = deepCopy(c8yAgent.getMOFromInventoryCacheByExternalId(tenant, externalId, testing));
+        Object copy = deepCopy(c8yAgent.getMOFromInventoryCacheByExternalId(tenant, externalId, inventoryTesting()));
         return copy instanceof Map<?, ?> ? castMap(copy) : null;
     }
 
     @Override
-    public java.util.Map<String, Object> getManagedObjectAsMap(String c8ySourceId) {
+    public Map<String, Object> getManagedObjectAsMap(String c8ySourceId) {
         if (c8yAgent == null) {
             log.warn("{} - getManagedObjectAsMap() called but C8YAgent not available", tenant);
             return null;
@@ -286,7 +304,7 @@ public class JavaExtensionContextImpl implements JavaExtensionContext {
         if (c8ySourceId == null) {
             return null;
         }
-        Object copy = deepCopy(c8yAgent.getMOFromInventoryCache(tenant, c8ySourceId, testing));
+        Object copy = deepCopy(c8yAgent.getMOFromInventoryCache(tenant, c8ySourceId, inventoryTesting()));
         return copy instanceof Map<?, ?> ? castMap(copy) : null;
     }
 
@@ -466,7 +484,7 @@ public class JavaExtensionContextImpl implements JavaExtensionContext {
     public void persistNativeState() {
         if (flowStateStore != null && mappingIdentifier != null) {
             Map<String, Object> upserts = new HashMap<>();
-            java.util.Set<String> removals = new java.util.HashSet<>();
+            Set<String> removals = new HashSet<>();
             for (String key : changedNativeKeys) {
                 Object value = nativeState.get(key);
                 if (value == null) {
@@ -508,7 +526,7 @@ public class JavaExtensionContextImpl implements JavaExtensionContext {
         if (flowStateStore != null && mappingIdentifier != null && !changedNativeKeys.contains(key)) {
             if (wipeRequested) {
                 // clearState() came first, and the increment must start from nothing
-                flowStateStore.commitChanges(tenant, mappingIdentifier, true, Map.of(), java.util.Set.of());
+                flowStateStore.commitChanges(tenant, mappingIdentifier, true, Map.of(), Set.of());
                 wipeRequested = false;
             }
             result = flowStateStore.increment(tenant, mappingIdentifier, key, by);
@@ -535,16 +553,16 @@ public class JavaExtensionContextImpl implements JavaExtensionContext {
             addWarning("isDuplicate: the key has no value, the message is processed without a check");
             return false;
         }
-        if (!dynamic.mapper.processor.inbound.MessageDeduplicationService.isValidWindow(windowSeconds)) {
+        if (!MessageDeduplicationService.isValidWindow(windowSeconds)) {
             addWarning("isDuplicate: the window must be a number of seconds from "
-                    + dynamic.mapper.processor.inbound.MessageDeduplicationService.MIN_WINDOW_SECONDS + " to "
-                    + dynamic.mapper.processor.inbound.MessageDeduplicationService.MAX_WINDOW_SECONDS
+                    + MessageDeduplicationService.MIN_WINDOW_SECONDS + " to "
+                    + MessageDeduplicationService.MAX_WINDOW_SECONDS
                     + ", the message is processed without a check");
             return false;
         }
-        String keyText = dynamic.mapper.processor.inbound.MessageDeduplicationService.keyText(key);
+        String keyText = MessageDeduplicationService.keyText(key);
         return duplicateCheck.test(
-                dynamic.mapper.processor.inbound.MessageDeduplicationService.fingerprint(keyText), windowSeconds);
+                MessageDeduplicationService.fingerprint(keyText), windowSeconds);
     }
 
     @Override
@@ -600,9 +618,9 @@ public class JavaExtensionContextImpl implements JavaExtensionContext {
     }
 
     @Override
-    public java.util.List<String> openGroupsNative(String prefix) {
+    public List<String> openGroupsNative(String prefix) {
         if (!groupsAvailable("openGroupsNative")) {
-            return java.util.List.of();
+            return List.of();
         }
         return flowStateStore.openGroups(tenant, mappingIdentifier, prefix);
     }
@@ -625,10 +643,10 @@ public class JavaExtensionContextImpl implements JavaExtensionContext {
     }
 
     // Groups this message took out of the store; only the message's own thread touches the list.
-    private final java.util.List<ReceivedGroup> receivedGroups = new java.util.ArrayList<>();
+    private final List<ReceivedGroup> receivedGroups = new ArrayList<>();
 
     private void remember(String groupKey, Map<String, Object> group, Integer maxAgeSeconds) {
-        receivedGroups.add(new ReceivedGroup(groupKey, new java.util.LinkedHashMap<>(group), maxAgeSeconds));
+        receivedGroups.add(new ReceivedGroup(groupKey, new LinkedHashMap<>(group), maxAgeSeconds));
     }
 
     /**

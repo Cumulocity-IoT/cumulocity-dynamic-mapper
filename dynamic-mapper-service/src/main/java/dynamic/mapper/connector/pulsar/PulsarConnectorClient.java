@@ -21,6 +21,8 @@
 
 package dynamic.mapper.connector.pulsar;
 
+import java.io.ByteArrayInputStream;
+
 import dynamic.mapper.connector.core.client.ConnectionTestResult;
 import dynamic.mapper.configuration.ConnectorConfiguration;
 import dynamic.mapper.connector.core.ConnectorPropertyBuilder;
@@ -54,18 +56,36 @@ import org.apache.pulsar.client.api.PulsarClientException;
 import org.apache.pulsar.client.api.SubscriptionType;
 import org.apache.pulsar.client.api.TypedMessageBuilder;
 import java.io.IOException;
+import java.net.ConnectException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.KeyStore;
+import java.security.cert.CertPathBuilderException;
+import java.security.cert.Certificate;
+import java.security.cert.CertificateException;
+import java.security.cert.CertificateFactory;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Pattern;
+
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLHandshakeException;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.TrustManagerFactory;
 
 /**
  * Apache Pulsar Connector Client.
@@ -274,7 +294,7 @@ public class PulsarConnectorClient extends AConnectorClient {
         try {
             client.getPartitionsForTopic("persistent://public/default/dm-connection-test").get(15, TimeUnit.SECONDS);
             return ConnectionTestResult.ok("Connected to Pulsar", null);
-        } catch (java.util.concurrent.ExecutionException e) {
+        } catch (ExecutionException e) {
             Throwable cause = e.getCause() != null ? e.getCause() : e;
             if (cause instanceof PulsarClientException.AuthenticationException) {
                 return ConnectionTestResult.failed("Authentication failed: " + cause.getMessage(), null);
@@ -284,7 +304,7 @@ public class PulsarConnectorClient extends AConnectorClient {
                         "Connected and authenticated (not authorized for the probe topic, which is expected)", null);
             }
             return ConnectionTestResult.failed(explainFailure("Connection failed: " + cause.getMessage()), null);
-        } catch (java.util.concurrent.TimeoutException e) {
+        } catch (TimeoutException e) {
             return ConnectionTestResult.failed(explainFailure("Connection timed out"), null);
         } catch (Exception e) {
             return ConnectionTestResult.failed("Connection failed: " + e.getMessage(), null);
@@ -312,11 +332,11 @@ public class PulsarConnectorClient extends AConnectorClient {
                 host = first.substring(0, colon);
                 port = Integer.parseInt(first.substring(colon + 1));
             }
-            java.net.Socket socket = new java.net.Socket();
+            Socket socket = new Socket();
             try {
-                socket.connect(new java.net.InetSocketAddress(host, port), 5000);
+                socket.connect(new InetSocketAddress(host, port), 5000);
                 if (tls) {
-                    javax.net.ssl.SSLSocket ssl = (javax.net.ssl.SSLSocket) buildTrustContext().getSocketFactory()
+                    SSLSocket ssl = (SSLSocket) buildTrustContext().getSocketFactory()
                             .createSocket(socket, host, port, true);
                     ssl.setSoTimeout(5000);
                     ssl.startHandshake();
@@ -325,7 +345,7 @@ public class PulsarConnectorClient extends AConnectorClient {
                 socket.close();
             }
             return genericMessage;
-        } catch (javax.net.ssl.SSLHandshakeException e) {
+        } catch (SSLHandshakeException e) {
             boolean custom = Boolean.TRUE.equals(connectorConfiguration.getProperties().get("trustCustomCertificate"));
             if (isCertificateTrustFailure(e)) {
                 return custom
@@ -335,9 +355,9 @@ public class PulsarConnectorClient extends AConnectorClient {
                         + "certificate' and provide the broker's (CA) certificate.";
             }
             return "TLS handshake with the broker failed: " + e.getMessage();
-        } catch (java.net.SocketTimeoutException e) {
+        } catch (SocketTimeoutException e) {
             return "The broker did not answer within 5 seconds. Check host, port and firewall rules.";
-        } catch (java.net.ConnectException e) {
+        } catch (ConnectException e) {
             return "The broker refused the connection: " + e.getMessage() + ". Check the port and that the broker is running.";
         } catch (Exception e) {
             return genericMessage;
@@ -346,8 +366,8 @@ public class PulsarConnectorClient extends AConnectorClient {
 
     private static boolean isCertificateTrustFailure(Throwable e) {
         for (Throwable t = e; t != null; t = t.getCause() == t ? null : t.getCause()) {
-            if (t instanceof java.security.cert.CertPathBuilderException
-                    || t instanceof java.security.cert.CertificateException) {
+            if (t instanceof CertPathBuilderException
+                    || t instanceof CertificateException) {
                 return true;
             }
         }
@@ -355,23 +375,23 @@ public class PulsarConnectorClient extends AConnectorClient {
     }
 
     /** SSL context trusting the configured custom certificate(s), or the JVM defaults when none is configured. */
-    private javax.net.ssl.SSLContext buildTrustContext() throws Exception {
-        javax.net.ssl.TrustManagerFactory tmf = javax.net.ssl.TrustManagerFactory
-                .getInstance(javax.net.ssl.TrustManagerFactory.getDefaultAlgorithm());
+    private SSLContext buildTrustContext() throws Exception {
+        TrustManagerFactory tmf = TrustManagerFactory
+                .getInstance(TrustManagerFactory.getDefaultAlgorithm());
         if (Boolean.TRUE.equals(connectorConfiguration.getProperties().get("trustCustomCertificate")) && cert != null) {
-            java.security.KeyStore store = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
+            KeyStore store = KeyStore.getInstance(KeyStore.getDefaultType());
             store.load(null, null);
             int i = 0;
-            for (java.security.cert.Certificate c : java.security.cert.CertificateFactory.getInstance("X.509")
-                    .generateCertificates(new java.io.ByteArrayInputStream(
+            for (Certificate c : CertificateFactory.getInstance("X.509")
+                    .generateCertificates(new ByteArrayInputStream(
                             cert.getCertInPemFormat().getBytes(StandardCharsets.UTF_8)))) {
                 store.setCertificateEntry("custom-" + i++, c);
             }
             tmf.init(store);
         } else {
-            tmf.init((java.security.KeyStore) null);
+            tmf.init((KeyStore) null);
         }
-        javax.net.ssl.SSLContext context = javax.net.ssl.SSLContext.getInstance("TLS");
+        SSLContext context = SSLContext.getInstance("TLS");
         context.init(null, tmf.getTrustManagers(), null);
         return context;
     }
@@ -392,8 +412,8 @@ public class PulsarConnectorClient extends AConnectorClient {
                 continue;
             }
             try {
-                java.net.InetAddress.getByName(host);
-            } catch (java.net.UnknownHostException e) {
+                InetAddress.getByName(host);
+            } catch (UnknownHostException e) {
                 return host;
             }
         }
@@ -721,7 +741,7 @@ public class PulsarConnectorClient extends AConnectorClient {
                     || current instanceof PulsarClientException.AlreadyClosedException
                     || current instanceof PulsarClientException.ConnectException
                     || current instanceof PulsarClientException.ProducerQueueIsFullError
-                    || current instanceof java.util.concurrent.TimeoutException) {
+                    || current instanceof TimeoutException) {
                 return true;
             }
             if (current.getCause() == current) {
@@ -793,7 +813,7 @@ public class PulsarConnectorClient extends AConnectorClient {
         try {
             client.getPartitionsForTopic(healthProbeTopic()).get(HEALTH_PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
             return true;
-        } catch (java.util.concurrent.ExecutionException e) {
+        } catch (ExecutionException e) {
             return !isBrokerUnavailable(e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

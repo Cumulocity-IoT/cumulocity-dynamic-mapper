@@ -21,6 +21,8 @@
 
 package dynamic.mapper.connector.pulsar;
 
+import java.util.Map;
+
 import dynamic.mapper.util.TenantLogContext;
 
 import org.apache.pulsar.client.api.Consumer;
@@ -112,9 +114,9 @@ public class PulsarCallback extends AbstractPulsarCallback {
     }
 
     /** Pulsar message properties as {@code property.<name>} transport metadata. */
-    static java.util.Map<String, String> pulsarMetadata(Message<?> message) {
+    static Map<String, String> pulsarMetadata(Message<?> message) {
         TransportMetadata metadata = new TransportMetadata();
-        java.util.Map<String, String> properties = message.getProperties();
+        Map<String, String> properties = message.getProperties();
         if (properties != null) {
             properties.forEach((name, value) -> metadata.put(TransportMetadata.PROPERTY, name, value));
         }

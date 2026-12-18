@@ -44,6 +44,7 @@ import dynamic.mapper.processor.model.ExternalIdInfo;
 import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.processor.runtime.RoutingContext;
 import dynamic.mapper.processor.util.APITopicUtil;
+import dynamic.mapper.processor.util.CustomRoute;
 import dynamic.mapper.processor.util.OutboundRawPayload;
 import dynamic.mapper.processor.util.OutboundRequestFinalizer;
 import dynamic.mapper.processor.util.ProcessingResultHelper;
@@ -197,6 +198,25 @@ public class FlowResultOutboundProcessor extends AbstractFlowResultProcessor {
         }
     }
 
+    /**
+     * The device id the payload itself carries at {@code path} (for example {@code source.id}), or null when it is
+     * missing, empty or the text "undefined" (a JavaScript expression that evaluated to undefined).
+     */
+    static String deviceIdFromPayload(Map<String, Object> payload, String path) {
+        Object current = payload;
+        for (String key : path.split("\\.")) {
+            if (!(current instanceof Map<?, ?> map)) {
+                return null;
+            }
+            current = map.get(key);
+        }
+        if (current == null || current instanceof Map || current instanceof Iterable) {
+            return null;
+        }
+        String id = String.valueOf(current).trim();
+        return id.isEmpty() || "undefined".equals(id) || "null".equals(id) ? null : id;
+    }
+
     @Override
     protected void handleProcessingError(Exception e, ProcessingContext<?> context, String tenant, Mapping mapping) {
         String location = describeJsLocation(e);
@@ -228,21 +248,11 @@ public class FlowResultOutboundProcessor extends AbstractFlowResultProcessor {
             OutboundRawPayload.Raw rawPayload = OutboundRawPayload.resolve(deviceMessage, objectMapper, false);
             // Custom routing: bypass device resolution, call tenant-local microservice directly
             if (rawPayload == null && CumulocityType.CUSTOM.equals(deviceMessage.getCumulocityType())) {
-                String servicePath = deviceMessage.getTopic();
-                if (servicePath == null || !servicePath.startsWith("/service/")) {
-                    throw new ProcessingException(
-                            "Custom routing DeviceMessage.topic must start with /service/, got: " + servicePath);
-                }
-                DynamicMapperRequest customRequest = DynamicMapperRequest.builder()
-                        .predecessor(-1)
-                        .method(ProcessingResultHelper.mapActionToRequestMethod(deviceMessage.getAction()))
-                        .api(API.CUSTOM)
-                        .pathCumulocity(servicePath)
-                        .request(objectMapper.writeValueAsString(deviceMessage.getPayload()))
-                        .build();
+                DynamicMapperRequest customRequest = CustomRoute.request(deviceMessage.getTopic(),
+                        "DeviceMessage.topic", deviceMessage.getAction(), deviceMessage.getPayload(), objectMapper);
                 context.addRequest(customRequest);
                 log.debug("{} - Created CUSTOM route request from DeviceMessage: path={}, method={}",
-                        tenant, servicePath, customRequest.getMethod());
+                        tenant, customRequest.getPathCumulocity(), customRequest.getMethod());
                 return;
             }
 
@@ -398,21 +408,11 @@ public class FlowResultOutboundProcessor extends AbstractFlowResultProcessor {
         try {
             // Custom routing: bypass device resolution, call tenant-local microservice directly
             if (CumulocityType.CUSTOM.equals(cumulocityMessage.getCumulocityType())) {
-                String targetPath = cumulocityMessage.getTargetPath();
-                if (targetPath == null || !targetPath.startsWith("/service/")) {
-                    throw new ProcessingException(
-                            "Custom routing targetPath must start with /service/, got: " + targetPath);
-                }
-                DynamicMapperRequest customRequest = DynamicMapperRequest.builder()
-                        .predecessor(-1)
-                        .method(ProcessingResultHelper.mapActionToRequestMethod(cumulocityMessage.getAction()))
-                        .api(API.CUSTOM)
-                        .pathCumulocity(targetPath)
-                        .request(objectMapper.writeValueAsString(cumulocityMessage.getPayload()))
-                        .build();
+                DynamicMapperRequest customRequest = CustomRoute.request(cumulocityMessage.getTargetPath(),
+                        "targetPath", cumulocityMessage.getAction(), cumulocityMessage.getPayload(), objectMapper);
                 context.addRequest(customRequest);
                 log.debug("{} - Created CUSTOM route request: path={}, method={}",
-                        tenant, targetPath, customRequest.getMethod());
+                        tenant, customRequest.getPathCumulocity(), customRequest.getMethod());
                 return;
             }
 
@@ -460,10 +460,22 @@ public class FlowResultOutboundProcessor extends AbstractFlowResultProcessor {
                 log.warn(
                         "{} - Cannot process message: the device for externalSource '{}' could not be resolved for mapping {}",
                         tenant, externalIdInfo.getExternalId(), mapping.getIdentifier());
+                context.getWarnings().add(String.format(
+                        "Message skipped: the device for externalSource '%s' could not be resolved.",
+                        externalIdInfo.getExternalId()));
                 return; // Don't create a request
+            } else if ((resolvedDeviceId = deviceIdFromPayload(payload, targetAPI.identifier)) != null) {
+                // Neither sourceId nor externalSource on the returned object: the payload already names the device
+                // (for example "source": { "id": ... } of a measurement), so use it as it is.
+                log.debug("{} - Using the device id from the payload ({}): {}", tenant, targetAPI.identifier,
+                        resolvedDeviceId);
             } else {
                 log.warn("{} - Cannot process message: no external source provided for mapping {}",
                         tenant, mapping.getIdentifier());
+                // Shown in the console of the Testing step; without it the run ends with no result and no reason.
+                context.getWarnings().add(String.format("Message skipped: the target device is unknown. The "
+                        + "returned object has neither 'sourceId' nor 'externalSource', and the payload has no "
+                        + "value at '%s' (it is missing or undefined).", targetAPI.identifier));
                 return; // Don't create a request
             }
 

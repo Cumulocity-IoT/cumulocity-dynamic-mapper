@@ -39,6 +39,8 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -57,7 +59,7 @@ class ConnectorPropertyGroupTest {
 
     private static Set<String> knownGroups() {
         try {
-            java.util.LinkedHashSet<String> groups = new java.util.LinkedHashSet<>();
+            LinkedHashSet<String> groups = new LinkedHashSet<>();
             for (Field field : ConnectorPropertyGroup.class.getFields()) {
                 groups.add((String) field.get(null));
             }
@@ -69,7 +71,7 @@ class ConnectorPropertyGroupTest {
 
     @Test
     void everyConnectorPropertyHasAKnownGroup() {
-        Map<String, Supplier<AConnectorClient>> connectors = new java.util.LinkedHashMap<>();
+        Map<String, Supplier<AConnectorClient>> connectors = new LinkedHashMap<>();
         connectors.put("AMQP 0.9.1", AMQPClient::new);
         connectors.put("AMQP 1.0", AMQP10Client::new);
         connectors.put("Google Pub/Sub", GooglePubSubClient::new);

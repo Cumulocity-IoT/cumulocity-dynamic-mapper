@@ -21,6 +21,8 @@
 
 package dynamic.mapper.connector.amqp;
 
+import java.nio.charset.StandardCharsets;
+
 import dynamic.mapper.util.TenantLogContext;
 import dynamic.mapper.configuration.ConnectorConfiguration;
 import dynamic.mapper.connector.core.ConnectorPropertyBuilder;
@@ -57,6 +59,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+
+import dynamic.mapper.processor.ProcessingException;
 
 /**
  * AMQP 1.0 Connector Client using Apache Qpid JMS.
@@ -433,7 +437,7 @@ public class AMQP10Client extends AConnectorClient {
 
             byte[] binaryPayload = request.getBinaryPayload();
             String payload = binaryPayload != null
-                    ? new String(binaryPayload, java.nio.charset.StandardCharsets.UTF_8)
+                    ? new String(binaryPayload, StandardCharsets.UTF_8)
                     : request.getRequest();
             String address = request.getPublishTopic() != null
                     ? request.getPublishTopic()
@@ -483,7 +487,7 @@ public class AMQP10Client extends AConnectorClient {
             } catch (Exception e) {
                 log.error("{} - Error publishing to address: {} ({}/{})", tenant, address, i + 1, requests.size(), e);
                 request.setError(e);
-                context.addError(new dynamic.mapper.processor.ProcessingException(
+                context.addError(new ProcessingException(
                         "Failed to publish message " + (i + 1) + "/" + requests.size(), e));
             }
         }

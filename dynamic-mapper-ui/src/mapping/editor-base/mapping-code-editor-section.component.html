@@ -20,10 +20,10 @@
 -->
 
 <div class="form-group p-b-8 fit-h d-col">
-  <div class="row p-b-8">
-    <div class="col-lg-5">
-      <div class="d-flex">
-        <label class="m-t-4" [textContent]="label() | translate"></label>
+  <div class="d-flex a-i-center flex-wrap p-b-8" style="gap: 8px 16px">
+    <div>
+      <div class="d-flex a-i-center">
+        <label class="m-b-0" [textContent]="label() | translate"></label>
         <span class="hidden-xs hidden-sm">
           <ng-template #popupTemplateCodeHelp>
             <div [innerHtml]="help() | translate"></div>
@@ -33,7 +33,7 @@
         </span>
       </div>
     </div>
-    <div class="flex-grow col-lg-2 p-t-4">
+    <div class="d-flex a-i-center">
       <button type="button" name="generateSubstitution" [attr.data-cy]="dataCyPrefix() + '-generate-ai'" class="btn btn-ai btn-sm"
         (click)="generate.emit()" [title]="aiButtonLabel() | translate" [disabled]="aiGenerationDisabled()">
         <span>{{ aiButtonLabel() | translate }}</span>
@@ -46,8 +46,8 @@
         placement="right" container="body" triggers="focus" type="button"></button>
       }
     </div>
-    <div class="col-lg-5 p-r-16">
-      <div class="input-group">
+    <div class="m-l-auto">
+      <div class="input-group" style="min-width: 560px">
         <c8y-select [attr.data-cy]="dataCyPrefix() + '-code-template-select'" [items]="codeTemplateItems()" [ngModel]="templateId()"
           (ngModelChange)="onTemplateSelected($event)" name="templateSelect" [filterItems]="true" labelProperty="label"
           placeholder="{{ 'Select template...' | translate }}" [attr.aria-label]="'Code Template' | translate" class="select-template">
@@ -68,7 +68,7 @@
   </div>
   @if (showEditor()) {
   <c8y-editor #codeEditor [attr.data-cy]="dataCyPrefix() + '-code-editor'" [editorOptions]="editorOptions()" class="form-control flex-grow"
-    style="min-height: 630px" monacoEditorMarkerValidator [ngModel]="code()" (ngModelChange)="codeChange.emit($event)"
+    style="height: clamp(380px, calc(100vh - 420px), 900px); min-height: 380px" monacoEditorMarkerValidator [ngModel]="code()" (ngModelChange)="codeChange.emit($event)"
     (editorInit)="editorInit.emit()">
   </c8y-editor>
   }

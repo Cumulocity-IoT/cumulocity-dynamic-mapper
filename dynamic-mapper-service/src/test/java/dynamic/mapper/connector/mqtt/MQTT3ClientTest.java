@@ -35,10 +35,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executors;
 import com.hivemq.client.mqtt.mqtt3.Mqtt3AsyncClient;
 import com.hivemq.client.mqtt.mqtt3.Mqtt3BlockingClient;
 import com.hivemq.client.mqtt.mqtt3.message.connect.connack.Mqtt3ConnAck;
@@ -48,11 +50,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hivemq.client.mqtt.MqttClientState;
 
 import dynamic.mapper.configuration.ConnectorConfiguration;
 import dynamic.mapper.configuration.ServiceConfiguration;
@@ -72,14 +76,15 @@ import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.configuration.ConnectorConfigurationService;
 import dynamic.mapper.mapping.MappingService;
 import dynamic.mapper.configuration.ServiceConfigurationService;
+import dynamic.mapper.core.ConnectorClientServices;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class MQTT3ClientTest {
-    private final dynamic.mapper.core.ConnectorClientServices clientServices =
-            org.mockito.Mockito.mock(dynamic.mapper.core.ConnectorClientServices.class);
+    private final ConnectorClientServices clientServices =
+            Mockito.mock(ConnectorClientServices.class);
 
 
     @Mock
@@ -129,7 +134,7 @@ class MQTT3ClientTest {
                 .thenReturn(connectorConfigurationService);
         when(serviceRegistry.getC8yAgent()).thenReturn(c8yAgent);
         when(serviceRegistry.getVirtualThreadPool())
-                .thenReturn(java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor());
+                .thenReturn(Executors.newVirtualThreadPerTaskExecutor());
         when(serviceRegistry.getObjectMapper()).thenReturn(objectMapper);
         when(serviceRegistry.getServiceConfiguration(anyString())).thenReturn(serviceConfiguration);
         when(serviceRegistry.getConnectorRegistry()).thenReturn(connectorRegistry);
@@ -525,7 +530,7 @@ class MQTT3ClientTest {
         ProcessingContext<?> context = createTestProcessingContext();
 
         // Mock MQTT client state
-        when(mqttClient.getState()).thenReturn(mock(com.hivemq.client.mqtt.MqttClientState.class));
+        when(mqttClient.getState()).thenReturn(mock(MqttClientState.class));
         when(mqttClient.getState().isConnected()).thenReturn(true);
 
         // When
@@ -628,7 +633,7 @@ class MQTT3ClientTest {
         injectMqttClient(mqtt3Client, mqttClient);
         setConnectedState(mqtt3Client, true);
 
-        com.hivemq.client.mqtt.MqttClientState mockState = mock(com.hivemq.client.mqtt.MqttClientState.class);
+        MqttClientState mockState = mock(MqttClientState.class);
         when(mqttClient.getState()).thenReturn(mockState);
         when(mockState.isConnected()).thenReturn(true);
 
@@ -677,7 +682,7 @@ class MQTT3ClientTest {
         injectMqttClient(mqtt3Client, mqttClient);
         setConnectedState(mqtt3Client, true);
 
-        com.hivemq.client.mqtt.MqttClientState mockState = mock(com.hivemq.client.mqtt.MqttClientState.class);
+        MqttClientState mockState = mock(MqttClientState.class);
         when(mqttClient.getState()).thenReturn(mockState);
         when(mockState.isConnected()).thenReturn(true);
 
@@ -734,7 +739,7 @@ class MQTT3ClientTest {
         mapping.setDebug(false);
 
         // Mock getRequests() to return a list with the request
-        when(context.getRequests()).thenReturn(java.util.Arrays.asList(request));
+        when(context.getRequests()).thenReturn(Arrays.asList(request));
         when(context.getCurrentRequest()).thenReturn(request);
         when(context.getResolvedPublishTopic()).thenReturn("test/topic");
         when(context.getQos()).thenReturn(Qos.AT_LEAST_ONCE);
@@ -760,7 +765,7 @@ class MQTT3ClientTest {
         Object connectionStateManager = managerField.get(client);
 
         if (connectionStateManager != null) {
-            java.lang.reflect.Method setConnectedMethod = connectionStateManager.getClass()
+            Method setConnectedMethod = connectionStateManager.getClass()
                     .getDeclaredMethod("setConnected", boolean.class);
             setConnectedMethod.setAccessible(true);
             setConnectedMethod.invoke(connectionStateManager, connected);

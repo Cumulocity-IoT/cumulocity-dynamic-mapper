@@ -106,9 +106,14 @@ extracted the most values; a substitution that produced only a single value is r
 request, which is what makes single-device-multi-value and multi-device-single-value work without every
 substitution needing to produce the same number of values.
 
-If extracted arrays are of different lengths, for example one substitution returns 2 values and another returns
-3, the arrays with fewer items are padded by repeating their first value, so every request still gets a value
-for every substitution.
+If the device identifier produces fewer values than the largest substitution, the first device is repeated for
+the extra requests.
+
+Only a substitution with exactly one value is reused for every request. If another substitution returns more
+than one value, but fewer than the cardinality (for example 2 values where 3 requests are created), its values
+are not repeated. The requests it cannot fill follow its repair strategy: `IGNORE` keeps the value from the
+target template, `REMOVE_IF_MISSING_OR_NULL` removes the field, and otherwise the field is set to the marker
+`NOT_DEFINED`. A warning in the test result shows the gap.
 
 ### Expression errors
 

@@ -119,7 +119,39 @@ The service now exports logs, traces, and metrics over OTLP (`http/protobuf`). T
   maps, extension classloaders, notification callbacks and tokens, Explorer sessions, and per-tenant metrics.
 - The `SHARED` code template cannot be deleted (answer `406`); engine creation tolerates a tenant without it.
 - Creating a connector (for example by import) drops secrets still masked as `****`; they must be entered again.
-- `GET /mapping/version-counts` and `GET /extension` need the Admin or Create role.
+- **Read access is consistent.** Every read except the message explorer and the next-version suggestion is open to any
+  authenticated user, so read-only viewers (users without the Admin or Create role) can open mappings, their drafts and
+  versions, and the extension list, which the UI already calls for them. Changing anything still needs the Admin or
+  Create role (Admin only for connectors, service configuration, code templates and extension upload). The role of every
+  endpoint is pinned by `ControllerGuardAuditTest`.
+- An outbound mapping whose topic level (`_TOPIC_LEVEL_`) has no usable value, for example because the device identity is
+  missing, now fails with an error naming the level. Before, the message was published to a topic ending in the text
+  `null` or `NOT_DEFINED` (such as `evt/outbound/null`), or, with the repair strategy `REMOVE_IF_MISSING_OR_NULL` or
+  `IGNORE`, to a shifted topic or one still containing the wildcard. These two strategies therefore cannot be used for a
+  topic level. An explicit `_CONTEXT_DATA_.publishTopic` still decides the destination, and a missing topic level does
+  not fail the message then. Ordinary body fields keep the visible `NOT_DEFINED` marker.
+- `GET /configuration/service` answers `404` when the tenant has no service configuration. It used to answer `500`
+  with the 404 text.
+- A Smart Function or Java extension that returns a Cumulocity object with neither `sourceId` nor `externalSource`
+  now gets the warning "no externalSource provided" and no request is created. Before, the request was addressed to
+  the literal text `_IDENTITY_.externalId` (the mapping's generic device identifier, a path for the JSONata pipeline),
+  and the warning could never appear.
+- Notification connections: when the device WebSocket connections of a tenant were opened through
+  `initializeConnectionsIfNeeded` (or the resume and reconnect-for-new-subscription paths) before the tenant's client
+  maps existed, the connection was opened but could not be stored: it was never tracked and the connect was only
+  marked failed. The maps are now created on demand.
+- Kafka connector: `Consumer group ID` is optional, as the code always intended. Without one the connector uses
+  `dynamic-mapper-<connector identifier>`. It was marked required, so that default could never apply.
+- SparkplugB: when an `NBIRTH` creates its Edge Node device (`createNonExistingDevice`), the same message now also sets
+  `sparkPlugB_isActive` on that device. The new device was not used for the follow-up update, which looked the external
+  id up again and silently skipped it.
+- Monitoring page: when the status stream fails, the error message now stays on the page next to the alert. It was
+  cleared right after it was shown.
+- Client relations: an error that mentions HTTP without a status code keeps its text instead of being reduced to
+  "Failed to ...", and the two list calls report errors under their own names.
+- `Mapping.equals` no longer throws a `NullPointerException` for a mapping that has no id yet.
+- An unparseable custom SSL certificate (`trustCustomCertificate`) now fails the connector with a clear message instead of
+  silently trusting only the default CAs.
 
 ## Release 6.5.3
 

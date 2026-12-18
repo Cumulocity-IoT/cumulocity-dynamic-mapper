@@ -38,6 +38,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 class MappingStatusTest {
 
     private MappingStatus status() {
@@ -198,7 +200,7 @@ class MappingStatusTest {
     @Test
     @DisplayName("the JSON shape is unchanged: a status fragment written by an older release still loads")
     void oldPersistedFragmentStillDeserializes() throws Exception {
-        com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        ObjectMapper mapper = new ObjectMapper();
         // Including snoopedTemplatesTotal, a field removed in 6.4.0 — unknown properties are ignored.
         String persistedByOlderRelease = "{\"id\":\"mo-1\",\"name\":\"Unspecified\","
                 + "\"identifier\":\"UNSPECIFIED\",\"direction\":null,\"mappingTopic\":\"#\","
@@ -216,7 +218,7 @@ class MappingStatusTest {
     @Test
     @DisplayName("no derived property leaks into the persisted status")
     void derivedPredicatesAreNotSerialized() throws Exception {
-        com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        ObjectMapper mapper = new ObjectMapper();
 
         String json = mapper.writeValueAsString(MappingStatus.createUnspecified());
 
@@ -268,7 +270,7 @@ class MappingStatusTest {
     @Test
     @DisplayName("a status persisted before the outcome counters existed still deserializes")
     void oldJsonStillDeserializes() throws Exception {
-        MappingStatus st = new com.fasterxml.jackson.databind.ObjectMapper().readValue(
+        MappingStatus st = new ObjectMapper().readValue(
                 "{\"identifier\":\"abc\",\"messagesReceived\":5,\"errors\":1,\"currentFailureCount\":0}",
                 MappingStatus.class);
         assertEquals(5, st.getMessagesReceived());

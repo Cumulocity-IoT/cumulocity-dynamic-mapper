@@ -289,9 +289,18 @@ describe('MappingStepTestingComponent – device does not exist (Dry Run)', () =
       component.mapping().direction = Direction.OUTBOUND;
     });
 
+    it('says a custom route called the microservice, not that a message was published', () => {
+      const text = component.describeSendResult({
+        success: true, errors: [],
+        requests: [{ api: 'CUSTOM', method: 'POST', pathCumulocity: '/service/my-processor/execute' } as DynamicMapperRequest]
+      });
+      expect(text).toBe('Live test successful: called the microservice route POST /service/my-processor/execute. '
+        + 'The answer is shown as the response.');
+    });
+
     it('names the connectors the message went through', () => {
       const text = component.describeSendResult(published({ publishedConnectors: ['Hive', 'Remote Pulsar'] }));
-      expect(text).toBe('Live test successful: published 1 message to topic measurements/x. '
+      expect(text).toBe('Live test successful: published 1 message to topic measurements/x.\n'
         + 'Published through connector(s): Hive, Remote Pulsar.');
     });
 
@@ -340,21 +349,14 @@ describe('MappingStepTestingComponent – device does not exist (Dry Run)', () =
       component.testMapping.useExternalId = true;
     });
 
-    it('explains that a Dry Run result is needed first', () => {
-      expect(component.liveTestDisabledReason).toContain('Run a Dry Run first');
-      expect(component.disableTestSending()).toBeTrue();
-    });
-
-    it('is available once a Dry Run produced a result', () => {
-      component.testingModel.results = [{ api: 'ALARM' } as DynamicMapperRequest];
-
+    it('is available without a Dry Run, so a mapping that enriches from the inventory can be Live Tested', () => {
+      expect(component.testingModel.results.length).toBe(0);
       expect(component.liveTestDisabledReason).toBeUndefined();
       expect(component.disableTestSending()).toBeFalse();
     });
 
     it('explains that the mapping must use an external ID', () => {
       component.testMapping.useExternalId = false;
-      component.testingModel.results = [{ api: 'ALARM' } as DynamicMapperRequest];
 
       expect(component.liveTestDisabledReason).toContain('external ID');
     });
@@ -469,6 +471,24 @@ describe('MappingStepTestingComponent – device does not exist (Dry Run)', () =
       expect(component.testingModel.logs?.some(l => l.startsWith('INFO ') && l.includes('created alarm 99 on device 4711'))).toBeTrue();
     });
 
+    it('a repeated Live Test lists its result once, and a Dry Run after it does not show the Live Test result', async () => {
+      testingService.testMapping.and.returnValue(Promise.resolve({
+        success: true, errors: [], warnings: [], logs: ['LOG from the function'],
+        requests: [{ api: 'ALARM', sourceId: '4711', response: '{"id":"99"}' } as DynamicMapperRequest]
+      }));
+      const created = (): number =>
+        component.testingModel.logs?.filter(l => l.includes('created alarm 99 on device 4711')).length ?? 0;
+
+      await component.onSendTest();
+      await component.onSendTest();
+
+      expect(created()).toBe(1);
+
+      await component.onTestTransformation();
+
+      expect(created()).toBe(0);
+    });
+
     it('a Live Test that produced no request says nothing was sent instead of claiming a creation', async () => {
       testingService.testMapping.and.returnValue(Promise.resolve(ok));
 
@@ -477,6 +497,33 @@ describe('MappingStepTestingComponent – device does not exist (Dry Run)', () =
       expect(alertService.add).not.toHaveBeenCalled();
       expect(component.testingModel.logs?.some(l => l.includes('created'))).toBeFalse();
       expect(component.testingModel.logs).toContain('INFO The mapping produced no request, so nothing was sent.');
+    });
+
+    it('a repeated run lists the "not a JSON object" note once', async () => {
+      testingService.testMapping.and.returnValue(Promise.resolve({
+        success: true, errors: [], warnings: [],
+        requests: [{ api: 'OPERATION', request: 'AT+X$', publishTopic: 'command/x' } as DynamicMapperRequest]
+      }));
+
+      await component.onTestTransformation();
+      await component.onSendTest();
+
+      const notes = component.testingModel.logs?.filter(l => l.includes('is not a JSON object')) ?? [];
+      expect(notes.length).toBe(1);
+    });
+
+    it('a Live Test after a Dry Run drops the "No response in test mode" hint', async () => {
+      const publish = {
+        success: true, errors: [], warnings: [],
+        requests: [{ api: 'OPERATION', request: { a: 1 }, publishTopic: 'command/x' } as DynamicMapperRequest]
+      };
+      testingService.testMapping.and.returnValue(Promise.resolve(publish));
+
+      await component.onTestTransformation();
+      expect(component.testingModel.logs?.some(l => l.includes('No response in test mode'))).toBeTrue();
+
+      await component.onSendTest();
+      expect(component.testingModel.logs?.some(l => l.includes('No response in test mode'))).toBeFalse();
     });
 
     it('expands a collapsed console when a run wrote to it', async () => {

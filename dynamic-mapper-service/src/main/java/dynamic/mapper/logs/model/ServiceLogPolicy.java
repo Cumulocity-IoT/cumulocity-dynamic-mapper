@@ -32,6 +32,8 @@ import dynamic.mapper.logs.store.ServiceLogSourceLocator;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
+import dynamic.mapper.configuration.ServiceLogsConfiguration;
+
 /**
  * What may be copied to a tenant, and how much.
  *
@@ -74,7 +76,7 @@ public record ServiceLogPolicy(String minLevel, int maxLinesPerTenant, int maxCh
     }
 
     /** The policy of one tenant, from its current settings. */
-    public static ServiceLogPolicy of(dynamic.mapper.configuration.ServiceLogsConfiguration.Settings settings) {
+    public static ServiceLogPolicy of(ServiceLogsConfiguration.Settings settings) {
         return new ServiceLogPolicy(settings.minLevel(), settings.maxLinesPerRun(), settings.maxChunkBytes(),
                 settings.maxRecordBytes(), OWN_LOGGERS);
     }

@@ -220,11 +220,11 @@ unset for normal runs — with it unset, no file appender is created at all
 ## 4. Publish test messages
 
 `KafkaTestClient`
-(`dynamic-mapper-service/src/test/java/dynamic/mapper/client/KafkaTestClient.java`)
+(`dynamic-mapper-service/src/tools/java/dynamic/mapper/client/KafkaTestClient.java`)
 is a standalone producer for exercising the connector without a real device.
 Run it with Maven against the **test** classpath (it lives under
-`src/test/java`, so it isn't on the main classpath the packaged service runs
-from):
+`src/tools/java`, which is compiled with the test sources, so it isn't on the
+main classpath the packaged service runs from):
 
 ```bash
 cd dynamic-mapper-service

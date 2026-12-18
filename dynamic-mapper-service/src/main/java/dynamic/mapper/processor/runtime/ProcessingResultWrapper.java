@@ -26,6 +26,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import dynamic.mapper.model.Qos;
@@ -146,21 +147,6 @@ public class ProcessingResultWrapper<O> {
     }
 
     /**
-     * Cancel the ongoing processing:
-     * <ol>
-     *   <li>Set the {@link #cancellationRequested} flag to true so processing code can detect
-     *       the cancellation request and exit early</li>
-     *   <li>Interrupt the virtual thread via {@link Future#cancel(boolean) cancel(true)} on the
-     *       underlying future — effective for threads blocked in IO (C8Y SDK HTTP calls).</li>
-     *   <li>Invoke every registered cancel action — required for CPU-bound GraalVM JavaScript
-     *       execution which ignores Java thread interruption; the registered action calls
-     *       {@code Context.close(cancelIfExecuting=true)} on the active GraalVM context.</li>
-     * </ol>
-     *
-     * @return {@code true} if the future cancellation succeeded (same semantics as
-     *         {@link Future#cancel(boolean)})
-     */
-    /**
      * Cancels the in-flight processing and waits for the worker to actually finish.
      *
      * <p>{@link #cancelProcessing()} only <em>requests</em> the stop; this additionally verifies
@@ -187,7 +173,7 @@ public class ProcessingResultWrapper<O> {
             return true;
         }
         try {
-            boolean drained = workerCompleted.await(drainMillis, java.util.concurrent.TimeUnit.MILLISECONDS);
+            boolean drained = workerCompleted.await(drainMillis, TimeUnit.MILLISECONDS);
             if (!drained) {
                 log.error("Processing worker did NOT finish within {}ms after cancellation — the thread "
                         + "is still running. Check for long-running HTTP calls or other blocking I/O.",
@@ -233,6 +219,21 @@ public class ProcessingResultWrapper<O> {
     /** Whether a worker ever registered itself; without one there is nothing to wait for. */
     private final AtomicBoolean workerTracked = new AtomicBoolean(false);
 
+    /**
+     * Cancel the ongoing processing:
+     * <ol>
+     *   <li>Set the {@link #cancellationRequested} flag to true so processing code can detect
+     *       the cancellation request and exit early</li>
+     *   <li>Interrupt the virtual thread via {@link Future#cancel(boolean) cancel(true)} on the
+     *       underlying future — effective for threads blocked in IO (C8Y SDK HTTP calls).</li>
+     *   <li>Invoke every registered cancel action — required for CPU-bound GraalVM JavaScript
+     *       execution which ignores Java thread interruption; the registered action calls
+     *       {@code Context.close(cancelIfExecuting=true)} on the active GraalVM context.</li>
+     * </ol>
+     *
+     * @return {@code true} if the future cancellation succeeded (same semantics as
+     *         {@link Future#cancel(boolean)})
+     */
     public boolean cancelProcessing() {
         log.debug("Cancelling processing on thread: {}", Thread.currentThread().getName());
 

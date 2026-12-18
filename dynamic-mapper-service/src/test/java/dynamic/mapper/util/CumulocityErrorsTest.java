@@ -22,6 +22,12 @@ package dynamic.mapper.util;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.net.ConnectException;
+
+import jakarta.ws.rs.ProcessingException;
+
+import org.apache.http.NoHttpResponseException;
+
 import org.junit.jupiter.api.Test;
 
 import com.cumulocity.sdk.client.SDKException;
@@ -64,8 +70,8 @@ class CumulocityErrorsTest {
 
     @Test
     void connectionDropWrappedInProcessingException_isTransient() {
-        Throwable t = new jakarta.ws.rs.ProcessingException(
-                new org.apache.http.NoHttpResponseException("cumulocity:8111 failed to respond"));
+        Throwable t = new ProcessingException(
+                new NoHttpResponseException("cumulocity:8111 failed to respond"));
 
         assertTrue(CumulocityErrors.isTransientPlatformError(t));
         assertEquals("NoHttpResponseException: cumulocity:8111 failed to respond",
@@ -75,13 +81,13 @@ class CumulocityErrorsTest {
     @Test
     void connectException_isTransient() {
         assertTrue(CumulocityErrors.isTransientConnectionError(
-                new RuntimeException(new java.net.ConnectException("refused"))));
+                new RuntimeException(new ConnectException("refused"))));
     }
 
     @Test
     void unrelatedProcessingException_isNotTransient() {
         assertFalse(CumulocityErrors.isTransientPlatformError(
-                new jakarta.ws.rs.ProcessingException(new IllegalStateException("bad"))));
+                new ProcessingException(new IllegalStateException("bad"))));
     }
 
     @Test

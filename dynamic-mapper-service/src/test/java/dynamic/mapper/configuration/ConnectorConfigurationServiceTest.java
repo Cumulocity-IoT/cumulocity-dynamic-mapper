@@ -34,6 +34,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.Callable;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -107,7 +108,7 @@ class ConnectorConfigurationServiceTest {
         when(tenantOptionApi.getOption(any(OptionPK.class))).thenReturn(optionRepresentation);
         when(objectMapper.readValue(anyString(), eq(ConnectorConfiguration.class))).thenReturn(expectedConfig);
         when(subscriptionsService.callForTenant(eq(TEST_TENANT), any())).thenAnswer(invocation -> {
-            return ((java.util.concurrent.Callable<?>) invocation.getArgument(1)).call();
+            return ((Callable<?>) invocation.getArgument(1)).call();
         });
 
         // Act

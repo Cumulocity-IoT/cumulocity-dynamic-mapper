@@ -52,6 +52,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import org.springframework.core.annotation.Order;
 
+import dynamic.mapper.core.TenantInitContext;
+
 /**
  * Central, tenant-aware registry for connector state.
  * <p>
@@ -237,7 +239,7 @@ public class ConnectorRegistry implements TenantScoped {
     }
 
     @Override
-    public void initializeTenant(dynamic.mapper.core.TenantInitContext ctx) {
+    public void initializeTenant(TenantInitContext ctx) {
         initializeTenant(ctx.tenant());
     }
 

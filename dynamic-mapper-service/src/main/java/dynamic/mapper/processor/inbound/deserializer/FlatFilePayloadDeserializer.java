@@ -28,6 +28,7 @@ import java.util.Map;
 
 import dynamic.mapper.connector.core.callback.ConnectorMessage;
 import dynamic.mapper.model.Mapping;
+import dynamic.mapper.processor.util.PayloadClassifier;
 
 public class FlatFilePayloadDeserializer implements PayloadDeserializer<Object> {
 
@@ -36,7 +37,7 @@ public class FlatFilePayloadDeserializer implements PayloadDeserializer<Object> 
         try {
 
             String payloadMessage = (message.getPayload() != null
-                    ? dynamic.mapper.processor.util.PayloadClassifier.stripBom(new String(message.getPayload(), StandardCharsets.UTF_8))
+                    ? PayloadClassifier.stripBom(new String(message.getPayload(), StandardCharsets.UTF_8))
                     : "");
             
             // Object payloadObjectNode = objectMapper.valueToTree(new PayloadWrapper(payloadMessage));

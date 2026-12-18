@@ -21,6 +21,8 @@
 
 package dynamic.mapper.explorer;
 
+import java.util.Map;
+
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
 import lombok.Data;
@@ -49,7 +51,7 @@ public class ExplorerMessage {
     private String connectorType;
 
     @Schema(description = "Broker metadata of the message, e.g. Kafka headers as header.<name>, Pulsar properties as property.<name>, AMQP routingKey/exchange; null if none")
-    private java.util.Map<String, String> metadata;
+    private Map<String, String> metadata;
 
     @Schema(description = "Display name of the connector", example = "MQTT Broker")
     private String connectorName;

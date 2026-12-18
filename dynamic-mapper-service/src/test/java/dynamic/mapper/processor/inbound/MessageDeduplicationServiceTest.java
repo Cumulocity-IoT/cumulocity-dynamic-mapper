@@ -6,18 +6,29 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.math.BigDecimal;
+
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
+
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Gauge;
 
 import io.micrometer.core.instrument.Metrics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -33,12 +44,12 @@ class MessageDeduplicationServiceTest {
         }
 
         @Override
-        public java.time.ZoneId getZone() {
+        public ZoneId getZone() {
             return ZoneOffset.UTC;
         }
 
         @Override
-        public Clock withZone(java.time.ZoneId zone) {
+        public Clock withZone(ZoneId zone) {
             return this;
         }
 
@@ -146,7 +157,7 @@ class MessageDeduplicationServiceTest {
 
     @Test
     void fullStoreWarnsOncePerIntervalAndCountsTheUncheckedMessages() {
-        var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(MessageDeduplicationService.class);
+        var logger = (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(MessageDeduplicationService.class);
         var appender = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
         appender.start();
         logger.addAppender(appender);
@@ -203,7 +214,7 @@ class MessageDeduplicationServiceTest {
 
     @Test
     void globalLimitWarnsOncePerInterval() {
-        var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(MessageDeduplicationService.class);
+        var logger = (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(MessageDeduplicationService.class);
         var appender = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
         appender.start();
         logger.addAppender(appender);
@@ -236,7 +247,7 @@ class MessageDeduplicationServiceTest {
         }
         start.countDown();
         pool.shutdown();
-        assertTrue(pool.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertTrue(pool.awaitTermination(10, TimeUnit.SECONDS));
         assertEquals(1, passed.get());
     }
 
@@ -261,12 +272,12 @@ class MessageDeduplicationServiceTest {
 
     @Test
     void keyTextOfObjectsDoesNotDependOnMemberOrder() {
-        var first = new java.util.LinkedHashMap<String, Object>();
-        first.put("b", java.util.List.of(1, 2.0));
+        var first = new LinkedHashMap<String, Object>();
+        first.put("b", List.of(1, 2.0));
         first.put("a", "x\"y");
-        var second = new java.util.LinkedHashMap<String, Object>();
+        var second = new LinkedHashMap<String, Object>();
         second.put("a", "x\"y");
-        second.put("b", java.util.List.of(1.0, 2));
+        second.put("b", List.of(1.0, 2));
         assertEquals("{\"a\":\"x\\\"y\",\"b\":[1,2]}", MessageDeduplicationService.keyText(first));
         assertEquals(MessageDeduplicationService.keyText(first), MessageDeduplicationService.keyText(second));
     }
@@ -286,7 +297,7 @@ class MessageDeduplicationServiceTest {
     void concurrentCleanupAndClearNeverLoseARecordedKey() throws Exception {
         int threads = 8;
         ExecutorService pool = Executors.newFixedThreadPool(threads + 1);
-        java.util.concurrent.atomic.AtomicBoolean running = new java.util.concurrent.atomic.AtomicBoolean(true);
+        AtomicBoolean running = new AtomicBoolean(true);
         pool.submit(() -> {
             while (running.get()) {
                 service.evictExpired("t"); // removes the mapping map whenever it is empty
@@ -306,7 +317,7 @@ class MessageDeduplicationServiceTest {
                 return null;
             });
         }
-        assertTrue(done.await(30, java.util.concurrent.TimeUnit.SECONDS));
+        assertTrue(done.await(30, TimeUnit.SECONDS));
         running.set(false);
         pool.shutdown();
     }
@@ -352,7 +363,7 @@ class MessageDeduplicationServiceTest {
         String plain = "1000000000000000";
         assertEquals(plain, MessageDeduplicationService.keyText(1000000000000000L));
         assertEquals(plain, MessageDeduplicationService.keyText(1.0E15));
-        assertEquals(plain, MessageDeduplicationService.keyText(new java.math.BigDecimal("1E+15")));
+        assertEquals(plain, MessageDeduplicationService.keyText(new BigDecimal("1E+15")));
         assertEquals("12345678901234567000", MessageDeduplicationService.keyText(1.2345678901234567E19));
         assertEquals("0.1", MessageDeduplicationService.keyText(0.1));
         assertEquals("-2.5", MessageDeduplicationService.keyText(-2.5));
@@ -376,8 +387,8 @@ class MessageDeduplicationServiceTest {
         if (meter == null) {
             return Double.NaN;
         }
-        return meter instanceof io.micrometer.core.instrument.Counter c ? c.count()
-                : ((io.micrometer.core.instrument.Gauge) meter).value();
+        return meter instanceof Counter c ? c.count()
+                : ((Gauge) meter).value();
     }
 
     @Test

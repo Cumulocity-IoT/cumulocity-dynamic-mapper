@@ -35,6 +35,8 @@ import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.context.ApplicationEventPublisher;
 
 
 /**
@@ -51,13 +53,13 @@ class InventoryCacheEnrichmentServiceTest {
 
     private CacheManager cacheManager;
     private TenantRegistry tenantRegistry;
-    private org.springframework.context.ApplicationEventPublisher eventPublisher;
+    private ApplicationEventPublisher eventPublisher;
     private IdentityResolver identityResolver;
     private InventoryCacheEnrichmentService service;
 
     @BeforeEach
     void setUp() {
-        eventPublisher = mock(org.springframework.context.ApplicationEventPublisher.class);
+        eventPublisher = mock(ApplicationEventPublisher.class);
 
         cacheManager = new CacheManager(eventPublisher);
         cacheManager.initializeInventoryCache(TENANT, 1000);
@@ -120,8 +122,8 @@ class InventoryCacheEnrichmentServiceTest {
                 "testing mode must never evict the production external-ID cache");
 
         // Notification subscription must NOT be invoked in testing mode
-        org.mockito.Mockito.verify(eventPublisher, org.mockito.Mockito.never())
-                .publishEvent(any(dynamic.mapper.core.InventoryCacheSubscriptionRequest.class));
+        Mockito.verify(eventPublisher, Mockito.never())
+                .publishEvent(any(InventoryCacheSubscriptionRequest.class));
 
         // Production inventory cache must NOT be populated in testing mode
         assertNull(cacheManager.getInventoryCache(TENANT).getMOBySource(SOURCE_ID),

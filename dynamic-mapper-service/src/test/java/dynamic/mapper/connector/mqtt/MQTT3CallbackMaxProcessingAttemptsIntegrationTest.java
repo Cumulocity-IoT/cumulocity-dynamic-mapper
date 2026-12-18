@@ -29,6 +29,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.nio.ByteBuffer;
+
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -39,6 +41,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import com.hivemq.client.mqtt.datatypes.MqttQos;
 import com.hivemq.client.mqtt.datatypes.MqttTopic;
@@ -48,6 +51,7 @@ import dynamic.mapper.configuration.ConnectorConfiguration;
 import dynamic.mapper.configuration.ServiceConfiguration;
 import dynamic.mapper.connector.core.callback.GenericMessageCallback;
 import dynamic.mapper.configuration.ConnectorConfigurationService;
+import dynamic.mapper.core.ConnectorClientServices;
 import dynamic.mapper.core.ServiceRegistry;
 import dynamic.mapper.model.Qos;
 import dynamic.mapper.processor.runtime.ProcessingContext;
@@ -65,8 +69,8 @@ import dynamic.mapper.processor.util.ProcessingResultHelper;
  * not run a fourth time.</p>
  */
 class MQTT3CallbackMaxProcessingAttemptsIntegrationTest {
-    private final dynamic.mapper.core.ConnectorClientServices clientServices =
-            org.mockito.Mockito.mock(dynamic.mapper.core.ConnectorClientServices.class);
+    private final ConnectorClientServices clientServices =
+            Mockito.mock(ConnectorClientServices.class);
 
 
     private static final int MAX_PROCESSING_ATTEMPTS = 3;
@@ -118,7 +122,7 @@ class MQTT3CallbackMaxProcessingAttemptsIntegrationTest {
     private Mqtt3Publish publish(String topic, String payload) {
         Mqtt3Publish publish = mock(Mqtt3Publish.class);
         when(publish.getTopic()).thenReturn(MqttTopic.of(topic));
-        when(publish.getPayload()).thenAnswer(inv -> Optional.of(java.nio.ByteBuffer.wrap(payload.getBytes())));
+        when(publish.getPayload()).thenAnswer(inv -> Optional.of(ByteBuffer.wrap(payload.getBytes())));
         when(publish.getQos()).thenReturn(MqttQos.AT_LEAST_ONCE);
         return publish;
     }

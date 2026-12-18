@@ -21,6 +21,8 @@
 
 package dynamic.mapper.connector.mqtt;
 
+import java.nio.ByteBuffer;
+
 import com.hivemq.client.mqtt.mqtt5.message.publish.Mqtt5Publish;
 
 import dynamic.mapper.connector.core.callback.ConnectorMessage;
@@ -96,7 +98,7 @@ public class MQTT5Callback extends AbstractMqttCallback<Mqtt5Publish> {
         message.acknowledge();
     }
 
-    private static byte[] toBytes(java.nio.ByteBuffer buffer) {
+    private static byte[] toBytes(ByteBuffer buffer) {
         byte[] bytes = new byte[buffer.remaining()];
         buffer.duplicate().get(bytes);
         return bytes;

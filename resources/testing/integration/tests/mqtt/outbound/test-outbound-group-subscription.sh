@@ -3,8 +3,8 @@
 # test-outbound-group-subscription: Outbound Dynamic Subscription by Device Group
 #
 # Steps:
-#   1. Create a device group "auto-group"
-#   2. Create a dynamic group subscription for "auto-group"
+#   1. Create a device group "dmtest-auto-group"
+#   2. Create a dynamic group subscription for "dmtest-auto-group"
 #   3. Create a device and assign it to the group
 #   4. Wait for the dynamic mapper to discover the new device via the group
 #   5. Send a measurement for the device
@@ -30,7 +30,7 @@ source "${INTEGRATION_DIR}/test-harness.sh"
 
 TEST_TITLE="Dynamic group subscription"
 
-GROUP_NAME="auto-group"
+GROUP_NAME="dmtest-auto-group"
 DEVICE_NAME="test-group-device-01"
 DEVICE_TYPE="test-group-type"
 STATE_FILE="${INTEGRATION_DIR}/tmp/dm-test-III-state.env"

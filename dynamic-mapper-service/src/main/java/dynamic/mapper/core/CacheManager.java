@@ -24,6 +24,8 @@ package dynamic.mapper.core;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.joda.time.DateTime;
+
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
@@ -47,7 +49,7 @@ public class CacheManager implements TenantScoped {
 
     private final ApplicationEventPublisher eventPublisher;
 
-    private void logEvent(String message, LoggingEventType type, org.joda.time.DateTime eventTime, String tenant,
+    private void logEvent(String message, LoggingEventType type, DateTime eventTime, String tenant,
             Map<String, String> properties) {
         eventPublisher.publishEvent(new LoggingEventRequest(message, type, eventTime, tenant, properties));
     }
@@ -175,7 +177,7 @@ public class CacheManager implements TenantScoped {
             logEvent(
                     message,
                     LoggingEventType.CACHE_EVENT_TYPE,
-                    org.joda.time.DateTime.now(),
+                    DateTime.now(),
                     tenant,
                     Map.of("cache", "InboundExternalIdCache", "action", action,
                             "previousSize", String.valueOf(previousSize),
@@ -235,7 +237,7 @@ public class CacheManager implements TenantScoped {
             logEvent(
                     message,
                     LoggingEventType.CACHE_EVENT_TYPE,
-                    org.joda.time.DateTime.now(),
+                    DateTime.now(),
                     tenant,
                     Map.of("cache", "OutboundExternalIdCache", "action", action,
                             "previousSize", String.valueOf(previousSize),
@@ -287,7 +289,7 @@ public class CacheManager implements TenantScoped {
             logEvent(
                     message,
                     LoggingEventType.CACHE_EVENT_TYPE,
-                    org.joda.time.DateTime.now(),
+                    DateTime.now(),
                     tenant,
                     Map.of("cache", "InventoryCache", "action", action,
                             "previousSize", String.valueOf(previousSize),

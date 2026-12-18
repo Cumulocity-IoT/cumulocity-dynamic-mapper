@@ -75,6 +75,7 @@ import org.apache.kafka.common.errors.WakeupException;
 
 import java.io.IOException;
 import java.io.StringWriter;
+import java.net.ConnectException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -87,12 +88,20 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import org.apache.kafka.common.errors.AuthenticationException;
+import org.apache.kafka.common.errors.RetriableException;
+import org.apache.kafka.common.header.Header;
+
+import dynamic.mapper.connector.core.callback.TransportMetadata;
+import dynamic.mapper.connector.core.client.Certificate;
 
 /**
  * Kafka Connector Client.
@@ -376,7 +385,7 @@ public class KafkaClientV2 extends AConnectorClient {
         // (KIP-651), so no manual KeyStore/SSLContext plumbing is needed here, unlike MQTT/AMQP.
         if (trustCustomCertificate) {
             try {
-                dynamic.mapper.connector.core.client.Certificate cert = loadCertificateFromConfiguration();
+                Certificate cert = loadCertificateFromConfiguration();
                 String certPem = cert.getCertInPemFormat();
 
                 consumerProps.put("ssl.truststore.type", "PEM");
@@ -440,13 +449,13 @@ public class KafkaClientV2 extends AConnectorClient {
                 int brokers = probe.describeCluster().nodes().get(10, TimeUnit.SECONDS).size();
                 return ConnectionTestResult.ok("Connected to Kafka cluster (" + brokers + " broker(s))", null);
             }
-        } catch (java.util.concurrent.ExecutionException e) {
+        } catch (ExecutionException e) {
             Throwable cause = e.getCause() != null ? e.getCause() : e;
-            if (cause instanceof org.apache.kafka.common.errors.AuthenticationException) {
+            if (cause instanceof AuthenticationException) {
                 return ConnectionTestResult.failed("Authentication failed: " + cause.getMessage(), null);
             }
             return ConnectionTestResult.failed("Connection failed: " + cause.getMessage(), null);
-        } catch (java.util.concurrent.TimeoutException e) {
+        } catch (TimeoutException e) {
             return ConnectionTestResult.failed(
                     "Could not reach the bootstrap servers within 10s (check host, port, security settings)", null);
         } catch (Exception e) {
@@ -811,11 +820,11 @@ public class KafkaClientV2 extends AConnectorClient {
     }
 
     /** Kafka record headers as {@code header.<name>} transport metadata (last value wins on repeats). */
-    static java.util.Map<String, String> kafkaMetadata(ConsumerRecord<?, ?> record) {
-        dynamic.mapper.connector.core.callback.TransportMetadata metadata =
-                new dynamic.mapper.connector.core.callback.TransportMetadata();
-        for (org.apache.kafka.common.header.Header header : record.headers()) {
-            metadata.put(dynamic.mapper.connector.core.callback.TransportMetadata.HEADER, header.key(), header.value());
+    static Map<String, String> kafkaMetadata(ConsumerRecord<?, ?> record) {
+        TransportMetadata metadata =
+                new TransportMetadata();
+        for (Header header : record.headers()) {
+            metadata.put(TransportMetadata.HEADER, header.key(), header.value());
         }
         return metadata.build();
     }
@@ -1141,9 +1150,9 @@ public class KafkaClientV2 extends AConnectorClient {
     protected boolean isBrokerUnavailable(Throwable error) {
         Throwable current = error;
         for (int depth = 0; current != null && depth < 10; depth++) {
-            if (current instanceof org.apache.kafka.common.errors.RetriableException
+            if (current instanceof RetriableException
                     || current instanceof TimeoutException
-                    || current instanceof java.net.ConnectException) {
+                    || current instanceof ConnectException) {
                 return true;
             }
             if (current.getCause() == current) {
@@ -1412,10 +1421,14 @@ public class KafkaClientV2 extends AConnectorClient {
                         .condition("username", "*"))
 
                 // Consumer group
-                .property("groupId", ConnectorPropertyBuilder.requiredString()
+                // Optional: without one the connector uses the deterministic default
+                // "dynamic-mapper-<connector identifier>" (see buildKafkaProperties), so connectors that
+                // were created without a group id keep working.
+                .property("groupId", ConnectorPropertyBuilder.optionalString()
                         .group(ConnectorPropertyGroup.SUBSCRIPTION)
                         .label("Consumer group ID")
-                        .description("Consumer group the connector joins to read inbound messages.")
+                        .description("Consumer group the connector joins to read inbound messages. "
+                                + "Default: dynamic-mapper-<connector identifier>.")
                         .order(9))
 
                 // Custom properties

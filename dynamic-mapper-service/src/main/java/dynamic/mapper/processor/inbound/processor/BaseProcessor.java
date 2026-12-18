@@ -49,11 +49,13 @@ public abstract class BaseProcessor extends CommonProcessor {
                 .mapping(mapping)
                 .sendPayload(connectorMessage.getSendPayload())
                 .testExternalIdPrefix(connectorMessage.getTestExternalIdPrefix())
+                .readRealInventory(Boolean.TRUE.equals(connectorMessage.getReadRealInventory()))
                 .testRun(Boolean.TRUE.equals(connectorMessage.getTestRun()))
                 .testing(testing)
                 .tenant(tenant)
                 .key(connectorMessage.getKey())
                 .transportMetadata(connectorMessage.getMetadata())
+                .willMessage(Boolean.TRUE.equals(connectorMessage.getWillMessage()))
                 .api(mapping.getTargetAPI()).build();
     }
 
@@ -68,11 +70,13 @@ public abstract class BaseProcessor extends CommonProcessor {
                 .mapping(mapping)
                 .sendPayload(connectorMessage.getSendPayload())
                 .testExternalIdPrefix(connectorMessage.getTestExternalIdPrefix())
+                .readRealInventory(Boolean.TRUE.equals(connectorMessage.getReadRealInventory()))
                 .testRun(Boolean.TRUE.equals(connectorMessage.getTestRun()))
                 .testing(testing)
                 .tenant(tenant)
                 .key(connectorMessage.getKey())
                 .transportMetadata(connectorMessage.getMetadata())
+                .willMessage(Boolean.TRUE.equals(connectorMessage.getWillMessage()))
                 .api(mapping.getTargetAPI())
                 .build();
     }

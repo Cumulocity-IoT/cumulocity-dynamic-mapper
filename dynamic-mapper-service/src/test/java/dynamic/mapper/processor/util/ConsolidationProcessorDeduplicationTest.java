@@ -19,6 +19,7 @@ import dynamic.mapper.processor.ProcessingException;
 import dynamic.mapper.processor.inbound.MessageDeduplicationService;
 import dynamic.mapper.processor.inbound.processor.FilterInboundProcessor;
 import dynamic.mapper.processor.runtime.ProcessingContext;
+import dynamic.mapper.processor.runtime.ProcessingResultWrapper;
 
 /**
  * A key is recorded when the filter runs, and given back when the message does not end as delivered, so the
@@ -114,7 +115,7 @@ class ConsolidationProcessorDeduplicationTest {
     void aCancelledMessageGivesItsKeyBackEvenWithoutAnError() throws Exception {
         Mapping m = mapping(FILTER);
         var first = filtered(m, Map.of("id", "d1"));
-        var wrapper = dynamic.mapper.processor.runtime.ProcessingResultWrapper.<Object>builder().build();
+        var wrapper = ProcessingResultWrapper.<Object>builder().build();
         wrapper.getCancellationRequested().set(true); // a timeout asked the send to stop; it returned without an error
         first.setProcessingResultWrapper(wrapper);
         assertFalse(first.hasError());

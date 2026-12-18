@@ -51,6 +51,8 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.security.KeyManagementException;
+import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -248,7 +250,7 @@ public class AMQPClient extends AConnectorClient {
         }
     }
 
-    private Connection buildConnection() throws IOException, TimeoutException, java.security.NoSuchAlgorithmException, java.security.KeyManagementException {
+    private Connection buildConnection() throws IOException, TimeoutException, NoSuchAlgorithmException, KeyManagementException {
         String host = (String) connectorConfiguration.getProperties().get("host");
         Integer port = (Integer) connectorConfiguration.getProperties().get("port");
         String virtualHost = (String) connectorConfiguration.getProperties()

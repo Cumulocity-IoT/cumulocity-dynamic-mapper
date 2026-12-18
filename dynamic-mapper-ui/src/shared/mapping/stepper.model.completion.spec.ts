@@ -39,7 +39,7 @@ describe('createCompletionProviderFlowFunction', () => {
 
   const monacoStub = {
     languages: {
-      CompletionItemKind: { Field: 1, Method: 2, Class: 3, Enum: 4, EnumMember: 5, Function: 6, Variable: 7, Value: 8, Constructor: 9 },
+      CompletionItemKind: { Field: 1, Method: 2, Class: 3, Enum: 4, EnumMember: 5, Function: 6, Variable: 7, Value: 8, Constructor: 9, Property: 10 },
       CompletionItemTag: { Deprecated: 1 },
       CompletionItemInsertTextRule: { InsertAsSnippet: 4 },
       registerCompletionItemProvider: (_lang: string, provider: any) => { completion = provider; return { dispose: () => disposed++ }; },
@@ -66,6 +66,20 @@ describe('createCompletionProviderFlowFunction', () => {
 
   const complete = (line: string) =>
     completion.provideCompletionItems(modelFor(line), { lineNumber: 1, column: line.length + 1 }, {}, {}).suggestions;
+
+  /** Multi-line variant: the cursor is at the very end of `source`. */
+  const completeDoc = (source: string) => {
+    const lines = source.split('\n');
+    const last = lines[lines.length - 1];
+    const model = {
+      getValueInRange: () => source,
+      getWordUntilPosition: () => {
+        const w = (last.match(/(\w*)$/) ?? ['', ''])[1];
+        return { word: w, startColumn: last.length - w.length + 1, endColumn: last.length + 1 };
+      }
+    };
+    return completion.provideCompletionItems(model, { lineNumber: lines.length, column: last.length + 1 }, {}, {}).suggestions;
+  };
   const labelsOf = (items: any[]) => items.map(i => (typeof i.label === 'string' ? i.label : i.label.label));
   const hoverAt = (line: string) => hover.provideHover(modelFor(line), { lineNumber: 1, column: line.length + 1 });
 
@@ -116,6 +130,61 @@ describe('createCompletionProviderFlowFunction', () => {
 
   it('documents onMessage for the direction it was registered with', () => {
     expect(hoverAt('function onMessage').contents[0].value).toContain('Inbound Smart Function');
+  });
+
+  describe('returned object literal', () => {
+    const outbound = () =>
+      createCompletionProviderFlowFunction(monacoStub as unknown as Parameters<typeof createCompletionProviderFlowFunction>[0], Direction.OUTBOUND);
+
+    it('completes DeviceMessage keys in an outbound return, including retain', () => {
+      outbound();
+      const labels = labelsOf(completeDoc('function onMessage(msg, context) {\n  return {\n    topic: "a",\n    ret'));
+      expect(labels).toContain('retain');
+      expect(labels).toContain('transportFields');
+      expect(labels).not.toContain('topic');
+    });
+
+    it('completes inside a returned array, after a comma', () => {
+      outbound();
+      const labels = labelsOf(completeDoc('function f() {\n  return [{ topic: "a" }, {\n    '));
+      expect(labels).toContain('retain');
+    });
+
+    it('offers CumulocityObject keys for inbound mappings', () => {
+      const labels = labelsOf(completeDoc('function f() {\n  return [{\n    '));
+      expect(labels).toContain('cumulocityType');
+      expect(labels).not.toContain('retain');
+    });
+
+    it('does not offer message keys inside a nested payload object', () => {
+      outbound();
+      const items = completeDoc('function f() {\n  return {\n    payload: {\n      ');
+      expect(labelsOf(items)).not.toContain('retain');
+    });
+
+    it('does not offer message keys in an ordinary block', () => {
+      outbound();
+      expect(labelsOf(completeDoc('function f() {\n  if (x) {\n    '))).not.toContain('retain');
+    });
+
+    it('completes boolean and enum values', () => {
+      outbound();
+      expect(labelsOf(completeDoc('function f() {\n  return {\n    retain: '))).toEqual(['true', 'false']);
+      expect(labelsOf(completeDoc('function f() {\n  return {\n    action: '))).toContain('create');
+      expect(labelsOf(completeDoc('function f() {\n  return {\n    payloadEncoding: '))).toContain('base64');
+    });
+
+    it('does not double the quote when one is already typed', () => {
+      outbound();
+      const item = completeDoc('function f() {\n  return {\n    action: "cr').find((i: any) => i.label === 'create');
+      expect(item.insertText).toBe('create');
+    });
+
+    it('ignores braces in strings and comments', () => {
+      outbound();
+      const labels = labelsOf(completeDoc('function f() {\n  return { // {\n    topic: "}{",\n    '));
+      expect(labels).toContain('retain');
+    });
   });
 
   it('disposes both providers', () => {

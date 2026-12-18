@@ -21,6 +21,8 @@
 
 package dynamic.mapper.connector.core.callback;
 
+import java.util.Map;
+
 import jakarta.validation.constraints.NotNull;
 import lombok.Builder;
 import lombok.Getter;
@@ -41,7 +43,7 @@ public class ConnectorMessage {
      * {@link TransportMetadata}. Delivered to Smart Functions and extensions as transport fields.
      * Null if the connector has none.
      */
-    private java.util.Map<String, String> metadata;
+    private Map<String, String> metadata;
 
     @NotNull
     private String tenant;
@@ -55,6 +57,13 @@ public class ConnectorMessage {
 
     private Boolean sendPayload;
 
+    /**
+     * True if the connector knows the message is the will message of a device that disconnected unexpectedly.
+     * Set by the MQTT Service callback only, from the Pulsar property {@code tx.lastWillMessage}; a separate
+     * field because {@link #metadata} is capped and carries untrusted properties of any Pulsar connector.
+     */
+    private Boolean willMessage;
+
     /** True for a message created by the mapping editor's test panel (Dry Run or Live Test). */
     private Boolean testRun;
 
@@ -64,6 +73,15 @@ public class ConnectorMessage {
      * can never write to the real device that owns the unprefixed external ID.
      */
     private String testExternalIdPrefix;
+
+    /**
+     * Set only for the dry run that finds the external ID of a Live Test: the inventory lookups of a Smart Function
+     * (getManagedObject, getManagedObjectByExternalId) or Java extension (getManagedObjectAsMap) then read the real
+     * inventory instead of the mock, so a mapping that enriches from the inventory can tell which device it
+     * addresses. Everything else of the run
+     * stays a dry run: nothing is created or written.
+     */
+    private Boolean readRealInventory;
 
     /** C8Y source device ID carried for outbound explorer filtering. */
     private String sourceId;

@@ -21,6 +21,8 @@
 
 package dynamic.mapper.logs.read;
 
+import java.time.Instant;
+
 import dynamic.mapper.logs.store.EventServiceLogSink;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -29,7 +31,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.util.Map;
 
+import org.junit.jupiter.api.Assertions;
+
 import org.junit.jupiter.api.Test;
+
+import com.cumulocity.model.idtype.GId;
 
 import com.cumulocity.rest.representation.event.EventRepresentation;
 
@@ -69,8 +75,8 @@ class EventServiceLogEventsTest {
 
     @Test
     void theEventQueryOfAMappingKeepsTypeSourceAndDatesAndAddsTheFragment() {
-        var params = EventServiceLogEvents.filter(com.cumulocity.model.idtype.GId.asGId("42"),
-                java.time.Instant.parse("2026-10-15T12:00:00Z"), java.time.Instant.parse("2026-10-15T13:00:00Z"), "l19zjk")
+        var params = EventServiceLogEvents.filter(GId.asGId("42"),
+                Instant.parse("2026-10-15T12:00:00Z"), Instant.parse("2026-10-15T13:00:00Z"), "l19zjk")
                 .getQueryParams();
 
         assertEquals("d11r_serviceLog", params.get("type"));
@@ -82,7 +88,7 @@ class EventServiceLogEventsTest {
 
     @Test
     void theEventQueryWithoutAMappingHasNoFragmentRestriction() {
-        var params = EventServiceLogEvents.filter(com.cumulocity.model.idtype.GId.asGId("42"), null, null, null).getQueryParams();
+        var params = EventServiceLogEvents.filter(GId.asGId("42"), null, null, null).getQueryParams();
 
         assertEquals("d11r_serviceLog", params.get("type"));
         assertNull(params.get("fragmentType"));
@@ -92,7 +98,7 @@ class EventServiceLogEventsTest {
     void anIdentifierThatIsNotOneNeverReachesTheQuery() {
         var events = new EventServiceLogEvents(null, null, null);
 
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+        Assertions.assertThrows(IllegalArgumentException.class,
                 () -> events.list("t", null, null, false, 1, 50, "x&type=other"));
     }
 }

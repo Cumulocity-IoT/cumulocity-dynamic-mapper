@@ -21,6 +21,8 @@
 
 package dynamic.mapper.logs.collect;
 
+import java.nio.charset.StandardCharsets;
+
 import dynamic.mapper.logs.model.ServiceLogChunk;
 import dynamic.mapper.logs.model.ServiceLogPolicy;
 import dynamic.mapper.logs.model.ServiceLogRecord;
@@ -32,6 +34,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+
+import org.junit.jupiter.api.Assertions;
 
 import org.junit.jupiter.api.Test;
 
@@ -153,7 +158,7 @@ class ServiceLogChunkerTest {
 
         ServiceLogChunk chunk = ServiceLogChunker.chunkTenant("tenantA", List.of(huge), policy).chunks().get(0);
 
-        assertTrue(chunk.logs().getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 1024, "size " + chunk.logs().length());
+        assertTrue(chunk.logs().getBytes(StandardCharsets.UTF_8).length <= 1024, "size " + chunk.logs().length());
         assertTrue(chunk.logs().endsWith("[truncated]"));
     }
 
@@ -193,11 +198,11 @@ class ServiceLogChunkerTest {
 
     @Test
     void thePolicyRejectsNonsense() {
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+        Assertions.assertThrows(IllegalArgumentException.class,
                 () -> new ServiceLogPolicy("LOUD", 10, 4096, List.of()));
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+        Assertions.assertThrows(IllegalArgumentException.class,
                 () -> new ServiceLogPolicy("WARN", 0, 4096, List.of()));
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+        Assertions.assertThrows(IllegalArgumentException.class,
                 () -> new ServiceLogPolicy("WARN", 10, 4096, 8192, List.of()), "a record cannot exceed a chunk");
     }
 
@@ -208,7 +213,7 @@ class ServiceLogChunkerTest {
 
         String limited = policy.limit(text);
 
-        assertTrue(limited.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 300);
+        assertTrue(limited.getBytes(StandardCharsets.UTF_8).length <= 300);
         assertFalse(limited.contains("�"), "no broken character");
     }
 
@@ -223,7 +228,7 @@ class ServiceLogChunkerTest {
         TenantChunks out = ServiceLogChunker.chunkTenant("tenantA", records, WARN);
 
         assertEquals(1, out.chunks().size());
-        assertEquals(java.util.Set.of("aaa", "bbb"), out.chunks().get(0).mappings());
+        assertEquals(Set.of("aaa", "bbb"), out.chunks().get(0).mappings());
     }
 
     @Test
@@ -233,7 +238,7 @@ class ServiceLogChunkerTest {
                 new ServiceLogRecord(Instant.parse("2026-10-15T11:00:01Z"), "ERROR", "t", "tenantA", "d.m.Foo",
                         HDR + "[m:aaa] d.m.Foo : " + "x".repeat(5000), "aaa"));
 
-        assertEquals(java.util.Set.of("aaa"), ServiceLogChunker.chunkTenant("tenantA", records, small).chunks().get(0).mappings());
+        assertEquals(Set.of("aaa"), ServiceLogChunker.chunkTenant("tenantA", records, small).chunks().get(0).mappings());
     }
 
     private static final String HDR = "2026-10-15T11:00:01.000Z ERROR [t] ";
@@ -245,13 +250,13 @@ class ServiceLogChunkerTest {
                 new ServiceLogRecord(Instant.parse("2026-10-15T11:00:01Z"), "ERROR", "t", "tenantA", "d.m.Foo",
                         "2026-10-15T11:00:01.000Z ERROR [" + "t".repeat(400) + "] [m:aaa] d.m.Foo : x", "aaa"));
 
-        assertEquals(java.util.Set.of(), ServiceLogChunker.chunkTenant("tenantA", records, tiny).chunks().get(0).mappings());
+        assertEquals(Set.of(), ServiceLogChunker.chunkTenant("tenantA", records, tiny).chunks().get(0).mappings());
     }
 
     @Test
     void chunksSplitBySizeEachNameOnlyTheirOwnMappings() {
         ServiceLogPolicy tiny = new ServiceLogPolicy("WARN", 500, 1024, 256, List.of());
-        List<ServiceLogRecord> records = new java.util.ArrayList<>();
+        List<ServiceLogRecord> records = new ArrayList<>();
         for (int i = 0; i < 12; i++) {
             records.add(new ServiceLogRecord(Instant.parse("2026-10-15T11:00:00Z").plusSeconds(i), "ERROR", "t", "tenantA", "d.m.Foo",
                     HDR + "[m:" + (i < 6 ? "first" : "second") + "] d.m.Foo : " + ("m" + i + "-").repeat(60), i < 6 ? "first" : "second"));
@@ -260,7 +265,7 @@ class ServiceLogChunkerTest {
         List<ServiceLogChunk> chunks = ServiceLogChunker.chunkTenant("tenantA", records, tiny).chunks();
 
         assertTrue(chunks.size() >= 2);
-        assertEquals(java.util.Set.of("first"), chunks.get(0).mappings());
-        assertEquals(java.util.Set.of("second"), chunks.get(chunks.size() - 1).mappings());
+        assertEquals(Set.of("first"), chunks.get(0).mappings());
+        assertEquals(Set.of("second"), chunks.get(chunks.size() - 1).mappings());
     }
 }

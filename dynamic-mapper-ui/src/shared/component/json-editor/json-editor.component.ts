@@ -129,7 +129,7 @@ export class JsonEditorComponent implements OnDestroy, AfterViewInit {
     effect(() => {
       const value = this.data();
       untracked(() => {
-        if (value && Object.keys(value).length !== 0) {
+        if (value && Object.keys(value).length !== 0 && !this.isCurrentContent(value)) {
           this.set(value);
         }
       });
@@ -283,6 +283,21 @@ export class JsonEditorComponent implements OnDestroy, AfterViewInit {
   get<T = unknown>(): T {
     const content = this.editor.get();
     return (isJSONContent(content) ? content.json : JSON.parse(content.text)) as T;
+  }
+
+  /**
+   * Whether `value` is what the editor already shows. A host that binds the edited content straight back
+   * to `data` (the Testing step does, after every change) hands the editor its own content as a new object;
+   * replacing the content then resets the editor, which loses focus and the cursor while the user types.
+   */
+  private isCurrentContent(value: unknown): boolean {
+    const content = this.content;
+    try {
+      const current = isJSONContent(content) ? content.json : JSON.parse((content as { text: string }).text);
+      return JSON.stringify(current) === JSON.stringify(value);
+    } catch {
+      return false; // text that is not valid JSON yet
+    }
   }
 
   /** Replaces the content. Does not emit `contentChanged`. */

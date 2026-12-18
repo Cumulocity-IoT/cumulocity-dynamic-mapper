@@ -122,7 +122,7 @@ Omitted from the first pass of this review; added after the fact.
 - **`shared/confirmation/` → `shared/component/confirmation/`.** Every other shared component
   topic (`code-explorer`, `code-template`, `formly`, `json-editor`, `renderer`, `select`) lives
   under `shared/component/`; this one sat beside it. It is used by the code-template screen's
-  "Init internal code templates" confirmation, among others. Three import sites plus the barrel.
+  "Restore factory templates" confirmation, among others. Three import sites plus the barrel.
 - **`code-template.component.css` → `code-template.component.style.css`.** Its two siblings in
   `configuration/` (`service-configuration`, `import-service-configuration-modal`) both use
   `.component.style.css`. Repo-wide the suffix is split 8/7, so this is local consistency only,
@@ -189,7 +189,7 @@ disagree, and nothing read `direction` anyway — the UI derives `templateType` 
   protected except `SHARED`. They were never set independently (17 files declared both `true`, one
   declared both `false`), and an omitted annotation parsed to `false`, which is what let two
   templates ship as non-internal, escape the `initCodeTemplates()` purge, and accumulate a
-  duplicate per "Init internal code templates" click. A derived value cannot be omitted.
+  duplicate per "Restore factory templates" click. A derived value cannot be omitted.
 
   The two fields stay separate on `CodeTemplate` because they still guard different endpoints:
   `internal` rejects DELETE, `readonly` rejects PUT. And they are still honoured as *request* data

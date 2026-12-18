@@ -36,6 +36,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 import org.java_websocket.enums.ReadyState;
 import org.springframework.beans.factory.annotation.Value;
@@ -170,19 +171,18 @@ public class NotificationConnectionManager {
     private final Set<String> failedDeviceConnects = ConcurrentHashMap.newKeySet();
 
     /**
-     * Create a subscriber token for EXPLORER_DEVICE_SUBSCRIPTION and open a WebSocket
-     * so the explorer session receives Notification 2.0 events for the subscribed device.
-     * Prefers a non-TEST dispatcher so that the WebSocket callback processes notifications
-     * normally — TEST connector dispatchers skip live notifications (early-return guard in
-     * OutboundMessageDispatcher.onNotification) and would silently drop all events.
-     */
-    /**
      * Explorer sessions are interactive: a session start must answer within a few seconds, so the connect is
      * bounded much tighter than for connectors (a 409 is retried at most three times, roughly 20 seconds in total).
      */
     private static final ConnectOptions EXPLORER_CONNECT_OPTIONS = new ConnectOptions(new int[] { 1, 2, 5 }, 5, false);
 
     /**
+     * Create a subscriber token for EXPLORER_DEVICE_SUBSCRIPTION and open a WebSocket
+     * so the explorer session receives Notification 2.0 events for the subscribed device.
+     * Prefers a non-TEST dispatcher so that the WebSocket callback processes notifications
+     * normally — TEST connector dispatchers skip live notifications (early-return guard in
+     * OutboundMessageDispatcher.onNotification) and would silently drop all events.
+     *
      * @param connectionIssue receives a description when the session's WebSocket is lost later on, and
      *                        {@code null} once the periodic reconnect has opened it again
      * @return {@code null} when the WebSocket is open, otherwise why it could not be opened. The session
@@ -323,7 +323,7 @@ public class NotificationConnectionManager {
 
     /** Subscriber names of the explorer sessions that are open now (including ones still connecting). */
     public Set<String> getActiveExplorerSubscriberNames() {
-        return explorerDeviceSessionMeta.values().stream().map(m -> m[1]).collect(java.util.stream.Collectors.toSet());
+        return explorerDeviceSessionMeta.values().stream().map(m -> m[1]).collect(Collectors.toSet());
     }
 
     public void initializeStaticDeviceClient(String tenant) {
@@ -816,7 +816,10 @@ public class NotificationConnectionManager {
                     client = connect(tenant, token, dispatcher, connectorInfo);
                 }
                 if (client != null) {
-                    clientsOf(bucket).get(tenant).put(connectorId, client);
+                    // The per-tenant map is only created by initializeDeviceClient. The other entry points
+                    // (initializeConnectionsIfNeeded, the resume and the reconnect-for-new-subscription paths)
+                    // can get here first: create it, or storing the open client throws and it is never tracked.
+                    clientsOf(bucket).computeIfAbsent(tenant, k -> new ConcurrentHashMap<>()).put(connectorId, client);
                     failedDeviceConnects.remove(connectKey(tenant, connectorId, bucket.label));
                     log.info("{} - Initialized {} device connection for connector: {}", tenant, bucket.label,
                             connectorId);

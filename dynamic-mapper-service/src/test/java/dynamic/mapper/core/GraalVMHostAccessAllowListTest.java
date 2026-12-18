@@ -28,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.PolyglotException;
@@ -68,7 +69,7 @@ class GraalVMHostAccessAllowListTest {
     @Test
     void getClass_isNotExposedOnAllowedHostObjects() {
         context.getBindings("js").putMember("msg",
-                new InputMessage("{}", "t", null, null, null, "now", null, java.util.Map.of()));
+                new InputMessage("{}", "t", null, null, null, "now", null, Map.of()));
         assertEquals("undefined", context.eval("js", "typeof msg.getClass").asString());
     }
 
@@ -95,7 +96,7 @@ class GraalVMHostAccessAllowListTest {
     @Test
     void inputMessage_fieldsAndGettersAreAccessible() {
         context.getBindings("js").putMember("msg",
-                new InputMessage("{}", "a/b", "client-1", null, null, "now", "conn", java.util.Map.of()));
+                new InputMessage("{}", "a/b", "client-1", null, null, "now", "conn", Map.of()));
         assertEquals("a/b", context.eval("js", "msg.topic").asString());
         assertEquals("client-1", context.eval("js", "msg.clientId").asString());
     }

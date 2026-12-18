@@ -39,12 +39,18 @@ import static org.mockito.Mockito.when;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
+
+import org.junit.jupiter.api.Assertions;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
@@ -52,6 +58,8 @@ import org.mockito.quality.Strictness;
 import com.cumulocity.microservice.subscription.service.MicroserviceSubscriptionsService;
 import com.cumulocity.model.idtype.GId;
 import com.cumulocity.rest.representation.PageStatisticsRepresentation;
+import com.cumulocity.rest.representation.inventory.ManagedObjectReferenceCollectionRepresentation;
+import com.cumulocity.rest.representation.inventory.ManagedObjectReferenceRepresentation;
 import com.cumulocity.rest.representation.inventory.ManagedObjectRepresentation;
 import com.cumulocity.rest.representation.reliable.notification.NotificationSubscriptionRepresentation;
 import com.cumulocity.sdk.client.QueryParam;
@@ -62,6 +70,7 @@ import com.cumulocity.sdk.client.messaging.notifications.PagedNotificationSubscr
 
 import dynamic.mapper.core.C8YAgent;
 import dynamic.mapper.core.ServiceRegistry;
+import dynamic.mapper.model.device.Device;
 import dynamic.mapper.notification.NotificationSubscriptionResponse;
 import dynamic.mapper.notification.Utils;
 
@@ -127,8 +136,8 @@ class SubscriptionQueryServiceTest {
         // The whole getSubscriptionsByFilter(...).get().allPages() chain.
         when(subscriptionAPI.getSubscriptionsByFilter(any(NotificationSubscriptionFilter.class)))
                 .thenReturn(subscriptionCollection);
-        org.mockito.Mockito.lenient().when(subscriptionCollection.get()).thenReturn(pagedCollection);
-        org.mockito.Mockito.lenient().when(subscriptionCollection.get(org.mockito.ArgumentMatchers.anyInt())).thenReturn(pagedCollection);
+        Mockito.lenient().when(subscriptionCollection.get()).thenReturn(pagedCollection);
+        Mockito.lenient().when(subscriptionCollection.get(ArgumentMatchers.anyInt())).thenReturn(pagedCollection);
     }
 
     /**
@@ -252,7 +261,7 @@ class SubscriptionQueryServiceTest {
 
         // Assert: only the "mo" context device is returned.
         assertNotNull(response);
-        List<dynamic.mapper.model.device.Device> devices = response.getDevices();
+        List<Device> devices = response.getDevices();
         assertNotNull(devices);
         assertEquals(1, devices.size());
         assertEquals("d2", devices.get(0).getId());
@@ -264,7 +273,7 @@ class SubscriptionQueryServiceTest {
         // The service guards against a null tenant up front.
         try {
             queryService.getSubscriptionsDevices(null, null, Utils.STATIC_DEVICE_SUBSCRIPTION);
-            org.junit.jupiter.api.Assertions.fail("Expected IllegalArgumentException for null tenant");
+            Assertions.fail("Expected IllegalArgumentException for null tenant");
         } catch (IllegalArgumentException expected) {
             assertEquals("Tenant cannot be null", expected.getMessage());
         }
@@ -402,7 +411,7 @@ class SubscriptionQueryServiceTest {
     void getSubscriptionsDevices_paged_nullTenant_throwsIllegalArgument() {
         try {
             queryService.getSubscriptionsDevices(null, null, Utils.STATIC_DEVICE_SUBSCRIPTION, 1, 30, true);
-            org.junit.jupiter.api.Assertions.fail("Expected IllegalArgumentException for null tenant");
+            Assertions.fail("Expected IllegalArgumentException for null tenant");
         } catch (IllegalArgumentException expected) {
             assertEquals("Tenant cannot be null", expected.getMessage());
         }
@@ -412,7 +421,7 @@ class SubscriptionQueryServiceTest {
     void getSubscriptionsDevices_readFails_propagatesInsteadOfReturningEmpty() {
         when(pagedCollection.allPages()).thenThrow(new RuntimeException("platform 503"));
 
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+        Assertions.assertThrows(IllegalStateException.class,
                 () -> queryService.getSubscriptionsDevices(TEST_TENANT, null, Utils.STATIC_DEVICE_SUBSCRIPTION));
     }
 
@@ -420,7 +429,7 @@ class SubscriptionQueryServiceTest {
     void getSubscriptionsByDeviceGroup_readFails_propagatesInsteadOfReturningEmpty() {
         when(pagedCollection.allPages()).thenThrow(new RuntimeException("platform 503"));
 
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+        Assertions.assertThrows(IllegalStateException.class,
                 () -> queryService.getSubscriptionsByDeviceGroup(TEST_TENANT));
     }
 
@@ -429,19 +438,19 @@ class SubscriptionQueryServiceTest {
         when(pagedCollection.allPages()).thenThrow(new RuntimeException("platform 503"));
         // the lookup runs through virtualThreadPool.submit(() -> callForTenant(..)): run both inline
         doAnswer(inv -> {
-            java.util.concurrent.Callable<?> c = inv.getArgument(1);
+            Callable<?> c = inv.getArgument(1);
             return c.call();
-        }).when(subscriptionsService).callForTenant(eq(TEST_TENANT), any(java.util.concurrent.Callable.class));
+        }).when(subscriptionsService).callForTenant(eq(TEST_TENANT), any(Callable.class));
         doAnswer(inv -> {
-            java.util.concurrent.Callable<?> c = inv.getArgument(0);
+            Callable<?> c = inv.getArgument(0);
             try {
-                return java.util.concurrent.CompletableFuture.completedFuture(c.call());
+                return CompletableFuture.completedFuture(c.call());
             } catch (Exception e) {
-                return java.util.concurrent.CompletableFuture.failedFuture(e);
+                return CompletableFuture.failedFuture(e);
             }
-        }).when(virtualThreadPool).submit(any(java.util.concurrent.Callable.class));
+        }).when(virtualThreadPool).submit(any(Callable.class));
 
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+        Assertions.assertThrows(IllegalStateException.class,
                 () -> queryService.getSubscriptionsByDeviceType(TEST_TENANT));
     }
 
@@ -465,11 +474,11 @@ class SubscriptionQueryServiceTest {
         ManagedObjectRepresentation parent = new ManagedObjectRepresentation();
         parent.setId(GId.asGId("g-77"));
         parent.setName("Plant");
-        com.cumulocity.rest.representation.inventory.ManagedObjectReferenceRepresentation ref =
-                new com.cumulocity.rest.representation.inventory.ManagedObjectReferenceRepresentation();
+        ManagedObjectReferenceRepresentation ref =
+                new ManagedObjectReferenceRepresentation();
         ref.setManagedObject(parent);
-        com.cumulocity.rest.representation.inventory.ManagedObjectReferenceCollectionRepresentation parents =
-                new com.cumulocity.rest.representation.inventory.ManagedObjectReferenceCollectionRepresentation();
+        ManagedObjectReferenceCollectionRepresentation parents =
+                new ManagedObjectReferenceCollectionRepresentation();
         parents.setReferences(List.of(ref));
         mor.setAssetParents(parents);
         when(serviceRegistry.getC8yAgent()).thenReturn(c8yAgent);

@@ -24,10 +24,17 @@ import dynamic.mapper.processor.model.CollectOptions;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.springframework.stereotype.Service;
 
@@ -87,9 +94,9 @@ public class FlowStateStore {
     /** What a mapping holds, kept beside its entries so that checking a limit never walks the state. */
     private static final class Stats {
         final ConcurrentHashMap<String, Long> keyBytes = new ConcurrentHashMap<>();
-        final java.util.concurrent.atomic.AtomicLong stateBytes = new java.util.concurrent.atomic.AtomicLong();
-        final java.util.concurrent.atomic.AtomicLong groupBytes = new java.util.concurrent.atomic.AtomicLong();
-        final java.util.concurrent.atomic.AtomicInteger openGroups = new java.util.concurrent.atomic.AtomicInteger();
+        final AtomicLong stateBytes = new AtomicLong();
+        final AtomicLong groupBytes = new AtomicLong();
+        final AtomicInteger openGroups = new AtomicInteger();
     }
 
     // <tenant, <mappingIdentifier, stats>>; dropped wherever the mapping's entries are dropped
@@ -120,7 +127,7 @@ public class FlowStateStore {
             }
             return n;
         }
-        if (value instanceof java.util.Collection<?> c) {
+        if (value instanceof Collection<?> c) {
             long n = 32;
             for (Object o : c) {
                 n += 8 + estimateBytes(o);
@@ -215,7 +222,7 @@ public class FlowStateStore {
         return sum;
     }
 
-    private final java.util.concurrent.atomic.AtomicLong groupSequence = new java.util.concurrent.atomic.AtomicLong();
+    private final AtomicLong groupSequence = new AtomicLong();
 
     private final Clock clock;
 
@@ -435,19 +442,19 @@ public class FlowStateStore {
      * Lists the keys of the incomplete groups whose key starts with the prefix, oldest first. A group that
      * completes while the list is built may still appear in it; {@link #take} then returns {@code null}.
      */
-    public java.util.List<String> openGroups(String tenant, String mappingIdentifier, String prefix) {
+    public List<String> openGroups(String tenant, String mappingIdentifier, String prefix) {
         if (tenant == null || mappingIdentifier == null) {
-            return java.util.List.of();
+            return List.of();
         }
         ConcurrentHashMap<String, ConcurrentHashMap<String, Object>> tenantStore = store.get(tenant);
         ConcurrentHashMap<String, Object> mappingState = tenantStore == null ? null : tenantStore.get(mappingIdentifier);
         if (mappingState == null) {
-            return java.util.List.of();
+            return List.of();
         }
         String wanted = prefix == null ? "" : prefix;
         return mappingState.entrySet().stream()
                 .filter(e -> e.getValue() instanceof Group && e.getKey().startsWith(GROUP_PREFIX + wanted))
-                .sorted(java.util.Comparator.comparingLong(e -> ((Group) e.getValue()).sequence))
+                .sorted(Comparator.comparingLong(e -> ((Group) e.getValue()).sequence))
                 .map(e -> e.getKey().substring(GROUP_PREFIX.length()))
                 .toList();
     }
@@ -490,7 +497,7 @@ public class FlowStateStore {
         final long sequence; // opening order: clock milliseconds tie within a burst
         volatile Long maxAgeMillis; // the age limit of the latest call that carried one, or null
         long bytes; // estimated size of the items; changed only inside the compute of this group's key
-        final Map<String, Object> items = new java.util.LinkedHashMap<>();
+        final Map<String, Object> items = new LinkedHashMap<>();
 
         Group(long created, long sequence) {
             this.created = created;
@@ -542,7 +549,7 @@ public class FlowStateStore {
      * @param removals keys to remove
      */
     public void commitChanges(String tenant, String mappingIdentifier, boolean wipe,
-            Map<String, Object> upserts, java.util.Set<String> removals) {
+            Map<String, Object> upserts, Set<String> removals) {
         if (tenant == null || mappingIdentifier == null) {
             return;
         }

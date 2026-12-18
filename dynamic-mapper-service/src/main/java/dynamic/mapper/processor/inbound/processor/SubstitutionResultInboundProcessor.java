@@ -49,6 +49,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import com.cumulocity.model.ID;
 import com.cumulocity.sdk.client.ProcessingMode;
+import com.jayway.jsonpath.PathNotFoundException;
 
 @Slf4j
 @Component
@@ -403,7 +404,7 @@ public class SubstitutionResultInboundProcessor extends BaseProcessor {
                 String pathSource = matchedSub != null ? matchedSub.getPathSource() : "unknown";
                 boolean alreadyCreateIfMissing = matchedSub != null
                         && RepairStrategy.CREATE_IF_MISSING.equals(matchedSub.getRepairStrategy());
-                if (!alreadyCreateIfMissing && e instanceof com.jayway.jsonpath.PathNotFoundException) {
+                if (!alreadyCreateIfMissing && e instanceof PathNotFoundException) {
                     context.getLogs().add(
                             "WARNING: Hint: set repairStrategy to 'CREATE_IF_MISSING' on substitution"
                             + " [pathSource='" + pathSource + "' -> pathTarget='" + pathTarget + "']"

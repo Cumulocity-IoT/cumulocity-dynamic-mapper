@@ -55,6 +55,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import com.cumulocity.model.idtype.GId;
+import com.cumulocity.rest.representation.identity.ExternalIDRepresentation;
+import com.cumulocity.rest.representation.inventory.ManagedObjectRepresentation;
+
+import dynamic.mapper.core.cache.InventoryCache;
+
 /**
  * Unit tests for {@link SparkPlugBDeserializer}.
  *
@@ -196,10 +202,10 @@ class SparkplugBDeserializerTest {
         return connectorMessage;
     }
 
-    private com.cumulocity.rest.representation.identity.ExternalIDRepresentation liveDevice(String id) {
-        var mor = new com.cumulocity.rest.representation.inventory.ManagedObjectRepresentation();
-        mor.setId(new com.cumulocity.model.idtype.GId(id));
-        var rep = new com.cumulocity.rest.representation.identity.ExternalIDRepresentation();
+    private ExternalIDRepresentation liveDevice(String id) {
+        var mor = new ManagedObjectRepresentation();
+        mor.setId(new GId(id));
+        var rep = new ExternalIDRepresentation();
         rep.setManagedObject(mor);
         return rep;
     }
@@ -209,7 +215,7 @@ class SparkplugBDeserializerTest {
         // The mock knows nothing; a live device with the same external ID exists and is cached.
         when(c8yAgent.resolveExternalId2GlobalId(eq(TENANT), any(), eq(true))).thenReturn(null);
         when(c8yAgent.resolveExternalId2GlobalId(eq(TENANT), any(), eq(false))).thenReturn(liveDevice("4711"));
-        dynamic.mapper.core.cache.InventoryCache liveCache = mock(dynamic.mapper.core.cache.InventoryCache.class);
+        InventoryCache liveCache = mock(InventoryCache.class);
         when(cacheManager.getInventoryCache(anyString())).thenReturn(liveCache);
 
         Object result = deserializer.deserializePayload(buildMapping(), ndataMessage(), true);
@@ -227,7 +233,7 @@ class SparkplugBDeserializerTest {
         // inventory (testing=true), not to the live managed object.
         when(c8yAgent.resolveExternalId2GlobalId(eq(TENANT), any(), eq(true))).thenReturn(liveDevice("10000"));
         when(c8yAgent.getManagedObjectForId(TENANT, "10000", true))
-                .thenReturn(new com.cumulocity.rest.representation.inventory.ManagedObjectRepresentation());
+                .thenReturn(new ManagedObjectRepresentation());
 
         deserializer.deserializePayload(buildMapping(), ndataMessage(), true);
 
@@ -239,7 +245,7 @@ class SparkplugBDeserializerTest {
     void ndata_production_stillResolvesAgainstLiveServices() throws IOException {
         when(c8yAgent.resolveExternalId2GlobalId(eq(TENANT), any(), eq(false))).thenReturn(liveDevice("4711"));
         when(c8yAgent.getManagedObjectForId(TENANT, "4711", false))
-                .thenReturn(new com.cumulocity.rest.representation.inventory.ManagedObjectRepresentation());
+                .thenReturn(new ManagedObjectRepresentation());
 
         deserializer.deserializePayload(buildMapping(), ndataMessage());
 

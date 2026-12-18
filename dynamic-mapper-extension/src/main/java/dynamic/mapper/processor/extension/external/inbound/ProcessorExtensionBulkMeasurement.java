@@ -21,6 +21,8 @@
 
 package dynamic.mapper.processor.extension.external.inbound;
 
+import java.nio.charset.StandardCharsets;
+
 import com.dashjoin.jsonata.json.Json;
 import dynamic.mapper.processor.extension.ProcessorExtensionInbound;
 import dynamic.mapper.processor.model.CumulocityObject;
@@ -72,7 +74,7 @@ public class ProcessorExtensionBulkMeasurement implements ProcessorExtensionInbo
     @Override
     public CumulocityObject[] onMessage(Message<byte[]> message, JavaExtensionContext context) {
         try {
-            String jsonString = new String(message.getPayload(), java.nio.charset.StandardCharsets.UTF_8);
+            String jsonString = new String(message.getPayload(), StandardCharsets.UTF_8);
             @SuppressWarnings("unchecked")
             Map<String, Object> payload = (Map<String, Object>) Json.parseJson(jsonString);
 

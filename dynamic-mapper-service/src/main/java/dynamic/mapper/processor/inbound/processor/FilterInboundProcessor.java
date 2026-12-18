@@ -24,6 +24,8 @@ package dynamic.mapper.processor.inbound.processor;
 import static com.dashjoin.jsonata.Jsonata.jsonata;
 import static dynamic.mapper.model.Substitution.toPrettyJsonString;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+
 import org.springframework.stereotype.Component;
 
 import com.dashjoin.jsonata.Jsonata;
@@ -51,6 +53,19 @@ public class FilterInboundProcessor extends BaseProcessor {
 
     public void process(ProcessingContext<Object> context) throws Exception {
         applyFilter(context);
+    }
+
+    /**
+     * Registers {@code $isWillMessage()} for the mapping filter: true for the will message the MQTT Service
+     * publishes when a device disconnects unexpectedly, false for every other message and connector.
+     * {@code $isWillMessage()} selects will messages, {@code $not($isWillMessage())} excludes them.
+     */
+    private void registerIsWillMessage(Jsonata expression, ProcessingContext<Object> context,
+            AtomicBoolean used) {
+        expression.registerFunction("isWillMessage", (Jsonata.Fn0<Object>) () -> {
+            used.set(true);
+            return context.isWillMessage();
+        });
     }
 
     /**
@@ -124,8 +139,20 @@ public class FilterInboundProcessor extends BaseProcessor {
             try {
                 var expr = jsonata(mappingFilter);
                 registerIsDuplicate(expr, context);
+                var willFunctionUsed = new AtomicBoolean();
+                registerIsWillMessage(expr, context, willFunctionUsed);
                 Object extractedSourceContent = expr.evaluate(payloadObjectNode);
-                if (!Utils.isNodeTrue(extractedSourceContent)) {
+                boolean matches = Utils.isNodeTrue(extractedSourceContent);
+                if (context.isTestRun() && willFunctionUsed.get()) {
+                    // A test message is never a will message, so the filter would stop every test. Let the
+                    // test run and say that the filter is active.
+                    context.getWarnings().add("The filter " + mappingFilter + " uses $isWillMessage(). "
+                            + "A test run is not a will message, so the filter is not applied here: "
+                            + (matches ? "it would pass the message in production."
+                                    : "it would ignore this message in production."));
+                    return;
+                }
+                if (!matches) {
                     if (mapping.getDebug()) {
                         log.info("{} - Inbound mapping {}/{} filtered out - message filter mismatch: filter={}, payload={}",
                                 tenant, mapping.getName(), mapping.getIdentifier(), mappingFilter,

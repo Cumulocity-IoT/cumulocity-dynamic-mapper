@@ -27,9 +27,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 
@@ -78,7 +82,7 @@ class ServiceLogReaderMappingTest {
             }
             String text = String.join("\n", lines);
             all.add(new Stored(new StoredChunk(T0.plusSeconds(2L * index), T0.plusSeconds(2L * index + 1), "pod", lines.size(), 0, text),
-                    java.util.Arrays.stream(mappings).filter(m -> m != null).collect(java.util.stream.Collectors.toSet())));
+                    Arrays.stream(mappings).filter(m -> m != null).collect(Collectors.toSet())));
             return this;
         }
     }
@@ -103,7 +107,7 @@ class ServiceLogReaderMappingTest {
 
         assertEquals(2, page.chunks());
         assertEquals(1, events.askedFor.size() > 0 ? events.askedFor.stream().distinct().count() : 1);
-        assertTrue(events.askedFor.stream().allMatch(java.util.Objects::isNull), "no mapping was asked for");
+        assertTrue(events.askedFor.stream().allMatch(Objects::isNull), "no mapping was asked for");
     }
 
     @Test
@@ -191,7 +195,7 @@ class ServiceLogReaderMappingTest {
             @Override
             public ServiceLogReader.Batch list(String tenant, Instant f, Instant t, boolean oldestFirst, int page, int pageSize,
                     String mapping) {
-                return ServiceLogReader.Batch.of(java.util.stream.IntStream.range(0, pageSize)
+                return ServiceLogReader.Batch.of(IntStream.range(0, pageSize)
                         .mapToObj(i -> new StoredChunk(from.minusSeconds(1), from, "pod", 1, 0, "x")).toList());
             }
         };

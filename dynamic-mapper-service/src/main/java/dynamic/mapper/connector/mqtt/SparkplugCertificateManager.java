@@ -21,6 +21,8 @@
 
 package dynamic.mapper.connector.mqtt;
 
+import java.nio.charset.StandardCharsets;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import java.util.HashMap;
@@ -204,7 +206,7 @@ public class SparkplugCertificateManager {
         payload.put("timestamp", System.currentTimeMillis());
 
         String jsonStr = objectMapper.writeValueAsString(payload);
-        return jsonStr.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        return jsonStr.getBytes(StandardCharsets.UTF_8);
     }
 
     /**

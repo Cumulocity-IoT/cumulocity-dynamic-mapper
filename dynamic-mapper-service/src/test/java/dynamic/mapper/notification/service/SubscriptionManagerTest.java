@@ -52,13 +52,27 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Iterator;
 import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+
+import org.junit.jupiter.api.Assertions;
+import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
+
+import dynamic.mapper.model.device.Device;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import dynamic.mapper.notification.NotificationSubscriptionResponse;
+import dynamic.mapper.util.TestWait;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -101,7 +115,7 @@ class SubscriptionManagerTest {
 
         // Make callForTenant invoke the callable directly
         lenient().when(subscriptionsService.callForTenant(anyString(), any()))
-                .thenAnswer(inv -> inv.getArgument(1, java.util.concurrent.Callable.class).call());
+                .thenAnswer(inv -> inv.getArgument(1, Callable.class).call());
         // Make runForTenant invoke the runnable directly
         lenient().doAnswer(inv -> {
             inv.getArgument(1, Runnable.class).run();
@@ -134,8 +148,13 @@ class SubscriptionManagerTest {
         ManagedObjectRepresentation mor = morWithId("device-1");
 
         AtomicInteger subscribeCount = new AtomicInteger();
+        AtomicInteger subscribeEntered = new AtomicInteger();
+        AtomicInteger callsReturned = new AtomicInteger();
+        CountDownLatch releaseSubscribe = new CountDownLatch(1);
         when(subscriptionAPI.subscribe(any())).thenAnswer(inv -> {
-            Thread.sleep(100); // keep processingKey in set until all callers have checked add()
+            // keep processingKey in set until the test has seen every other caller get past add()
+            subscribeEntered.incrementAndGet();
+            releaseSubscribe.await(10, TimeUnit.SECONDS);
             subscribeCount.incrementAndGet();
             return stubNsr("device-1");
         });
@@ -148,7 +167,7 @@ class SubscriptionManagerTest {
         CountDownLatch ready = new CountDownLatch(threadCount);
         CountDownLatch start = new CountDownLatch(1);
 
-        List<Future<?>> futures = new java.util.ArrayList<>();
+        List<Future<?>> futures = new ArrayList<>();
         for (int i = 0; i < threadCount; i++) {
             futures.add(virtualThreadPool.submit(() -> {
                 ready.countDown();
@@ -157,13 +176,22 @@ class SubscriptionManagerTest {
                     subscriptionManager
                             .subscribeDeviceAndConnect("t1", mor, API.ALL, Utils.DYNAMIC_DEVICE_SUBSCRIPTION)
                             .get(5, TimeUnit.SECONDS);
-                } catch (Exception ignored) {}
+                } catch (Exception ignored) {
+                } finally {
+                    callsReturned.incrementAndGet();
+                }
                 return null;
             }));
         }
 
         ready.await();
         start.countDown();
+        // Correct guard: one caller is parked inside subscribe() and the other 19 return as duplicates.
+        // Broken guard: a second caller enters subscribe() too.
+        TestWait.until(
+                () -> callsReturned.get() == threadCount - 1 || subscribeEntered.get() > 1,
+                "all other callers passed the processing guard");
+        releaseSubscribe.countDown();
         for (Future<?> f : futures) f.get(10, TimeUnit.SECONDS);
 
         // Contract: exactly one real C8Y subscription must be created
@@ -187,8 +215,11 @@ class SubscriptionManagerTest {
         ManagedObjectRepresentation morB = morWithId("device-1");
 
         AtomicInteger subscribeCount = new AtomicInteger();
+        CountDownLatch bothEntered = new CountDownLatch(2);
         when(subscriptionAPI.subscribe(any())).thenAnswer(inv -> {
-            Thread.sleep(50); // keep entry in processingDevices while second thread arrives
+            // keep entry in processingDevices until the other request is inside subscribe() too
+            bothEntered.countDown();
+            bothEntered.await(5, TimeUnit.SECONDS);
             subscribeCount.incrementAndGet();
             return stubNsr("device-1");
         });
@@ -247,7 +278,7 @@ class SubscriptionManagerTest {
                 () -> subscriptionManager.updateSubscriptionByType("t1", List.of("cBy_NewType")));
 
         verify(subscriptionAPI, times(1)).delete(existing);
-        var captor = org.mockito.ArgumentCaptor.forClass(NotificationSubscriptionRepresentation.class);
+        var captor = ArgumentCaptor.forClass(NotificationSubscriptionRepresentation.class);
         verify(subscriptionAPI, times(2)).subscribe(captor.capture());
         assertEquals("'cBy_NewType'", captor.getAllValues().get(0).getSubscriptionFilter().getTypeFilter());
         assertEquals("'cBy_OldType'", captor.getAllValues().get(1).getSubscriptionFilter().getTypeFilter());
@@ -338,16 +369,16 @@ class SubscriptionManagerTest {
         NotificationSubscriptionCollection multi = multiCollection(nsr1, nsr2);
         when(subscriptionAPI.getSubscriptionsByFilter(any())).thenReturn(multi);
 
-        java.util.Set<String> ids = subscriptionManager
+        Set<String> ids = subscriptionManager
                 .fetchDeviceIdsForSubscription("t1", Utils.DYNAMIC_DEVICE_SUBSCRIPTION);
 
-        assertEquals(java.util.Set.of("device-1", "device-2"), ids);
+        assertEquals(Set.of("device-1", "device-2"), ids);
     }
 
     @Test
     void subscribeDeviceAndConnect_dynamicWithKnownId_skipsWithoutSubscribing() throws Exception {
         ManagedObjectRepresentation mor = morWithId("device-1");
-        java.util.Set<String> known = java.util.Set.of("device-1");
+        Set<String> known = Set.of("device-1");
 
         subscriptionManager
                 .subscribeDeviceAndConnect("t1", mor, API.ALL, Utils.DYNAMIC_DEVICE_SUBSCRIPTION, known)
@@ -360,7 +391,7 @@ class SubscriptionManagerTest {
     @Test
     void subscribeDeviceAndConnect_dynamicWithUnknownId_proceedsNormally() throws Exception {
         ManagedObjectRepresentation mor = morWithId("device-2");
-        java.util.Set<String> known = java.util.Set.of("device-1"); // does not contain device-2
+        Set<String> known = Set.of("device-1"); // does not contain device-2
         when(subscriptionAPI.subscribe(any())).thenReturn(stubNsr("device-2"));
         NotificationSubscriptionCollection empty = emptyCollection();
         lenient().when(subscriptionAPI.getSubscriptionsByFilter(any())).thenReturn(empty);
@@ -378,7 +409,7 @@ class SubscriptionManagerTest {
         // for a device present in a "known dynamic" set must still go through the normal
         // (dynamic-beats-static) dedup path, not be silently skipped by the batch guard.
         ManagedObjectRepresentation mor = morWithId("device-1");
-        java.util.Set<String> known = java.util.Set.of("device-1");
+        Set<String> known = Set.of("device-1");
         // hasSubscriptionForDevice(DYNAMIC) -> true, so checkAndHandleDeduplication skips (dynamic beats static)
         NotificationSubscriptionRepresentation existingDynamic = stubNsrWithSource("sub-1", "device-1");
         NotificationSubscriptionCollection existingCol = singletonCollection(existingDynamic);
@@ -564,7 +595,7 @@ class SubscriptionManagerTest {
         when(subscriptionAPI.subscribe(any())).thenReturn(stubNsr("device-2"));
 
         subscriptionManager.subscribeDeviceAndConnect("t1", morWithId("device-2"), API.ALL,
-                Utils.DYNAMIC_DEVICE_SUBSCRIPTION, java.util.Set.of("x"), java.util.Set.of("y"))
+                Utils.DYNAMIC_DEVICE_SUBSCRIPTION, Set.of("x"), Set.of("y"))
                 .get(5, TimeUnit.SECONDS);
 
         verify(subscriptionAPI, times(1)).subscribe(any());
@@ -578,7 +609,7 @@ class SubscriptionManagerTest {
         lenient().when(subscriptionAPI.getSubscriptionsByFilter(any())).thenReturn(empty);
 
         subscriptionManager.subscribeDeviceAndConnect("t1", morWithId("device-2"), API.ALL,
-                Utils.DYNAMIC_DEVICE_SUBSCRIPTION, java.util.Set.of("x"), java.util.Set.of("device-2"))
+                Utils.DYNAMIC_DEVICE_SUBSCRIPTION, Set.of("x"), Set.of("device-2"))
                 .get(5, TimeUnit.SECONDS);
 
         verify(subscriptionAPI, atLeastOnce()).getSubscriptionsByFilter(any());
@@ -591,7 +622,7 @@ class SubscriptionManagerTest {
         var future = subscriptionManager.subscribeDeviceAndConnect("t1", morWithId("device-9"), API.ALL,
                 Utils.DYNAMIC_DEVICE_SUBSCRIPTION);
 
-        org.junit.jupiter.api.Assertions.assertThrows(java.util.concurrent.ExecutionException.class,
+        Assertions.assertThrows(ExecutionException.class,
                 () -> future.get(5, TimeUnit.SECONDS));
         verify(subscriptionAPI, never()).subscribe(any());
     }
@@ -600,23 +631,23 @@ class SubscriptionManagerTest {
     void updateSubscriptionByType_lookupFails_doesNotOverwriteExistingTypes() {
         when(subscriptionAPI.getSubscriptionsByFilter(any())).thenThrow(new RuntimeException("c8y unavailable"));
 
-        org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
-                () -> subscriptionManager.updateSubscriptionByType("t1", java.util.List.of("newType")));
+        Assertions.assertThrows(RuntimeException.class,
+                () -> subscriptionManager.updateSubscriptionByType("t1", List.of("newType")));
         verify(subscriptionAPI, never()).subscribe(any());
         verify(subscriptionAPI, never()).delete(
-                any(com.cumulocity.rest.representation.reliable.notification.NotificationSubscriptionRepresentation.class));
+                any(NotificationSubscriptionRepresentation.class));
     }
 
     @Test
     void checkNotificationServiceAvailability_distinguishesAbsentFromTransientFailure() {
-        doThrow(new com.cumulocity.sdk.client.SDKException(404, "not found")).when(subscriptionAPI).getSubscriptions();
-        org.junit.jupiter.api.Assertions.assertEquals(SubscriptionManager.ServiceAvailability.UNAVAILABLE,
+        doThrow(new SDKException(404, "not found")).when(subscriptionAPI).getSubscriptions();
+        Assertions.assertEquals(SubscriptionManager.ServiceAvailability.UNAVAILABLE,
                 subscriptionManager.checkNotificationServiceAvailability("t1"));
 
-        doThrow(new com.cumulocity.sdk.client.SDKException(503, "down")).when(subscriptionAPI).getSubscriptions();
-        org.junit.jupiter.api.Assertions.assertEquals(SubscriptionManager.ServiceAvailability.UNKNOWN,
+        doThrow(new SDKException(503, "down")).when(subscriptionAPI).getSubscriptions();
+        Assertions.assertEquals(SubscriptionManager.ServiceAvailability.UNKNOWN,
                 subscriptionManager.checkNotificationServiceAvailability("t1"));
-        org.junit.jupiter.api.Assertions.assertFalse(subscriptionManager.isNotificationServiceAvailable("t1"));
+        Assertions.assertFalse(subscriptionManager.isNotificationServiceAvailable("t1"));
     }
 
     @Test
@@ -625,9 +656,9 @@ class SubscriptionManagerTest {
 
         C8YAgent mockC8yAgent = mock(C8YAgent.class);
         when(serviceRegistry.getC8yAgent()).thenReturn(mockC8yAgent);
-        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
         doAnswer(inv -> {
-            release.await(5, java.util.concurrent.TimeUnit.SECONDS);
+            release.await(5, TimeUnit.SECONDS);
             return null;
         }).when(mockC8yAgent).forEachManagedObjectByType(eq("t1"), eq("myType"), any(), any());
 
@@ -751,15 +782,15 @@ class SubscriptionManagerTest {
      */
     @Test
     void unsubscribeAllDevices_deletesEveryPageEvenThoughDeletionShiftsOffsets() {
-        List<NotificationSubscriptionRepresentation> backing = new java.util.ArrayList<>();
+        List<NotificationSubscriptionRepresentation> backing = new ArrayList<>();
         for (int i = 0; i < 7; i++) {
             backing.add(stubNsr("sub-" + i));
         }
         int pageSize = 2;
         // lazy iterator: every page is fetched when reached, from the CURRENT backing list
-        Iterable<NotificationSubscriptionRepresentation> pagedView = () -> new java.util.Iterator<>() {
+        Iterable<NotificationSubscriptionRepresentation> pagedView = () -> new Iterator<>() {
             int page = 0;
-            List<NotificationSubscriptionRepresentation> current = java.util.Collections.emptyList();
+            List<NotificationSubscriptionRepresentation> current = Collections.emptyList();
             int idx = 0;
 
             private boolean fill() {
@@ -768,7 +799,7 @@ class SubscriptionManagerTest {
                     if (from >= backing.size()) {
                         return false;
                     }
-                    current = new java.util.ArrayList<>(backing.subList(from, Math.min(from + pageSize, backing.size())));
+                    current = new ArrayList<>(backing.subList(from, Math.min(from + pageSize, backing.size())));
                     page++;
                     idx = 0;
                 }
@@ -790,8 +821,8 @@ class SubscriptionManagerTest {
                 mock(PagedNotificationSubscriptionCollectionRepresentation.class);
         when(paged.allPages()).thenAnswer(inv -> pagedView);
         NotificationSubscriptionCollection col = mock(NotificationSubscriptionCollection.class);
-        org.mockito.Mockito.lenient().when(col.get()).thenReturn(paged);
-        org.mockito.Mockito.lenient().when(col.get(org.mockito.ArgumentMatchers.anyInt())).thenReturn(paged);
+        Mockito.lenient().when(col.get()).thenReturn(paged);
+        Mockito.lenient().when(col.get(ArgumentMatchers.anyInt())).thenReturn(paged);
         when(subscriptionAPI.getSubscriptionsByFilter(any())).thenAnswer(inv -> {
             // the bucket filter is irrelevant for this test: static yields all, dynamic yields none
             return backing.isEmpty() ? emptyCollection() : col;
@@ -811,7 +842,7 @@ class SubscriptionManagerTest {
     void unsubscribeDeviceAndDisconnect_staticRemoved_forgetsTheShadowedStaticSelection() throws Exception {
         NotificationSubscriptionCollection none = emptyCollection();
         when(subscriptionAPI.getSubscriptionsByFilter(any())).thenReturn(none);
-        java.lang.reflect.Field f = SubscriptionManager.class.getDeclaredField("shadowedStatic");
+        Field f = SubscriptionManager.class.getDeclaredField("shadowedStatic");
         f.setAccessible(true);
         Set<String> shadowed = (Set<String>) f.get(subscriptionManager);
         shadowed.add("t1:device-1"); // a dynamic subscription had replaced the static one
@@ -863,7 +894,7 @@ class SubscriptionManagerTest {
         C8YAgent agent = mock(C8YAgent.class);
         when(serviceRegistry.getC8yAgent()).thenReturn(agent);
         when(agent.getManagedObjectForId("t1", "gone", false)).thenReturn(null);
-        java.lang.reflect.Field f = SubscriptionManager.class.getDeclaredField("shadowedStatic");
+        Field f = SubscriptionManager.class.getDeclaredField("shadowedStatic");
         f.setAccessible(true);
         Set<String> shadowed = (Set<String>) f.get(subscriptionManager);
         shadowed.add("t1:gone");
@@ -901,21 +932,43 @@ class SubscriptionManagerTest {
     void subscribeDeviceAndConnect_differentBucketsSameDevice_neitherIsDropped() throws Exception {
         ManagedObjectRepresentation mor = morWithId("device-1");
         AtomicInteger subscribeCount = new AtomicInteger();
+        CountDownLatch firstEntered = new CountDownLatch(1);
+        CountDownLatch releaseFirst = new CountDownLatch(1);
         when(subscriptionAPI.subscribe(any())).thenAnswer(inv -> {
-            Thread.sleep(100); // first request is still in flight when the second arrives
+            // the first request stays in flight until the test has made the second one arrive
+            firstEntered.countDown();
+            releaseFirst.await(10, TimeUnit.SECONDS);
             subscribeCount.incrementAndGet();
             return stubNsr("device-1");
         });
         NotificationSubscriptionCollection empty = emptyCollection();
         lenient().when(subscriptionAPI.getSubscriptionsByFilter(any())).thenReturn(empty);
 
-        Future<?> dynamic = subscriptionManager
-                .subscribeDeviceAndConnect("t1", mor, API.ALL, Utils.DYNAMIC_DEVICE_SUBSCRIPTION);
-        Future<?> explorer = subscriptionManager
-                .subscribeDeviceAndConnect("t1", mor, API.ALL, Utils.EXPLORER_DEVICE_SUBSCRIPTION);
+        Future<?> dynamicRequest = virtualThreadPool.submit(() -> subscriptionManager
+                .subscribeDeviceAndConnect("t1", mor, API.ALL, Utils.DYNAMIC_DEVICE_SUBSCRIPTION)
+                .get(10, TimeUnit.SECONDS));
+        Assertions.assertTrue(firstEntered.await(5, TimeUnit.SECONDS), "first request must be in flight");
 
-        assertNotNull(dynamic.get(5, TimeUnit.SECONDS));
-        assertNotNull(explorer.get(5, TimeUnit.SECONDS), "explorer request was dropped as a duplicate");
+        CompletableFuture<Object> explorer = new CompletableFuture<>();
+        Thread second = new Thread(() -> {
+            try {
+                explorer.complete(subscriptionManager
+                        .subscribeDeviceAndConnect("t1", mor, API.ALL, Utils.EXPLORER_DEVICE_SUBSCRIPTION)
+                        .get(10, TimeUnit.SECONDS));
+            } catch (Exception e) {
+                explorer.completeExceptionally(e);
+            }
+        });
+        second.start();
+        // The second request has arrived once it is either finished (dropped as a duplicate) or parked behind
+        // / inside the first one's work.
+        TestWait.until(() -> explorer.isDone() || second.getState() == Thread.State.WAITING
+                || second.getState() == Thread.State.TIMED_WAITING || second.getState() == Thread.State.BLOCKED,
+                "second request arrived");
+        releaseFirst.countDown();
+
+        assertNotNull(dynamicRequest.get(10, TimeUnit.SECONDS));
+        assertNotNull(explorer.get(10, TimeUnit.SECONDS), "explorer request was dropped as a duplicate");
         assertEquals(2, subscribeCount.get());
     }
 
@@ -939,7 +992,7 @@ class SubscriptionManagerTest {
                 .get(5, TimeUnit.SECONDS);
         subscriptionManager.unsubscribeDeviceAndDisconnect("t1", mor, Utils.DYNAMIC_DEVICE_SUBSCRIPTION);
 
-        var captor = org.mockito.ArgumentCaptor.forClass(NotificationSubscriptionRepresentation.class);
+        var captor = ArgumentCaptor.forClass(NotificationSubscriptionRepresentation.class);
         verify(subscriptionAPI, timeout(3000).times(2)).subscribe(captor.capture());
         assertEquals(Utils.DYNAMIC_DEVICE_SUBSCRIPTION, captor.getAllValues().get(0).getSubscription());
         assertEquals(Utils.STATIC_DEVICE_SUBSCRIPTION, captor.getAllValues().get(1).getSubscription());
@@ -980,12 +1033,12 @@ class SubscriptionManagerTest {
         C8YAgent agent = mock(C8YAgent.class);
         when(serviceRegistry.getC8yAgent()).thenReturn(agent);
 
-        dynamic.mapper.model.device.Device group = new dynamic.mapper.model.device.Device();
+        Device group = new Device();
         group.setId("g1");
-        dynamic.mapper.model.device.Device covered = new dynamic.mapper.model.device.Device();
+        Device covered = new Device();
         covered.setId("covered");
         when(queryService.getSubscriptionsByDeviceGroup("t1")).thenReturn(
-                dynamic.mapper.notification.NotificationSubscriptionResponse.builder()
+                NotificationSubscriptionResponse.builder()
                         .devices(List.of(group)).build());
         when(agent.getManagedObjectForId("t1", "g1", false)).thenReturn(morWithId("g1"));
         when(deviceDiscoveryService.findAllRelatedDevicesByMO(eq("t1"), any(), any(), eq(false)))
@@ -1000,9 +1053,9 @@ class SubscriptionManagerTest {
         subscriptionManager.updateSubscriptionByType("t1", List.of("KeepType"));
 
         verify(mqttPushManager, timeout(3000)).deactivatePushConnectivityForDevice(eq("t1"),
-                org.mockito.ArgumentMatchers.argThat(m -> "pruned".equals(m.getId().getValue())));
+                ArgumentMatchers.argThat(m -> "pruned".equals(m.getId().getValue())));
         verify(mqttPushManager, after(300).never()).deactivatePushConnectivityForDevice(eq("t1"),
-                org.mockito.ArgumentMatchers.argThat(m -> "covered".equals(m.getId().getValue())));
+                ArgumentMatchers.argThat(m -> "covered".equals(m.getId().getValue())));
     }
 
     @Test
@@ -1019,7 +1072,7 @@ class SubscriptionManagerTest {
         C8YAgent agent = mock(C8YAgent.class);
         when(serviceRegistry.getC8yAgent()).thenReturn(agent);
         when(queryService.getSubscriptionsByDeviceGroup("t1")).thenReturn(
-                dynamic.mapper.notification.NotificationSubscriptionResponse.builder()
+                NotificationSubscriptionResponse.builder()
                         .devices(List.of()).build());
         // the live filter still holds OldType when the prune looks (it was added back meanwhile)
         doAnswer(inv -> {
@@ -1056,8 +1109,8 @@ class SubscriptionManagerTest {
                 mock(PagedNotificationSubscriptionCollectionRepresentation.class);
         when(paged.allPages()).thenReturn(List.of(nsrs));
         NotificationSubscriptionCollection col = mock(NotificationSubscriptionCollection.class);
-        org.mockito.Mockito.lenient().when(col.get()).thenReturn(paged);
-        org.mockito.Mockito.lenient().when(col.get(org.mockito.ArgumentMatchers.anyInt())).thenReturn(paged);
+        Mockito.lenient().when(col.get()).thenReturn(paged);
+        Mockito.lenient().when(col.get(ArgumentMatchers.anyInt())).thenReturn(paged);
         return col;
     }
 
@@ -1066,8 +1119,8 @@ class SubscriptionManagerTest {
                 mock(PagedNotificationSubscriptionCollectionRepresentation.class);
         when(paged.allPages()).thenReturn(List.of());
         NotificationSubscriptionCollection col = mock(NotificationSubscriptionCollection.class);
-        org.mockito.Mockito.lenient().when(col.get()).thenReturn(paged);
-        org.mockito.Mockito.lenient().when(col.get(org.mockito.ArgumentMatchers.anyInt())).thenReturn(paged);
+        Mockito.lenient().when(col.get()).thenReturn(paged);
+        Mockito.lenient().when(col.get(ArgumentMatchers.anyInt())).thenReturn(paged);
         return col;
     }
 
@@ -1076,8 +1129,8 @@ class SubscriptionManagerTest {
                 mock(PagedNotificationSubscriptionCollectionRepresentation.class);
         when(paged.allPages()).thenReturn(List.of(nsr));
         NotificationSubscriptionCollection col = mock(NotificationSubscriptionCollection.class);
-        org.mockito.Mockito.lenient().when(col.get()).thenReturn(paged);
-        org.mockito.Mockito.lenient().when(col.get(org.mockito.ArgumentMatchers.anyInt())).thenReturn(paged);
+        Mockito.lenient().when(col.get()).thenReturn(paged);
+        Mockito.lenient().when(col.get(ArgumentMatchers.anyInt())).thenReturn(paged);
         return col;
     }
 

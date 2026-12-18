@@ -20,18 +20,26 @@
  */
 package dynamic.mapper.processor.inbound;
 
+import java.math.BigDecimal;
+
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.LongAdder;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.Metrics;
 import org.springframework.stereotype.Service;
+
+import io.micrometer.core.instrument.Meter;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -69,7 +77,7 @@ public class MessageDeduplicationService {
     private record Entry(long expiry, long token) {
     }
 
-    private final java.util.concurrent.atomic.AtomicLong tokens = new java.util.concurrent.atomic.AtomicLong();
+    private final AtomicLong tokens = new AtomicLong();
 
     /** The fingerprints of one mapping: fingerprint to its recording. */
     private static final class Entries {
@@ -77,7 +85,7 @@ public class MessageDeduplicationService {
         volatile long lastFullEvictionMillis = Long.MIN_VALUE;
         volatile long lastFullWarningMillis = Long.MIN_VALUE;
         /** Messages passed unchecked because the mapping was full, since the last warning. */
-        final java.util.concurrent.atomic.LongAdder uncheckedSinceWarning = new java.util.concurrent.atomic.LongAdder();
+        final LongAdder uncheckedSinceWarning = new LongAdder();
     }
 
     // <tenant, <mappingIdentifier, entries>>
@@ -88,10 +96,10 @@ public class MessageDeduplicationService {
      * most once per {@link #FULL_STORE_EVICTION_INTERVAL_MILLIS}. Removals (eviction, release, clear) are not
      * counted one by one, so the recount corrects the drift.
      */
-    private final java.util.concurrent.atomic.AtomicLong approximateTotal = new java.util.concurrent.atomic.AtomicLong();
+    private final AtomicLong approximateTotal = new AtomicLong();
     private volatile long lastRecountMillis = Long.MIN_VALUE;
     private volatile long lastTotalWarningMillis = Long.MIN_VALUE;
-    private final java.util.concurrent.atomic.LongAdder uncheckedSinceTotalWarning = new java.util.concurrent.atomic.LongAdder();
+    private final LongAdder uncheckedSinceTotalWarning = new LongAdder();
     private final int maxEntriesTotal;
 
     private final Clock clock;
@@ -104,7 +112,7 @@ public class MessageDeduplicationService {
     public static final int ESTIMATED_BYTES_PER_ENTRY = 150;
 
     // <tenant, meters of that tenant>; removed with the tenant so a removed tenant leaves no meter behind
-    private final ConcurrentHashMap<String, List<io.micrometer.core.instrument.Meter>> meters = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, List<Meter>> meters = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Counter> droppedCounters = new ConcurrentHashMap<>();
     // messages that skipped the duplicate check because a store was full, by tenant and limit ("mapping" or "total")
     private final ConcurrentHashMap<String, Counter> uncheckedMappingCounters = new ConcurrentHashMap<>();
@@ -458,10 +466,10 @@ public class MessageDeduplicationService {
             sb.append(numberText(n));
         } else if (value instanceof Boolean b) {
             sb.append(b);
-        } else if (value instanceof java.util.Map<?, ?> map) {
+        } else if (value instanceof Map<?, ?> map) {
             sb.append('{');
             boolean first = true;
-            for (var name : new java.util.TreeSet<>(map.keySet().stream().map(String::valueOf).toList())) {
+            for (var name : new TreeSet<>(map.keySet().stream().map(String::valueOf).toList())) {
                 if (!first) {
                     sb.append(',');
                 }
@@ -488,7 +496,7 @@ public class MessageDeduplicationService {
         }
     }
 
-    private static Object findByStringKey(java.util.Map<?, ?> map, String name) {
+    private static Object findByStringKey(Map<?, ?> map, String name) {
         for (var e : map.entrySet()) {
             if (name.equals(String.valueOf(e.getKey()))) {
                 return e.getValue();
@@ -504,9 +512,9 @@ public class MessageDeduplicationService {
                 return Double.toString(d);
             }
             // The same plain decimal as an integer or BigDecimal key: 1.0E15 and 1000000000000000L are one key.
-            return java.math.BigDecimal.valueOf(d).stripTrailingZeros().toPlainString();
+            return BigDecimal.valueOf(d).stripTrailingZeros().toPlainString();
         }
-        if (n instanceof java.math.BigDecimal bd) {
+        if (n instanceof BigDecimal bd) {
             return bd.stripTrailingZeros().toPlainString();
         }
         return n.toString();

@@ -50,6 +50,25 @@ describe('JsonEditorComponent', () => {
     expect(emitted.length).toBe(0);
   });
 
+  it('does not reset the editor when data is its own content handed back, which would lose focus while typing', () => {
+    create();
+    fixture.componentRef.setInput('data', { a: 1 });
+    fixture.detectChanges();
+    const set = spyOn((component as any).editor, 'set').and.callThrough();
+
+    // What onChange stores for a user edit in text mode; the host parses it and binds the result to data.
+    (component as any).content = { text: '{ "a": 2 }' };
+    fixture.componentRef.setInput('data', { a: 2 });
+    fixture.detectChanges();
+    expect(set).not.toHaveBeenCalled();
+
+    // Content that differs from the editor's is still applied.
+    fixture.componentRef.setInput('data', { a: 3 });
+    fixture.detectChanges();
+    expect(set).toHaveBeenCalledTimes(1);
+    expect(component.get()).toEqual({ a: 3 });
+  });
+
   it('applies data and schema received before the editor was created', () => {
     fixture = TestBed.createComponent(JsonEditorComponent);
     component = fixture.componentInstance;

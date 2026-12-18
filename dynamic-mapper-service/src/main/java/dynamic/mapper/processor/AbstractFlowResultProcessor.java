@@ -30,6 +30,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import dynamic.mapper.model.Mapping;
+import dynamic.mapper.processor.util.CustomRoute;
 import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.processor.runtime.RoutingContext;
 import dynamic.mapper.mapping.MappingService;
@@ -145,7 +146,10 @@ public abstract class AbstractFlowResultProcessor extends CommonProcessor {
             log.info("{} - No requests generated from flow result", tenant);
             context.setIgnoreFurtherProcessing(true);
         } else {
-            log.info("{} - Generated {} requests from flow result", tenant, added);
+            // A custom route is named in this line: it is the only hint in the log that a microservice is called
+            var addedRequests = context.getRequests().subList(requestCountBefore, context.getRequests().size());
+            log.info("{} - Generated {} requests from flow result{}", tenant, added,
+                    CustomRoute.summary(addedRequests));
         }
     }
 

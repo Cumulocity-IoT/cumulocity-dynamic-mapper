@@ -30,6 +30,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -49,6 +50,7 @@ import dynamic.mapper.processor.flow.FlowStateStore;
 import dynamic.mapper.processor.inbound.processor.ExtensibleInboundProcessor;
 import dynamic.mapper.processor.model.CumulocityObject;
 import dynamic.mapper.processor.model.DeviceMessage;
+import dynamic.mapper.processor.model.JavaExtensionContext;
 import dynamic.mapper.processor.outbound.processor.ExtensibleOutboundProcessor;
 import dynamic.mapper.processor.runtime.ProcessingContext;
 
@@ -99,7 +101,7 @@ class ExtensibleProcessorStatePersistenceTest {
     }
 
     private void seed(Object value) {
-        store.commitChanges(TENANT, MAPPING_ID, false, Map.of("seen", value), java.util.Set.of());
+        store.commitChanges(TENANT, MAPPING_ID, false, Map.of("seen", value), Set.of());
     }
 
     // ---- inbound ----
@@ -107,7 +109,7 @@ class ExtensibleProcessorStatePersistenceTest {
     @Test
     void inboundStateIsWrittenBackAndSeenByTheNextMessage() throws Exception {
         when(inboundExtension.onMessage(any(), any())).thenAnswer(inv -> {
-            var ctx = (dynamic.mapper.processor.model.JavaExtensionContext) inv.getArgument(1);
+            var ctx = (JavaExtensionContext) inv.getArgument(1);
             Object previous = ctx.getNativeState("seen");
             ctx.setNativeState("seen", previous == null ? 1 : (Integer) previous + 1);
             return new CumulocityObject[] { new CumulocityObject() };
@@ -128,7 +130,7 @@ class ExtensibleProcessorStatePersistenceTest {
     @Test
     void inboundStateIsNotWrittenUntilDeliverySucceeds() throws Exception {
         when(inboundExtension.onMessage(any(), any())).thenAnswer(inv -> {
-            ((dynamic.mapper.processor.model.JavaExtensionContext) inv.getArgument(1)).setNativeState("id", "m1");
+            ((JavaExtensionContext) inv.getArgument(1)).setNativeState("id", "m1");
             return new CumulocityObject[] { new CumulocityObject() };
         });
         ProcessingContext<byte[]> ctx = context(new byte[0], false, Direction.INBOUND);
@@ -141,7 +143,7 @@ class ExtensibleProcessorStatePersistenceTest {
     @Test
     void inboundStateIsWrittenBackWhenTheExtensionReturnsNothing() throws Exception {
         when(inboundExtension.onMessage(any(), any())).thenAnswer(inv -> {
-            ((dynamic.mapper.processor.model.JavaExtensionContext) inv.getArgument(1)).setNativeState("hash", "h1");
+            ((JavaExtensionContext) inv.getArgument(1)).setNativeState("hash", "h1");
             return new CumulocityObject[0]; // deduplicated
         });
         ProcessingContext<byte[]> ctx = context(new byte[0], false, Direction.INBOUND);
@@ -157,7 +159,7 @@ class ExtensibleProcessorStatePersistenceTest {
     void inboundStateIsNotWrittenWhenTheExtensionThrows() throws Exception {
         seed(1);
         when(inboundExtension.onMessage(any(), any())).thenAnswer(inv -> {
-            ((dynamic.mapper.processor.model.JavaExtensionContext) inv.getArgument(1)).setNativeState("seen", 99);
+            ((JavaExtensionContext) inv.getArgument(1)).setNativeState("seen", 99);
             throw new IllegalStateException("boom");
         });
         ProcessingContext<byte[]> ctx = context(new byte[0], false, Direction.INBOUND);
@@ -173,7 +175,7 @@ class ExtensibleProcessorStatePersistenceTest {
     void inboundTestRunDoesNotTouchStoredState() throws Exception {
         seed(1);
         when(inboundExtension.onMessage(any(), any())).thenAnswer(inv -> {
-            var ctx = (dynamic.mapper.processor.model.JavaExtensionContext) inv.getArgument(1);
+            var ctx = (JavaExtensionContext) inv.getArgument(1);
             assertEquals(null, ctx.getNativeState("seen"), "a test run starts from empty state");
             ctx.setNativeState("seen", 99);
             return new CumulocityObject[] { new CumulocityObject() };
@@ -190,7 +192,7 @@ class ExtensibleProcessorStatePersistenceTest {
     @Test
     void outboundStateIsWrittenBackAndSeenByTheNextMessage() throws Exception {
         when(outboundExtension.onMessage(any(), any())).thenAnswer(inv -> {
-            var ctx = (dynamic.mapper.processor.model.JavaExtensionContext) inv.getArgument(1);
+            var ctx = (JavaExtensionContext) inv.getArgument(1);
             Object previous = ctx.getNativeState("seen");
             ctx.setNativeState("seen", previous == null ? 1 : (Integer) previous + 1);
             return new DeviceMessage[] { new DeviceMessage() };
@@ -210,7 +212,7 @@ class ExtensibleProcessorStatePersistenceTest {
     @Test
     void outboundStateIsNotWrittenUntilPublishSucceeds() throws Exception {
         when(outboundExtension.onMessage(any(), any())).thenAnswer(inv -> {
-            ((dynamic.mapper.processor.model.JavaExtensionContext) inv.getArgument(1)).setNativeState("id", "m1");
+            ((JavaExtensionContext) inv.getArgument(1)).setNativeState("id", "m1");
             return new DeviceMessage[] { new DeviceMessage() };
         });
 
@@ -224,7 +226,7 @@ class ExtensibleProcessorStatePersistenceTest {
     void outboundTestRunDoesNotTouchStoredState() throws Exception {
         seed(1);
         when(outboundExtension.onMessage(any(), any())).thenAnswer(inv -> {
-            ((dynamic.mapper.processor.model.JavaExtensionContext) inv.getArgument(1)).setNativeState("seen", 99);
+            ((JavaExtensionContext) inv.getArgument(1)).setNativeState("seen", 99);
             return new DeviceMessage[] { new DeviceMessage() };
         });
 

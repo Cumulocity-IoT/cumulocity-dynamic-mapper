@@ -35,5 +35,9 @@ python3 mqtt/loadTest_04.py --total-tps 250
 cd profiler
 ./test-dynamic-mapper.sh   # start service
 ./setup.sh                 # one-time: create device + load mapping
-./test-generator.sh test-inbound-request_03.json 1000 100 50
+./regression-suite.sh main      # fixed scenarios -> results/main.json (percentiles, JFR, heap)
+python3 bench.py compare results/main.json results/mybranch.json   # exit 1 on regression
 ```
+
+Scenarios `test-inbound-request_04/05.json` are pure-compute Smart Function baselines (no inventory), added to
+track Smart Function performance across PRs.

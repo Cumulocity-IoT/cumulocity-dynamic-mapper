@@ -28,9 +28,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
+import java.net.ConnectException;
 import java.net.InetSocketAddress;
+import java.net.UnknownHostException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -47,7 +51,10 @@ import dynamic.mapper.configuration.ConnectorConfiguration;
 import dynamic.mapper.configuration.ServiceConfiguration;
 import dynamic.mapper.model.DynamicMapperRequest;
 import dynamic.mapper.model.Mapping;
+import dynamic.mapper.processor.ConnectorNotConnectedException;
+import dynamic.mapper.processor.ProcessingException;
 import dynamic.mapper.processor.runtime.ProcessingContext;
+import dynamic.mapper.processor.util.ProcessingResultHelper;
 
 /**
  * What an external webhook receives over the wire: the body bytes and the Content-Type header. A real local HTTP
@@ -120,7 +127,7 @@ class WebHookPublishTest {
 
         assertEquals("POST", method.get());
         assertTrue(contentType.get().startsWith("application/json"), contentType.get());
-        assertEquals("{\"a\":1}", new String(body.get(), java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals("{\"a\":1}", new String(body.get(), StandardCharsets.UTF_8));
     }
 
     @Test
@@ -129,7 +136,7 @@ class WebHookPublishTest {
                 .contentType("text/plain"));
 
         assertTrue(contentType.get().startsWith("text/plain"), contentType.get());
-        assertEquals("AT+GTUPD=gv300,0,,,,,,$", new String(body.get(), java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals("AT+GTUPD=gv300,0,,,,,,$", new String(body.get(), StandardCharsets.UTF_8));
     }
 
     @Test
@@ -156,12 +163,12 @@ class WebHookPublishTest {
     void putAndPatchCarryTheSameBodyAndContentType() {
         publish(RequestMethod.PUT, DynamicMapperRequest.builder().request("raw-put").contentType("text/plain"));
         assertEquals("PUT", method.get());
-        assertEquals("raw-put", new String(body.get(), java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals("raw-put", new String(body.get(), StandardCharsets.UTF_8));
         assertTrue(contentType.get().startsWith("text/plain"), contentType.get());
 
         publish(RequestMethod.PATCH, DynamicMapperRequest.builder().request("raw-patch").contentType("text/plain"));
         assertEquals("PATCH", method.get());
-        assertEquals("raw-patch", new String(body.get(), java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals("raw-patch", new String(body.get(), StandardCharsets.UTF_8));
     }
 
     // ---- an unreachable endpoint is retried, not acknowledged
@@ -185,9 +192,9 @@ class WebHookPublishTest {
         ProcessingContext<Object> context = publishRaw();
 
         assertTrue(context.getRequests().get(0).getError()
-                instanceof dynamic.mapper.processor.ConnectorNotConnectedException,
+                instanceof ConnectorNotConnectedException,
                 String.valueOf(context.getRequests().get(0).getError()));
-        assertEquals(503, ((dynamic.mapper.processor.ProcessingException) context.getErrors().get(0))
+        assertEquals(503, ((ProcessingException) context.getErrors().get(0))
                 .getHttpStatusCode());
     }
 
@@ -199,9 +206,9 @@ class WebHookPublishTest {
 
         assertFalse(context.getErrors().isEmpty());
         assertFalse(context.getRequests().get(0).getError()
-                instanceof dynamic.mapper.processor.ConnectorNotConnectedException);
+                instanceof ConnectorNotConnectedException);
         // the status travels on the cause, where the acknowledgement rule reads it
-        assertEquals(500, dynamic.mapper.processor.util.ProcessingResultHelper.httpStatusOf(context.getErrors().get(0)));
+        assertEquals(500, ProcessingResultHelper.httpStatusOf(context.getErrors().get(0)));
     }
 
     @Test
@@ -212,8 +219,8 @@ class WebHookPublishTest {
 
         assertEquals(null, method.get(), "no request reached the endpoint");
         assertTrue(context.getRequests().get(0).getError()
-                instanceof dynamic.mapper.processor.ConnectorNotConnectedException);
-        assertEquals(503, ((dynamic.mapper.processor.ProcessingException) context.getErrors().get(0))
+                instanceof ConnectorNotConnectedException);
+        assertEquals(503, ((ProcessingException) context.getErrors().get(0))
                 .getHttpStatusCode());
     }
 
@@ -224,14 +231,14 @@ class WebHookPublishTest {
 
     @Test
     void unreachableMeansNoAnswerNotAnErrorAnswer() {
-        assertTrue(WebHook.isEndpointUnreachable(new java.net.ConnectException("refused")));
-        assertTrue(WebHook.isEndpointUnreachable(new java.util.concurrent.TimeoutException("30s")));
+        assertTrue(WebHook.isEndpointUnreachable(new ConnectException("refused")));
+        assertTrue(WebHook.isEndpointUnreachable(new TimeoutException("30s")));
         assertTrue(WebHook.isEndpointUnreachable(
-                new RuntimeException("wrapped by block()", new java.net.UnknownHostException("no.such.host"))));
+                new RuntimeException("wrapped by block()", new UnknownHostException("no.such.host"))));
         // an answer, however bad, means the endpoint is there
-        assertFalse(WebHook.isEndpointUnreachable(new dynamic.mapper.processor.ProcessingException("Server error", 503)));
-        assertFalse(WebHook.isEndpointUnreachable(new dynamic.mapper.processor.ProcessingException("Client error",
-                new java.io.IOException("body"), 400)));
+        assertFalse(WebHook.isEndpointUnreachable(new ProcessingException("Server error", 503)));
+        assertFalse(WebHook.isEndpointUnreachable(new ProcessingException("Client error",
+                new IOException("body"), 400)));
         assertFalse(WebHook.isEndpointUnreachable(new IllegalStateException("not a network problem")));
     }
 }

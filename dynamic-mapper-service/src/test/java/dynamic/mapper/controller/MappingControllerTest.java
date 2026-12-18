@@ -44,6 +44,8 @@ import org.springframework.http.ResponseEntity;
 import com.cumulocity.microservice.context.ContextService;
 import com.cumulocity.microservice.context.credentials.UserCredentials;
 
+import dynamic.mapper.mapping.MappingOrchestrationService;
+
 import dynamic.mapper.model.Direction;
 import dynamic.mapper.model.Mapping;
 import dynamic.mapper.model.version.MappingVersion;
@@ -72,7 +74,7 @@ class MappingControllerTest {
     private static final String TENANT = "testTenant";
 
     @Mock
-    private dynamic.mapper.mapping.MappingOrchestrationService mappingOrchestrationService;
+    private MappingOrchestrationService mappingOrchestrationService;
 
     @Mock
     private MappingService mappingService;

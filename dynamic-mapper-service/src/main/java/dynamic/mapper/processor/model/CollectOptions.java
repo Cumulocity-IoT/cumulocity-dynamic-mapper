@@ -21,12 +21,14 @@
 
 package dynamic.mapper.processor.model;
 
+import java.util.Objects;
+import java.util.Set;
+
 /**
  * Public API for Java extensions: the completion conditions of {@code JavaExtensionContext.collectNative}.
  * Build them with {@link #count}, {@link #keys} or {@link #onLast}, optionally with {@link #withMaxAgeSeconds}.
- */
-/**
- * When a group is complete. Any one condition that holds hands the group out; at least one must be given.
+ *
+ * <p>When a group is complete: any one condition that holds hands the group out; at least one must be given.</p>
  *
  * @param count         complete at this many distinct items, or {@code null}
  * @param keys          complete when all of these item keys are present, or {@code null}
@@ -34,7 +36,7 @@ package dynamic.mapper.processor.model;
  * @param maxAgeSeconds incomplete groups older than this (measured from their first item) are dropped when
  *                      a call with this option arrives, or {@code null}
  */
-public record CollectOptions(Integer count, java.util.Set<String> keys, boolean last, Integer maxAgeSeconds) {
+public record CollectOptions(Integer count, Set<String> keys, boolean last, Integer maxAgeSeconds) {
     /** The most items a group may be told to wait for. */
     public static final int MAX_EXPECTED_COUNT = 10_000;
     /** The longest {@code maxAgeSeconds} accepted: one day. */
@@ -46,7 +48,7 @@ public record CollectOptions(Integer count, java.util.Set<String> keys, boolean 
 
     /** Complete when all of these item keys are present. */
     public static CollectOptions keys(String... keys) {
-        return new CollectOptions(null, java.util.Set.of(keys), false, null);
+        return new CollectOptions(null, Set.of(keys), false, null);
     }
 
     /** Complete now: this call carries the last item. */
@@ -72,7 +74,7 @@ public record CollectOptions(Integer count, java.util.Set<String> keys, boolean 
             if (keys.isEmpty() || keys.size() > MAX_EXPECTED_COUNT) {
                 return "keys must be a list of 1 to " + MAX_EXPECTED_COUNT + " item keys";
             }
-            if (keys.stream().anyMatch(java.util.Objects::isNull)) {
+            if (keys.stream().anyMatch(Objects::isNull)) {
                 return "keys must be strings";
             }
         }

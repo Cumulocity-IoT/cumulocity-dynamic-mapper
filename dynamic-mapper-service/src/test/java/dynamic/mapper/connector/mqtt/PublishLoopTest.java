@@ -37,6 +37,8 @@ import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.hivemq.client.mqtt.exceptions.MqttClientStateException;
@@ -124,7 +126,7 @@ class PublishLoopTest {
 
         publish("context/topic", request);
 
-        org.mockito.ArgumentCaptor<Mqtt5Publish> captured = org.mockito.ArgumentCaptor.forClass(Mqtt5Publish.class);
+        ArgumentCaptor<Mqtt5Publish> captured = ArgumentCaptor.forClass(Mqtt5Publish.class);
         verify(mqttClient).publish(captured.capture());
         assertEquals("own/topic", captured.getValue().getTopic().toString());
     }
@@ -143,7 +145,7 @@ class PublishLoopTest {
     void aFailureOfOneRequestDoesNotStopTheNext() {
         DynamicMapperRequest first = text("{\"a\":1}");
         DynamicMapperRequest second = text("{\"b\":2}");
-        org.mockito.Mockito.when(mqttClient.publish(any(Mqtt5Publish.class)))
+        Mockito.when(mqttClient.publish(any(Mqtt5Publish.class)))
                 .thenThrow(new IllegalArgumentException("bad message"))
                 .thenReturn(null);
 

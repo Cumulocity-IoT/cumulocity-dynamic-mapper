@@ -47,6 +47,7 @@ import dynamic.mapper.model.MappingType;
 import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.model.TransformationType;
 import dynamic.mapper.mapping.MappingService;
+import dynamic.mapper.processor.inbound.deserializer.SparkPlugBDeserializer;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -74,7 +75,7 @@ class AnyPayloadInboundTest {
     private ConnectorMessage connectorMessage;
 
     @Mock
-    private dynamic.mapper.processor.inbound.deserializer.SparkPlugBDeserializer sparkPlugBDeserializer;
+    private SparkPlugBDeserializer sparkPlugBDeserializer;
 
     private static final String TEST_TENANT = "testTenant";
     private Mapping mapping;

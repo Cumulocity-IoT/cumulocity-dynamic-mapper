@@ -24,6 +24,7 @@ package dynamic.mapper.core;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.lang.management.MemoryPoolMXBean;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -204,7 +205,7 @@ class GraalVMContextMemoryMeasurementTest {
     /** {@code invalidateTenantPool} is private (it is part of rotation/removal); call it as they do. */
     private static void invalidatePool(GraalVMContextService service) {
         try {
-            java.lang.reflect.Method method =
+            Method method =
                     GraalVMContextService.class.getDeclaredMethod("invalidateTenantPool", String.class);
             method.setAccessible(true);
             method.invoke(service, TENANT);

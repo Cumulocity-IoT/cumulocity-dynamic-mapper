@@ -47,7 +47,15 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+
+import com.hivemq.client.mqtt.exceptions.ConnectionClosedException;
+import com.hivemq.client.mqtt.exceptions.ConnectionFailedException;
+import com.hivemq.client.mqtt.exceptions.MqttClientStateException;
+import com.hivemq.client.mqtt.exceptions.MqttSessionExpiredException;
+
+import dynamic.mapper.model.API;
 
 /**
  * Abstract base class for MQTT connector clients.
@@ -172,7 +180,7 @@ public abstract class AMQTTClient extends AConnectorClient {
             mqttSslConfig = MqttClientSslConfig.builder()
                     .trustManagerFactory(tmf)
                     .protocols(DEFAULT_TLS_PROTOCOLS)
-                    .handshakeTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+                    .handshakeTimeout(30, TimeUnit.SECONDS)
                     .hostnameVerifier(createHostnameVerifier())
                     .build();
 
@@ -430,10 +438,10 @@ public abstract class AMQTTClient extends AConnectorClient {
     protected boolean isBrokerUnavailable(Throwable error) {
         Throwable current = error;
         for (int depth = 0; current != null && depth < 10; depth++) {
-            if (current instanceof com.hivemq.client.mqtt.exceptions.MqttClientStateException
-                    || current instanceof com.hivemq.client.mqtt.exceptions.ConnectionClosedException
-                    || current instanceof com.hivemq.client.mqtt.exceptions.ConnectionFailedException
-                    || current instanceof com.hivemq.client.mqtt.exceptions.MqttSessionExpiredException) {
+            if (current instanceof MqttClientStateException
+                    || current instanceof ConnectionClosedException
+                    || current instanceof ConnectionFailedException
+                    || current instanceof MqttSessionExpiredException) {
                 return true;
             }
             if (current.getCause() == current) {
@@ -445,10 +453,10 @@ public abstract class AMQTTClient extends AConnectorClient {
     }
 
     @Override
-    public boolean supportsRequestAPI(dynamic.mapper.model.API api) {
+    public boolean supportsRequestAPI(API api) {
         // MQTT brokers publish to topics — they cannot route to Cumulocity REST microservice
         // endpoints. CUSTOM requests must be sent via C8YAgent.createMEAO instead.
-        return !dynamic.mapper.model.API.CUSTOM.equals(api);
+        return !API.CUSTOM.equals(api);
     }
 
     @Override

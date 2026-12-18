@@ -22,6 +22,7 @@
 package dynamic.mapper.processor;
 
 import java.util.Map;
+import java.util.function.BiPredicate;
 
 import dynamic.mapper.model.extension.Extension;
 import dynamic.mapper.model.extension.ExtensionEntry;
@@ -32,6 +33,7 @@ import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.processor.runtime.RoutingContext;
 import dynamic.mapper.core.ExtensionInboundRegistry;
 import dynamic.mapper.mapping.MappingService;
+import dynamic.mapper.processor.inbound.MessageDeduplicationService;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -59,8 +61,8 @@ public abstract class AbstractExtensibleProcessor<T> extends CommonProcessor {
      * {@code context.isDuplicate} and the {@code $isDuplicate} filter function. Null where nothing may be recorded
      * (a test run) or no service is wired in.
      */
-    protected java.util.function.BiPredicate<String, Integer> duplicateCheck(
-            dynamic.mapper.processor.inbound.MessageDeduplicationService deduplication, ProcessingContext<?> context,
+    protected BiPredicate<String, Integer> duplicateCheck(
+            MessageDeduplicationService deduplication, ProcessingContext<?> context,
             String tenant, boolean isolateState) {
         if (isolateState || deduplication == null) {
             return null;

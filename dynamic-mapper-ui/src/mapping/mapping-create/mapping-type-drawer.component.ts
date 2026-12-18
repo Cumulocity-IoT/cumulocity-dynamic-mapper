@@ -73,6 +73,9 @@ type SelectValue = string | { value?: string; label?: string } | null | undefine
   selector: 'd11r-mapping-type-drawer',
   host: { class: 'flex-grow d-col fit-h' },
   templateUrl: './mapping-type-drawer.component.html',
+  // Keeps the form readable on wide screens: full-width dropdowns are hard to scan and leave the
+  // rest of the card empty.
+  styles: ['.d11r-mapping-type-form { max-width: 760px; margin-inline: auto; }'],
   encapsulation: ViewEncapsulation.None,
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,

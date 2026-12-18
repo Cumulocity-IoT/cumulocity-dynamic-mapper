@@ -113,10 +113,12 @@ bash run-tests.sh --cleanup-only -y     # no prompt
 ```
 
 It deletes, by name: mappings `test-*`, devices `test-*` / `dmtest-*`, trusted
-certificates `dmtest*`, and the connectors the tests create, matched by identifier
+certificates `dmtest*`, device groups `dmtest-*` (and a legacy `auto-group` only if its id is recorded in the state file), the group-test state
+file `tmp/dm-test-III-state.env`, and the connectors the tests create, matched by identifier
 (`test-*`, `testc8ymqttservice*`, `testrestpolling*`, `testwebhook*`). A connector you
 configured yourself is only touched if its identifier starts with one of those prefixes.
-Device groups are **not** swept — their names are too generic; remove them by hand.
+The group test now creates `dmtest-auto-group`; a group of yours that is called `auto-group`
+is never matched, only the legacy one recorded in the state file.
 
 `test-cumulocity-mqtt-service` deletes every existing `CUMULOCITY_MQTT_SERVICE_PULSAR`
 connector (the type is a singleton). If one exists that the test did not create, the test

@@ -88,10 +88,21 @@ same tenant credentials.
 The `action` field controls the HTTP method: `"create"` → POST, `"update"` → PUT, `"patch"` → PATCH, `"delete"` →
 DELETE.
 
+**Testing.** A Dry Run shows the request without calling the microservice. A Live Test calls it, with the data of
+the test payload, and shows the answer as the response. An outbound Live Test needs no connector for a custom route.
+The Service logs name the route: `Generated 1 requests from flow result (custom route: POST /service/...)` and,
+when it is called, `Custom route called (1/1): POST /service/...`.
+
 :::important Important: `targetPath` restriction
 `targetPath` must always begin with `/service/`. The mapper enforces this at runtime and throws a
 `ProcessingException` for any other path. This ensures only microservices subscribed to the same Cumulocity tenant
 can be called.
+:::
+
+:::caution Caution: do not set `topic` and `targetPath` together
+An object that has a `topic` property is treated as a message for a broker, and `targetPath` is then ignored. If
+that object also has `cumulocityType: "custom"`, its `topic` is used as the service path instead, and it must
+start with `/service/` as well. To forward to a microservice, return `targetPath` and no `topic`.
 :::
 
 #### Return object properties for custom routing {#custom-routing-properties}
@@ -101,7 +112,7 @@ can be called.
 | `cumulocityType` | Yes | Must be `"custom"` to activate microservice routing. |
 | `action` | Yes | `"create"` → POST, `"update"` → PUT, `"patch"` → PATCH, `"delete"` → DELETE. |
 | `targetPath` | Yes | Path of the tenant microservice, e.g. `/service/my-processor/ingest`. Must start with `/service/`. |
-| `payload` | Yes* | JSON body sent to the microservice. Can be omitted for `"delete"` if no body is needed. |
+| `payload` | Yes* | JSON body sent to the microservice. For `"delete"` it can be omitted; the request body is then the JSON value `null`. |
 
 #### Inbound example: measurement and microservice forwarding {#custom-routing-inbound}
 
@@ -173,5 +184,8 @@ function onMessage(msg, context) {
 - No device identity resolution is performed for `cumulocityType: "custom"` objects. The `externalSource` property
   is ignored.
 - Custom routing works for both **inbound** and **outbound** Smart Functions.
-- The `topic` override (dynamic publish topic) applies only to **outbound** Smart Functions and requires an active
+- Custom routing also works in [Java extensions](/c8y-pkg-dynamic-mapper/introduction/javaextension#custom-routing).
+  The rules are the same, but the objects differ: an inbound extension returns a `CumulocityObject` with
+  `targetPath`, and an outbound extension returns a `DeviceMessage` with the service path as its `topic`.
+- The `topic` override (dynamic publish topic) applies only to **outbound** mappings and requires an active
   broker connection.

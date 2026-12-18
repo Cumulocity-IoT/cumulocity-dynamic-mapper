@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
@@ -206,7 +207,7 @@ public class DeviceToClientRegistry {
         Map<String, String> pending = pendingChanges(tenant);
         synchronized (pending) {
             persisted.forEach((deviceId, clientId) -> {
-                if (pending.containsKey(deviceId) && java.util.Objects.equals(pending.get(deviceId), clientId)) {
+                if (pending.containsKey(deviceId) && Objects.equals(pending.get(deviceId), clientId)) {
                     pending.remove(deviceId);
                 }
             });
