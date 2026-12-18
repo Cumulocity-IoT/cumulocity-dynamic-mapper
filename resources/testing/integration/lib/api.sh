@@ -67,7 +67,12 @@ dm_send_measurement() {     # <device_id> <temp_value> [unit=C]
 _dm_c8y_api() {
     local _i _rc=0 _errf _inf=""
     _errf=$(mktemp)
-    if [ ! -t 0 ]; then _inf=$(mktemp); cat > "$_inf"; fi
+    # Buffer stdin ONLY when a body is piped in (a FIFO). Callers pass </dev/null on purpose:
+    # go-c8y-cli treats any other non-terminal stdin (a pipe, or a regular temp file) as
+    # "pipeline mode" and then returns no output for calls without --data. Copying /dev/null
+    # into a temp file made every GET come back empty, so all tests skipped with
+    # "No enabled MQTT connector".
+    if [ -p /dev/stdin ]; then _inf=$(mktemp); cat > "$_inf"; fi
     for _i in 1 2 3; do
         if [ -n "$_inf" ]; then c8y api "$@" < "$_inf" 2>"$_errf"; else c8y api "$@" 2>"$_errf"; fi
         _rc=$?
