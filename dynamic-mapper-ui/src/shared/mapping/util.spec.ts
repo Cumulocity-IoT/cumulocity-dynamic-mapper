@@ -946,7 +946,8 @@ describe('ensureEsmExport', () => {
   it('removes a redundant list export when a direct export exists, keeping siblings', () => {
     const code = 'export function onMessage(m) { return []; }\nfunction helper() {}\nexport { onMessage, helper };\n';
     const result = ensureEsmExport(code, 'onMessage');
-    expect(result.match(/\bonMessage\b/g)?.length).toBe(2);
+    expect(result.match(/\bonMessage\b/g)?.length).toBe(1);
+    expect(result).toContain('export function onMessage');
     expect(result).toContain('export { helper };');
   });
 
