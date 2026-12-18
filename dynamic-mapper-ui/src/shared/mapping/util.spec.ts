@@ -22,6 +22,7 @@ import { FormControl, FormGroup } from '@angular/forms';
 import {
   applyCodeTemplateSample,
   ensureEsmExport,
+  hasEsmExport,
   deriveSampleTopicFromTopic,
   isWildcardTopic,
   normalizeTopic,
@@ -940,6 +941,20 @@ describe('ensureEsmExport', () => {
     const result = ensureEsmExport(code, 'onMessage');
     expect(result.match(/export\s*\{/g)?.length).toBe(1);
     expect(result).toContain('export { onMessage };');
+  });
+
+  it('removes a redundant list export when a direct export exists, keeping siblings', () => {
+    const code = 'export function onMessage(m) { return []; }\nfunction helper() {}\nexport { onMessage, helper };\n';
+    const result = ensureEsmExport(code, 'onMessage');
+    expect(result.match(/\bonMessage\b/g)?.length).toBe(2);
+    expect(result).toContain('export { helper };');
+  });
+
+  it('does not accept aliases to other names or default exports as the onMessage export', () => {
+    expect(hasEsmExport('function f() {}\nexport { onMessage as other };\n', 'onMessage')).toBe(false);
+    expect(hasEsmExport('export default function onMessage() {}\n', 'onMessage')).toBe(false);
+    expect(hasEsmExport('function run() {}\nexport { run as onMessage };\n', 'onMessage')).toBe(true);
+    expect(ensureEsmExport('export default function onMessage() {}\n', 'onMessage')).toContain('export { onMessage };');
   });
 
   it('leaves an export of other names alone', () => {

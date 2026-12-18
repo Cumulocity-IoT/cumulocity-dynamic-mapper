@@ -13,18 +13,16 @@ dm_create_device() {    # <name> <type>
     local _name=$1 _type=$2 _json
     # </dev/null prevents go-c8y-cli from entering pipeline mode when stdin is a
     # closed pipe (happens when called from run-tests.sh's while-read loop).
-    # A failed create (TLS timeout, expired session) used to be swallowed and the test went on
-    # with an empty device id ("Created device: x (id=)"). Retry, then fail loudly.
-    local _try
+    # A failed create used to be swallowed and the test went on with an empty device id
+    # ("Created device: x (id=)"), so fail loudly. Do NOT retry here: a create whose response was
+    # lost may already have created the device, and a retry would leave a second device with the
+    # same name that cleanup never learns about. Failures before the request is sent are already
+    # retried by the c8y() wrapper below.
     _DM_LAST_DEVICE_ID=""
-    for _try in 1 2 3; do
-        _json=$(c8y devices create --name "$_name" --type "$_type" \
-            --force --output json </dev/null 2>/dev/null || true)
-        _DM_LAST_DEVICE_ID=$(printf '%s' "$_json" | jq -r '.id // empty' 2>/dev/null || printf '')
-        [ -n "$_DM_LAST_DEVICE_ID" ] && break
-        [ "$_try" -lt 3 ] && sleep 3
-    done
-    [ -n "$_DM_LAST_DEVICE_ID" ] || dm_error "Could not create device '${_name}' (3 attempts)"
+    _json=$(c8y devices create --name "$_name" --type "$_type" \
+        --force --output json </dev/null 2>/dev/null || true)
+    _DM_LAST_DEVICE_ID=$(printf '%s' "$_json" | jq -r '.id // empty' 2>/dev/null || printf '')
+    [ -n "$_DM_LAST_DEVICE_ID" ] || dm_error "Could not create device '${_name}' (the create may or may not have reached Cumulocity; check for a stray device named '${_name}')"
     _DM_LAST_DEVICE_NAME=$(printf '%s' "$_json" | jq -r '.name // empty' 2>/dev/null || printf "$_name")
     dm_info "Created device: ${_DM_LAST_DEVICE_NAME:-$_name} (id=$_DM_LAST_DEVICE_ID)"
 }
@@ -72,8 +70,13 @@ c8y() {
     _errf=$(mktemp)
     if [ -p /dev/stdin ]; then _inf=$(mktemp); cat > "$_inf"; fi
     for _i in 1 2 3; do
-        if [ -n "$_inf" ]; then command c8y "$@" < "$_inf" 2>"$_errf"; else command c8y "$@" 2>"$_errf"; fi
-        _rc=$?
+        # Capture the status conditionally: a bare failing command would exit a caller running
+        # under `set -e` before the retry and the temp-file cleanup below.
+        if [ -n "$_inf" ]; then
+            if command c8y "$@" < "$_inf" 2>"$_errf"; then _rc=0; else _rc=$?; fi
+        else
+            if command c8y "$@" 2>"$_errf"; then _rc=0; else _rc=$?; fi
+        fi
         [ "$_rc" -eq 0 ] && break
         grep -qE 'TLS handshake timeout|dial tcp|connection refused|no such host' "$_errf" || break
         [ "$_i" -lt 3 ] && sleep 3

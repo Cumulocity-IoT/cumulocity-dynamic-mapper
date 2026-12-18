@@ -24,13 +24,18 @@ The endpoint serializes runs per tenant and clears the mock identity/inventory c
 run, so it measures one cold in-process pipeline pass. Concurrency would only measure lock
 contention, so there is none here. For concurrent, end-to-end throughput use ../mqtt/loadTest_04.py.
 """
-import argparse, base64, http.client, json, math, os, statistics, subprocess, sys, time
+import argparse, base64, http.client, json, math, os, re, statistics, subprocess, sys, time
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "../../../.."))
 ENDPOINT = "/test/mapping"
+
+
+def safe_label(label):
+    """Filename-safe form of a label (a branch such as fix/latency must not create a sub-directory)."""
+    return re.sub(r"[^A-Za-z0-9._-]+", "_", label).strip("._") or "run"
 
 
 def sh(cmd, **kw):
@@ -86,6 +91,7 @@ class Client:
         u = urlparse(base)
         self.cls = http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection
         self.host, self.port = u.hostname, u.port
+        self.prefix = u.path.rstrip("/")  # keep a context path in MAPPER_URL, e.g. https://host/service/dynamic-mapper-service
         self.headers = {"accept": "application/json", "content-type": "application/json", "Authorization": auth}
         self.conn = None
 
@@ -95,7 +101,7 @@ class Client:
                 if self.conn is None:
                     self.conn = self.cls(self.host, self.port, timeout=120)
                 t0 = time.perf_counter()
-                self.conn.request("POST", ENDPOINT, body=body, headers=self.headers)
+                self.conn.request("POST", self.prefix + ENDPOINT, body=body, headers=self.headers)
                 r = self.conn.getresponse()
                 data = r.read()
                 return r.status, data, (time.perf_counter() - t0) * 1000
@@ -158,7 +164,7 @@ class ScenarioError(Exception):
     pass
 
 
-def run_scenario(client, name, body, warmup, iters, rounds, pid, jfr_dir, label):
+def run_scenario(client, name, body, warmup, iters, rounds, pid, jfr_dir, label, want=None, allow_empty=False):
     print(f"\n== {name}  (warmup {warmup}, {rounds} x {iters})")
     expected = None
     for i in range(warmup):
@@ -178,12 +184,17 @@ def run_scenario(client, name, body, warmup, iters, rounds, pid, jfr_dir, label)
         ok, expected, why = check(st, data)
         if not ok:
             raise ScenarioError(f"ERROR: {why}")
+    if want is not None and expected != want:
+        raise ScenarioError(f"ERROR: expected {want} generated request(s) per message, the mapping produced {expected}")
+    if expected == 0 and not allow_empty:
+        raise ScenarioError("ERROR: the mapping generated 0 requests, so it did no work (a broken mapping looks like this). "
+                            "Pass --allow-empty if that is the intended result for this scenario.")
     print(f"   expected result: {expected} request(s) per message")
 
     res = {"expected_requests": expected, "rounds": [], "heap_mb_before": None, "heap_mb_after": None, "jfr": None}
     if pid:
         res["heap_mb_before"] = heap_used_mb(pid)
-        res["jfr"] = os.path.join(jfr_dir, f"{label}-{name}.jfr")
+        res["jfr"] = os.path.join(jfr_dir, f"{safe_label(label)}-{name}.jfr")
         jcmd(pid, "JFR.start", "name=bench", "settings=profile", f"filename={res['jfr']}")
     all_lat, bad, reasons = [], 0, {}
     cpu0 = cpu_seconds(pid) if pid else None
@@ -232,7 +243,7 @@ def cmd_run(a):
     base = os.environ.get("MAPPER_URL", "http://localhost:8080")
     client = Client(base, auth_header())
     meta = {
-        "label": a.label, "time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "label": a.label, "label_file": safe_label(a.label), "time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "git_sha": sh(["git", "-C", ROOT, "rev-parse", "--short", "HEAD"]),
         "git_dirty": bool(sh(["git", "-C", ROOT, "status", "--porcelain", "--untracked-files=no"])),
         "git_branch": sh(["git", "-C", ROOT, "rev-parse", "--abbrev-ref", "HEAD"]),
@@ -248,6 +259,12 @@ def cmd_run(a):
         print(f"Measuring idle CPU for {a.idle_seconds}s (no traffic) ...")
         meta["idle_cpu_pct"] = idle_cpu_pct(pid, a.idle_seconds)
         print(f"   idle CPU: {meta['idle_cpu_pct']}% of one core")
+    expect = {}
+    for item in a.expect:
+        k, _, v = item.partition("=")
+        if not v.isdigit():
+            sys.exit(f"ERROR: --expect wants NAME=COUNT, got {item!r}")
+        expect[k] = int(v)
     scenarios = {}
     for f in a.requests:
         path = f if os.path.isabs(f) else os.path.join(HERE, f)
@@ -260,12 +277,13 @@ def cmd_run(a):
         meta.setdefault("mappings", {})[os.path.basename(path)] = f"{m.get('direction')}/{m.get('transformationType')}"
         sname = os.path.basename(path)
         try:
-            scenarios[sname] = run_scenario(client, sname, body, a.warmup, a.iterations, a.rounds, pid, out_dir, a.label)
+            scenarios[sname] = run_scenario(client, sname, body, a.warmup, a.iterations, a.rounds, pid, out_dir, a.label,
+                                       expect.get(sname), a.allow_empty)
         except ScenarioError as ex:
             print(f"   SKIPPED: {ex}")
             scenarios[sname] = {"error": str(ex), "failed": 1}
     result = {"meta": meta, "scenarios": scenarios}
-    out = os.path.join(out_dir, f"{a.label}.json")
+    out = os.path.join(out_dir, f"{safe_label(a.label)}.json")
     with open(out, "w") as fh:
         json.dump(result, fh, indent=2)
     print(f"\nResult written: {out}")
@@ -291,6 +309,28 @@ def cmd_compare(a):
         print("note: run parameters or CPU count differ; treat the comparison with care")
     if bm.get("idle_cpu_pct") is not None and cm.get("idle_cpu_pct") is not None:
         print(f"idle CPU (no traffic, % of one core): baseline={bm['idle_cpu_pct']}  candidate={cm['idle_cpu_pct']}")
+    # Latency of a failed, missing or differently-sized run says nothing: refuse to compare those.
+    problems = []
+    if not b["scenarios"] or not c["scenarios"]:
+        problems.append("a result file has no scenarios")
+    if set(b["scenarios"]) != set(c["scenarios"]):
+        problems.append(f"scenario sets differ: baseline-only={sorted(set(b['scenarios']) - set(c['scenarios']))}, "
+                        f"candidate-only={sorted(set(c['scenarios']) - set(b['scenarios']))}")
+    for name in sorted(set(b["scenarios"]) & set(c["scenarios"])):
+        bs, cs = b["scenarios"][name], c["scenarios"][name]
+        for tag, sc in (("baseline", bs), ("candidate", cs)):
+            if "error" in sc:
+                problems.append(f"{name}: scenario failed in the {tag} run")
+            elif sc.get("failed"):
+                problems.append(f"{name}: {sc['failed']} invalid response(s) in the {tag} run")
+        if "error" not in bs and "error" not in cs and bs.get("expected_requests") != cs.get("expected_requests"):
+            problems.append(f"{name}: generated requests per message differ "
+                            f"({bs.get('expected_requests')} vs {cs.get('expected_requests')}), so the runs did different work")
+    if problems:
+        print("ERROR: cannot compare these runs:")
+        for p in problems:
+            print("  - " + p)
+        return 2
     print(f"\n{'scenario':34}{'metric':8}{'baseline':>10}{'candidate':>11}{'delta':>9}")
     regress = False
     for name, cs in c["scenarios"].items():
@@ -334,6 +374,9 @@ def main():
     r.add_argument("--label", default=datetime.now().strftime("run-%Y%m%d-%H%M%S"))
     r.add_argument("--pid", type=int, help="service PID: enables JFR + heap-after-GC capture")
     r.add_argument("--idle-seconds", type=int, default=0, help="with --pid: first measure CPU of the idle service for this long")
+    r.add_argument("--expect", action="append", default=[], metavar="FILE=N",
+                   help="exact number of generated requests per message for a scenario file; a mismatch rejects the scenario (repeatable)")
+    r.add_argument("--allow-empty", action="store_true", help="accept a scenario that generates 0 requests")
     r.add_argument("--out-dir", default=os.path.join(HERE, "results"))
     r.set_defaults(fn=cmd_run)
     c = sub.add_parser("compare", help="compare two result files; exit 1 on regression")

@@ -31,6 +31,19 @@ if [ -z "${JAR}" ]; then
 fi
 echo "JAR: ${JAR}"
 
+# Private PID hand-off: the machine-wide default file can be overwritten by another profiler launch,
+# which would make this script stop the other run's JVM.
+export DM_PID_FILE="$(mktemp "${TMPDIR:-/tmp}/dm-profiler-pid.XXXXXX")"
+LAUNCHER=""
+cleanup() {
+    local pid
+    pid=$(cat "${DM_PID_FILE}" 2>/dev/null)
+    [ -n "${pid}" ] && kill "${pid}" 2>/dev/null
+    [ -n "${LAUNCHER}" ] && { kill "${LAUNCHER}" 2>/dev/null; wait "${LAUNCHER}" 2>/dev/null; }
+    rm -f "${DM_PID_FILE}"
+}
+trap cleanup EXIT   # stops only this run's JVM, also after a startup timeout or Ctrl-C
+
 SERVICE_JAR="${JAR}" "${DIR}/test-dynamic-mapper.sh" > "${LOG}" 2>&1 &
 LAUNCHER=$!
 echo "Waiting for the service (log: ${LOG}) ..."
@@ -39,14 +52,15 @@ for i in $(seq 1 120); do
     kill -0 "${LAUNCHER}" 2>/dev/null || { echo "service exited, see ${LOG}"; exit 1; }
     sleep 2
 done
-grep -q -E 'Started .* in [0-9.]+ seconds' "${LOG}" || { echo "service did not start in time, see ${LOG}"; kill "${LAUNCHER}"; exit 1; }
+grep -q -E 'Started .* in [0-9.]+ seconds' "${LOG}" || { echo "service did not start in time, see ${LOG}"; exit 1; }
 sleep 30   # tenant initialisation and JIT settling after startup, so idle CPU is not startup noise
 
 "${DIR}/regression-suite.sh" "${LABEL}" -w 2000 -n 2000
 RC=$?
 
-PID=$(cat /tmp/dynamic-mapper-profiler.pid 2>/dev/null)
-[ -n "${PID}" ] && kill "${PID}" 2>/dev/null
-wait "${LAUNCHER}" 2>/dev/null
-echo "Done (exit ${RC}). Compare: python3 bench.py compare results/v6.5.2.json results/${LABEL}.json"
+cleanup
+trap - EXIT
+SAFE_LABEL=$(printf '%s' "${LABEL}" | sed -E 's/[^A-Za-z0-9._-]+/_/g; s/^[._]+//; s/[._]+$//')
+RESULT="results/${SAFE_LABEL:-run}.json"
+echo "Done (exit ${RC}). Result: ${DIR}/${RESULT}. Compare: python3 bench.py compare results/v6.5.2.json ${RESULT}"
 exit ${RC}

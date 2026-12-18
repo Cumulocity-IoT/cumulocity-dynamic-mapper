@@ -8,7 +8,10 @@ describe('checkVersionCompatibility', () => {
 
   it('detects an outdated microservice', () => {
     expect(checkVersionCompatibility('6.6.2', '6.1.2')).toBe('backend-outdated');
-    expect(checkVersionCompatibility('6.6.2', undefined)).toBe('backend-outdated');
+  });
+
+  it('treats a missing backend version as unverified, not incompatible', () => {
+    expect(checkVersionCompatibility('6.6.4', undefined)).toBe('unknown');
   });
 
   it('flags a patch difference as a mild mismatch', () => {

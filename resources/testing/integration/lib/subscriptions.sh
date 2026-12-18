@@ -12,9 +12,14 @@ _DM_LAST_SUB_COUNT=0
 dm_count_subscriptions() {  # <device_id>
     # Raw REST via dm_device_subscriptions_json: the c8y CLI list rendering (array vs. NDJSON vs.
     # bare object) made the count come out as 0 whenever a device had more than one subscription.
+    # A failed read sets the count to -1 and returns 1, so "could not read" never looks like "no
+    # subscriptions" to the absence assertions and waits below.
     local _subs
-    _subs=$(dm_device_subscriptions_json "$1")
-    _DM_LAST_SUB_COUNT=$(printf '%s' "$_subs" | jq -r 'length' 2>/dev/null || printf '0')
+    if ! _subs=$(dm_device_subscriptions_json "$1"); then
+        _DM_LAST_SUB_COUNT=-1
+        return 1
+    fi
+    _DM_LAST_SUB_COUNT=$(printf '%s' "$_subs" | jq -r 'length' 2>/dev/null || printf -- '-1')
     printf '%s' "$_subs"
 }
 
@@ -35,13 +40,13 @@ dm_show_subscriptions() {   # <device_id>
 
 # Assert that at least one notification2 subscription exists for <device_id>.
 dm_assert_has_subscription() {  # <label> <device_id>
-    dm_count_subscriptions "$2" >/dev/null
+    dm_count_subscriptions "$2" >/dev/null || true
     dm_assert_gt "$1" "$_DM_LAST_SUB_COUNT" "0"
 }
 
 # Assert that NO notification2 subscription exists for <device_id>.
 dm_assert_no_subscription() {   # <label> <device_id>
-    dm_count_subscriptions "$2" >/dev/null
+    dm_count_subscriptions "$2" >/dev/null || true
     dm_assert_eq_zero "$1" "$_DM_LAST_SUB_COUNT"
 }
 
@@ -49,14 +54,14 @@ dm_assert_no_subscription() {   # <label> <device_id>
 dm_wait_for_subscription_present() {  # <device_id> [timeout_secs=30] [interval_secs=1]
     local _device=$1 _timeout=${2:-30} _interval=${3:-1} _elapsed=0
     while [ "$_elapsed" -lt "$_timeout" ]; do
-        dm_count_subscriptions "$_device" >/dev/null
+        dm_count_subscriptions "$_device" >/dev/null || true
         if [ "${_DM_LAST_SUB_COUNT:-0}" -gt 0 ]; then
             return 0
         fi
         sleep "$_interval"
         _elapsed=$((_elapsed + _interval))
     done
-    dm_count_subscriptions "$_device" >/dev/null
+    dm_count_subscriptions "$_device" >/dev/null || true
     return 1
 }
 
@@ -71,14 +76,14 @@ dm_cache_size() {   # <cache_id>
 dm_wait_for_subscription_absent() {  # <device_id> [timeout_secs=30] [interval_secs=1]
     local _device=$1 _timeout=${2:-30} _interval=${3:-1} _elapsed=0
     while [ "$_elapsed" -lt "$_timeout" ]; do
-        dm_count_subscriptions "$_device" >/dev/null
+        dm_count_subscriptions "$_device" >/dev/null || true
         if [ "${_DM_LAST_SUB_COUNT:-0}" -eq 0 ]; then
             return 0
         fi
         sleep "$_interval"
         _elapsed=$((_elapsed + _interval))
     done
-    dm_count_subscriptions "$_device" >/dev/null
+    dm_count_subscriptions "$_device" >/dev/null || true
     return 1
 }
 

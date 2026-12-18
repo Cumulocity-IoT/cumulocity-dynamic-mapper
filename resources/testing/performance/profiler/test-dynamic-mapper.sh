@@ -13,6 +13,7 @@
 #                             LOG_LEVEL=DEBUG only when you need those lines.
 #   EXTRA_JVM_ARGS          - extra JVM flags, e.g. "-Dlogging.level.dynamic.mapper.core.mock=WARN"
 #   SERVICE_JAR             - run another build's JAR with these flags
+#   DM_PID_FILE             - where to write the service PID (default /tmp/dynamic-mapper-profiler.pid)
 #   ASYNC_PROFILER_JAR      - path to libasyncProfiler.so for flame-graph capture
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -192,6 +193,6 @@ echo ""
 
 SERVICE_PID=$!
 echo "Service PID: ${SERVICE_PID}"
-echo "${SERVICE_PID}" > /tmp/dynamic-mapper-profiler.pid   # read by regression-suite.sh
+echo "${SERVICE_PID}" > "${DM_PID_FILE:-/tmp/dynamic-mapper-profiler.pid}"   # read by regression-suite.sh; measure-ref.sh sets a private DM_PID_FILE
 echo "(bench.py --pid ${SERVICE_PID} starts/stops JFR itself; manual: jcmd ${SERVICE_PID} JFR.start settings=profile filename=/tmp/flight_${TIMESTAMP}.jfr)"
 wait "${SERVICE_PID}"

@@ -132,8 +132,7 @@ public class C8YAgent implements ImportBeanDefinitionRegistrar, InventoryEnrichm
 
     private Timer c8yRequestTimer = Timer.builder("dynmapper_c8y_request_processing_time")
             .description("C8Y Request Processing time")
-            // TEMP perf test: histogram disabled, re-enable after the CPU comparison
-            // .publishPercentileHistogram()
+            .publishPercentileHistogram()
             .register(Metrics.globalRegistry);
 
     public C8YAgent(

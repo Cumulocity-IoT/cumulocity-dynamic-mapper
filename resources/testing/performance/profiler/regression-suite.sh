@@ -6,7 +6,8 @@
 # capture JFR and heap-after-GC.
 DIR="$(cd "$(dirname "$0")" && pwd)"
 LABEL="${1:?label required, e.g. a branch or commit name}"; shift
-[ -z "${PID}" ] && [ -f /tmp/dynamic-mapper-profiler.pid ] && PID=$(cat /tmp/dynamic-mapper-profiler.pid)
+PID_FILE="${DM_PID_FILE:-/tmp/dynamic-mapper-profiler.pid}"
+[ -z "${PID}" ] && [ -f "${PID_FILE}" ] && PID=$(cat "${PID_FILE}")
 kill -0 "${PID:-0}" 2>/dev/null || PID=""
 # The outbound fixture is not part of the default set: its embedded decoder passes an object to
 # context.logMessage(), which fails on Smart Function contexts. Add it with INCLUDE_OUTBOUND=1.

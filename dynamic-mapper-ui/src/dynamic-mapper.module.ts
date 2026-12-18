@@ -93,7 +93,7 @@ export class DynamicMapperModule {
           type: 'warning',
           timeout: 0,
           text: gettext('The Dynamic Mapper microservice is outdated and not compatible with the UI. Update the microservice to the UI version.'),
-          detailedData: `UI: ${uiVersion}, microservice: ${backendVersion ?? 'unknown (older than 6.6.5)'}`
+          detailedData: `UI: ${uiVersion}, microservice: ${backendVersion}`
         });
       } else if (result === 'patch-mismatch') {
         alert.add({

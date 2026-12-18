@@ -5,7 +5,7 @@
 # Steps:
 #   1. Load state from test-case-III (group ID, device ID)
 #   2. Confirm that a notification subscription exists for the device
-#   3. Remove the device from the group "auto-group"
+#   3. Remove the device from the group "dmtest-auto-group"
 #   4. Wait for the dynamic mapper to react
 #   5. Verify the device is no longer assigned to the group and the group subscription still exists
 #
