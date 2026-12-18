@@ -147,6 +147,12 @@
               title="{{ 'Update Filter Execution Mapping' | translate }}" [disabled]="!selectedPathFilterFilterMapping">
               <i c8yIcon="filter"></i>Update Filter Execution Mapping
             </button>
+            <button type="button" name="insertFilterPath" class="btn btn-default btn-sm m-b-4 m-t-8 m-l-8"
+              data-cy="dm-mapping-template-insert-filter-path" (click)="onInsertFilterPath()" translate
+              title="{{ 'Insert the selected path at the cursor of the filter expression' | translate }}"
+              [disabled]="!selectedPathFilterFilterMapping">
+              <i c8yIcon="indent"></i>Insert path at cursor
+            </button>
           </div>
           <formly-form [form]="filterFormly()" [fields]="filterFormlyFields()" [model]="filterModel"></formly-form>
           <!-- Same preview as the substitution step: the result in monospace, its type as a tag beside it. -->

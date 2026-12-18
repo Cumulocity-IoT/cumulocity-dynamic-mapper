@@ -85,6 +85,9 @@ msgstr ""
 msgid "<i c8yicon=\"filter\"></i>Update Filter Execution Mapping"
 msgstr ""
 
+msgid "<i c8yicon=\"indent\"></i>Insert path at cursor"
+msgstr ""
+
 msgid "1 mapping still uses this extension:"
 msgstr ""
 
@@ -1429,6 +1432,9 @@ msgstr ""
 msgid ""
 "INFO stores the processing steps, including message payloads. WARN stores warnings and\n"
 "                      errors only."
+msgstr ""
+
+msgid "Insert the selected path at the cursor of the filter expression"
 msgstr ""
 
 msgid "Install sample mapping"

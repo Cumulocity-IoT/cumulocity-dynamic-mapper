@@ -46,6 +46,7 @@ const MAX_HEIGHT = 150;
  * - `readonly: true`: shows the expression without letting the user change it.
  * - `readonlyMessage`: shown instead of Monaco's own message when the user tries to edit a read-only field.
  * - `templateProvider: () => unknown`: returns the JSON template whose keys are offered as path completion.
+ * - `editorReady: (editor) => void`: called once with the Monaco editor, e.g. to insert text at the cursor.
  */
 @Component({
   selector: 'd11r-formly-field-d11r-jsonata-input',
@@ -213,6 +214,7 @@ export class JsonataInputTypeComponent extends FieldType implements OnInit, OnDe
     showControlValue();
     applyReadOnly();
     validate();
+    (this.props['editorReady'] as ((e: Monaco.editor.IStandaloneCodeEditor) => void) | undefined)?.(editor);
 
     const controlSubscription = control.valueChanges.subscribe(() => {
       showControlValue();

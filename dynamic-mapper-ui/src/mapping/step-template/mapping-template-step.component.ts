@@ -131,6 +131,8 @@ export class MappingTemplateStepComponent implements OnDestroy {
   /** Why the user's last edit of the source template is not accepted; drives the warning below the editors. */
   sourceIssues: TemplateIssues = NO_TEMPLATE_ISSUES;
   selectedPathFilterFilterMapping: string;
+  /** The Monaco editor of the filter field, set by the field once it is created. */
+  private filterEditor?: { executeEdits: (...a: any[]) => unknown; getSelection: () => any; focus: () => void };
   /** _IDENTITY_/_TOPIC_LEVEL_/_CONTEXT_DATA_ are only relevant for the Transformation step; hide them here by default. */
   showSourceMetadata = false;
   showTargetMetadata = false;
@@ -238,6 +240,8 @@ export class MappingTemplateStepComponent implements OnDestroy {
       const props = this.filterFormlyFields()?.[0]?.fieldGroup?.[0]?.props;
       if (props) {
         props['templateProvider'] = () => this.getSourceTemplate() ?? this.sourceTemplate();
+        props['editorReady'] = (editor: { executeEdits: (...a: any[]) => unknown; getSelection: () => any; focus: () => void }) =>
+          (this.filterEditor = editor);
       }
     });
 
@@ -427,6 +431,17 @@ export class MappingTemplateStepComponent implements OnDestroy {
   onOverwriteFilterMapping(): void {
     this.filterModel.filterMapping = this.selectedPathFilterFilterMapping;
     this.updateFilterExpressionResult(this.selectedPathFilterFilterMapping);
+  }
+
+  /** Inserts the selected template path at the cursor of the filter expression, replacing a selection. */
+  onInsertFilterPath(): void {
+    const editor = this.filterEditor;
+    const path = this.selectedPathFilterFilterMapping;
+    if (!editor || !path) return;
+    const range = editor.getSelection();
+    if (!range) return;
+    editor.executeEdits('insert-path', [{ range, text: path, forceMoveMarkers: true }]);
+    editor.focus();
   }
 
   async updateFilterExpressionResult(path: string, templateOverride?: Template): Promise<void> {
