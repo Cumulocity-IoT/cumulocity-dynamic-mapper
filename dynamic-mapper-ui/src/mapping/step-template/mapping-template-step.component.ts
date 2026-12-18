@@ -57,6 +57,13 @@ export interface TemplateIssues {
 
 const NO_TEMPLATE_ISSUES: TemplateIssues = { protectedFieldsChanged: false, arrayNeedsSmartFunction: false };
 
+/** The few Monaco editor methods the filter expression editor needs; the range is handed back to Monaco untouched. */
+interface FilterEditor {
+  executeEdits(source: string, edits: { range: unknown; text: string; forceMoveMarkers: boolean }[]): unknown;
+  getSelection(): unknown;
+  focus(): void;
+}
+
 @Component({
   selector: 'd11r-mapping-template-step',
   templateUrl: './mapping-template-step.component.html',
@@ -132,7 +139,7 @@ export class MappingTemplateStepComponent implements OnDestroy {
   sourceIssues: TemplateIssues = NO_TEMPLATE_ISSUES;
   selectedPathFilterFilterMapping: string;
   /** The Monaco editor of the filter field, set by the field once it is created. */
-  private filterEditor?: { executeEdits: (...a: any[]) => unknown; getSelection: () => any; focus: () => void };
+  private filterEditor?: FilterEditor;
   /** _IDENTITY_/_TOPIC_LEVEL_/_CONTEXT_DATA_ are only relevant for the Transformation step; hide them here by default. */
   showSourceMetadata = false;
   showTargetMetadata = false;
@@ -240,7 +247,7 @@ export class MappingTemplateStepComponent implements OnDestroy {
       const props = this.filterFormlyFields()?.[0]?.fieldGroup?.[0]?.props;
       if (props) {
         props['templateProvider'] = () => this.getSourceTemplate() ?? this.sourceTemplate();
-        props['editorReady'] = (editor: { executeEdits: (...a: any[]) => unknown; getSelection: () => any; focus: () => void }) =>
+        props['editorReady'] = (editor: FilterEditor) =>
           (this.filterEditor = editor);
       }
     });
