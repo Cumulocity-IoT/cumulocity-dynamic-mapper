@@ -85,6 +85,24 @@ describe('MappingSubstitutionStepComponent tree link of the expression fields', 
     expect(controls['pathTarget'].markAsPristine).toHaveBeenCalled();
   });
 
+  it('a node picked after the user typed an expression is remembered, not written over the expression', () => {
+    Object.assign(controls['pathSource'], { dirty: true, value: '$substring(' });
+
+    step.onSelectedPathSourceChanged('quality');
+
+    expect(step.pickedSourcePath).toBe('quality');
+    expect(controls['pathSource'].setValue).not.toHaveBeenCalled();
+    expect(step.sourceLinked).toBeFalsy();
+  });
+
+  it('a node picked in an empty typed field still links it', () => {
+    Object.assign(controls['pathSource'], { dirty: true, value: '' });
+
+    step.onSelectedPathSourceChanged('quality');
+
+    expect(controls['pathSource'].setValue).toHaveBeenCalledWith('quality');
+  });
+
   it('typing in a field removes its tint and its node highlight, and leaves the other field alone', () => {
     step.sourceLinked = true;
     step.targetLinked = true;

@@ -20,6 +20,7 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, EventEmitter, inject, OnDestroy, Output, Injector, viewChild, input, effect, untracked } from '@angular/core';
 import { afterNextRenderInZone } from '../../shared/misc/after-render';
 import { FormGroup } from '@angular/forms';
+import { JsonataEditorHandle } from '../../shared/component/jsonata-input/jsonata-editor-handle';
 import { Alert, AlertService, CoreModule } from '@c8y/ngx-components';
 import { gettext } from '@c8y/ngx-components/gettext';
 import { FormlyFieldConfig } from '@ngx-formly/core';
@@ -37,6 +38,7 @@ import {
   StepperConfiguration,
   Template
 } from '../../shared';
+import { pathToJsonata } from '../../shared/component/json-editor/util';
 import {
   checkTransformationType,
   isCodeOrExtensionTransformation,
@@ -56,13 +58,6 @@ export interface TemplateIssues {
 }
 
 const NO_TEMPLATE_ISSUES: TemplateIssues = { protectedFieldsChanged: false, arrayNeedsSmartFunction: false };
-
-/** The few Monaco editor methods the filter expression editor needs; the range is handed back to Monaco untouched. */
-interface FilterEditor {
-  executeEdits(source: string, edits: { range: unknown; text: string; forceMoveMarkers: boolean }[]): unknown;
-  getSelection(): unknown;
-  focus(): void;
-}
 
 @Component({
   selector: 'd11r-mapping-template-step',
@@ -138,8 +133,8 @@ export class MappingTemplateStepComponent implements OnDestroy {
   /** Why the user's last edit of the source template is not accepted; drives the warning below the editors. */
   sourceIssues: TemplateIssues = NO_TEMPLATE_ISSUES;
   selectedPathFilterFilterMapping: string;
-  /** The Monaco editor of the filter field, set by the field once it is created. */
-  private filterEditor?: FilterEditor;
+  /** The Monaco editor of the filter field, handed over by the field once it is created. */
+  private readonly filterEditor = new JsonataEditorHandle();
   /** _IDENTITY_/_TOPIC_LEVEL_/_CONTEXT_DATA_ are only relevant for the Transformation step; hide them here by default. */
   showSourceMetadata = false;
   showTargetMetadata = false;
@@ -247,8 +242,7 @@ export class MappingTemplateStepComponent implements OnDestroy {
       const props = this.filterFormlyFields()?.[0]?.fieldGroup?.[0]?.props;
       if (props) {
         props['templateProvider'] = () => this.getSourceTemplate() ?? this.sourceTemplate();
-        props['editorReady'] = (editor: FilterEditor) =>
-          (this.filterEditor = editor);
+        props['editorReady'] = this.filterEditor.editorReady;
       }
     });
 
@@ -436,19 +430,17 @@ export class MappingTemplateStepComponent implements OnDestroy {
   }
 
   onOverwriteFilterMapping(): void {
-    this.filterModel.filterMapping = this.selectedPathFilterFilterMapping;
-    this.updateFilterExpressionResult(this.selectedPathFilterFilterMapping);
+    const expression = pathToJsonata(this.selectedPathFilterFilterMapping);
+    this.filterModel.filterMapping = expression;
+    this.updateFilterExpressionResult(expression);
   }
 
-  /** Inserts the selected template path at the cursor of the filter expression, replacing a selection. */
+  /**
+   * Inserts the selected template path, as a JSONata path, at the cursor of the filter expression and replaces
+   * a selection. If the user has not clicked into the field yet, the path is appended instead of put in front.
+   */
   onInsertFilterPath(): void {
-    const editor = this.filterEditor;
-    const path = this.selectedPathFilterFilterMapping;
-    if (!editor || !path) return;
-    const range = editor.getSelection();
-    if (!range) return;
-    editor.executeEdits('insert-path', [{ range, text: path, forceMoveMarkers: true }]);
-    editor.focus();
+    this.filterEditor.insert(pathToJsonata(this.selectedPathFilterFilterMapping));
   }
 
   async updateFilterExpressionResult(path: string, templateOverride?: Template): Promise<void> {

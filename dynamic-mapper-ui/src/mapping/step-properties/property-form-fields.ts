@@ -56,6 +56,8 @@ export interface PropertyFieldsHost {
   onExecutionFilterChanged(): void;
   onCustomFilterEdited(expression: string | undefined): void;
   validateCustomFilter(expression: string | undefined): Promise<void>;
+  /** The message the filter runs against (the source template, else the sample of the source API); its keys are offered as completion. */
+  filterTemplate(): unknown;
   commitModel(): void;
   notifyMappingPropertyChanged(mapping: Mapping): void;
   describeQos(qos: unknown): string;
@@ -393,6 +395,7 @@ export function buildPropertyFields(host: PropertyFieldsHost): FormlyFieldConfig
               props: {
                 label: gettext('Filter expression'),
                 placeholder: "type = 'c8y_Event' and $exists(c8y_Temperature)",
+                templateProvider: () => host.filterTemplate(),
                 disabled: host.isFieldDisabled,
                 required: false
               },

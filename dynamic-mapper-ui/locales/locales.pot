@@ -62,10 +62,10 @@ msgstr ""
 msgid "<i c8yicon=\"enter-right\"></i>Reset to default"
 msgstr ""
 
-msgid "<i c8yicon=\"filter\"></i>Update Filter Execution Mapping"
+msgid "<i c8yicon=\"filter\"></i>Use path as filter"
 msgstr ""
 
-msgid "<i c8yicon=\"indent\"></i>Insert path at cursor"
+msgid "<i c8yicon=\"indent\"></i>Insert path"
 msgstr ""
 
 msgid "A binary payload is sent as bytes. The text shown is the Base64 or hexadecimal text it was decoded from."
@@ -1507,7 +1507,10 @@ msgstr ""
 msgid "Info"
 msgstr ""
 
-msgid "Insert the selected path at the cursor of the filter expression"
+msgid "Insert the last selected field at the cursor, for example as a function argument."
+msgstr ""
+
+msgid "Insert the selected path at the cursor, for example as a function argument."
 msgstr ""
 
 msgid "Install sample mapping"
@@ -2385,6 +2388,9 @@ msgstr ""
 msgid "Replace the code in the editor with the selected template"
 msgstr ""
 
+msgid "Replace the whole expression with the selected path. The mapping runs only if that field exists."
+msgstr ""
+
 msgid "Request"
 msgstr ""
 
@@ -2544,6 +2550,9 @@ msgstr ""
 msgid "Select a device or group to create a dedicated Notification 2.0 subscription."
 msgstr ""
 
+msgid "Select a field in the source template to build the expression."
+msgstr ""
+
 msgid "Select a filter (required)"
 msgstr ""
 
@@ -2593,6 +2602,9 @@ msgid "Selected connectors"
 msgstr ""
 
 msgid "Selected connectors for mapping"
+msgstr ""
+
+msgid "Selected field:"
 msgstr ""
 
 msgid "Send"
@@ -3228,9 +3240,6 @@ msgid "Unsaved Changes"
 msgstr ""
 
 msgid "Unsaved changes"
-msgstr ""
-
-msgid "Update Filter Execution Mapping"
 msgstr ""
 
 msgid "Update configuration"

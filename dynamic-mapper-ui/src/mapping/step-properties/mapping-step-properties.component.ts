@@ -215,6 +215,7 @@ export class MappingStepPropertiesComponent implements OnInit, OnDestroy {
       onExecutionFilterChanged: () => self.onExecutionFilterChanged(),
       onCustomFilterEdited: expression => self.onCustomFilterEdited(expression),
       validateCustomFilter: expression => self.validateCustomFilter(expression),
+      filterTemplate: () => self.sourceTemplateForFilter(),
       commitModel: () => self.commitModel(),
       notifyMappingPropertyChanged: mapping => self.stepperService.notifyMappingPropertyChanged(mapping),
       describeQos: qos => self.describeQos(qos as Qos)

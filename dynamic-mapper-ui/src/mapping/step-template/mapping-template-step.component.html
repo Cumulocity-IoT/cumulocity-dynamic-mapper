@@ -144,15 +144,23 @@
           <div>
             <button type="button" name="updateFilterExecutionMapping" class="btn btn-default btn-sm m-b-4 m-t-8"
               data-cy="dm-mapping-template-update-filter" (click)="onOverwriteFilterMapping()" translate
-              title="{{ 'Update Filter Execution Mapping' | translate }}" [disabled]="!selectedPathFilterFilterMapping">
-              <i c8yIcon="filter"></i>Update Filter Execution Mapping
+              title="{{ 'Replace the whole expression with the selected path. The mapping runs only if that field exists.' | translate }}"
+              [disabled]="!selectedPathFilterFilterMapping">
+              <i c8yIcon="filter"></i>Use path as filter
             </button>
             <button type="button" name="insertFilterPath" class="btn btn-default btn-sm m-b-4 m-t-8 m-l-8"
               data-cy="dm-mapping-template-insert-filter-path" (click)="onInsertFilterPath()" translate
-              title="{{ 'Insert the selected path at the cursor of the filter expression' | translate }}"
+              title="{{ 'Insert the selected path at the cursor, for example as a function argument.' | translate }}"
               [disabled]="!selectedPathFilterFilterMapping">
-              <i c8yIcon="indent"></i>Insert path at cursor
+              <i c8yIcon="indent"></i>Insert path
             </button>
+          </div>
+          <div class="text-muted small" data-cy="dm-mapping-template-selected-path">
+            @if (selectedPathFilterFilterMapping) {
+              <span translate>Selected field:</span> <code>{{ selectedPathFilterFilterMapping }}</code>
+            } @else {
+              <span translate>Select a field in the source template to build the expression.</span>
+            }
           </div>
           <formly-form [form]="filterFormly()" [fields]="filterFormlyFields()" [model]="filterModel"></formly-form>
           <!-- Same preview as the substitution step: the result in monospace, its type as a tag beside it. -->
