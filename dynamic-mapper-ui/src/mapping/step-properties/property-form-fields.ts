@@ -370,9 +370,18 @@ export function buildPropertyFields(host: PropertyFieldsHost): FormlyFieldConfig
             {
               className: 'col-lg-4',
               key: 'executionFilterValue',
-              type: 'input',
+              type: 'd11r-suggest-input',
               wrappers: ['c8y-form-field'],
               props: {
+                // Fragment: the top-level keys of the source template. Type: the template's own type.
+                suggestions: () => {
+                  const template = host.filterTemplate() as Record<string, unknown> | undefined;
+                  if (!template || typeof template !== 'object') return [];
+                  if (host.model.executionFilterMode === 'type') {
+                    return typeof template['type'] === 'string' ? [template['type'] as string] : [];
+                  }
+                  return Object.keys(template);
+                },
                 disabled: host.isFieldDisabled,
                 required: true,
                 change: () => host.onExecutionFilterChanged()
