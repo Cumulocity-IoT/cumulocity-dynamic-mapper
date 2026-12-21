@@ -75,9 +75,31 @@ import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.processor.runtime.ProcessingResultWrapper;
 import dynamic.mapper.model.TransformationType;
 import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
+
+import jakarta.servlet.http.HttpServletRequest;
+
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.test.util.ReflectionTestUtils;
+
 import com.cumulocity.microservice.subscription.model.MicroserviceSubscriptionRemovedEvent;
+import com.cumulocity.model.ID;
+import com.cumulocity.sdk.client.SDKException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import dynamic.mapper.mapping.MappingTestService;
+import dynamic.mapper.notification.OutboundDispatcherRegistry;
+import dynamic.mapper.processor.ProcessingException;
 
 /**
  * Unit tests for {@link TestController#testMapping}, which previously had no direct
@@ -93,7 +115,7 @@ class TestControllerTest {
     @Mock
     private ConnectorRegistry connectorRegistry;
     @Mock
-    private dynamic.mapper.notification.OutboundDispatcherRegistry dispatcherRegistry;
+    private OutboundDispatcherRegistry dispatcherRegistry;
 
     @Mock
     private C8YAgent c8YAgent;
@@ -108,11 +130,11 @@ class TestControllerTest {
     private GenericMessageCallback dispatcher;
 
     private TestController controller;
-    private dynamic.mapper.mapping.MappingTestService testService;
+    private MappingTestService testService;
 
     @BeforeEach
     void setUp() {
-        testService = new dynamic.mapper.mapping.MappingTestService(connectorRegistry, dispatcherRegistry, c8YAgent,
+        testService = new MappingTestService(connectorRegistry, dispatcherRegistry, c8YAgent,
                 new SparkPlugBSerializer());
         controller = new TestController(testService, contextService);
 
@@ -232,8 +254,8 @@ class TestControllerTest {
 
         ArgumentCaptor<ConnectorMessage> sent = ArgumentCaptor.forClass(ConnectorMessage.class);
         verify(dispatcher).onTestMessage(sent.capture(), any(Mapping.class));
-        assertEquals(java.util.Arrays.toString(new byte[] { 8, 1, 16, 2 }),
-                java.util.Arrays.toString(sent.getValue().getPayload()));
+        assertEquals(Arrays.toString(new byte[] { 8, 1, 16, 2 }),
+                Arrays.toString(sent.getValue().getPayload()));
     }
 
     @Test
@@ -408,14 +430,14 @@ class TestControllerTest {
         controller.testMapping(ctx);
 
         // the pipeline creates it, like any implicit device: the service only looks
-        verify(c8YAgent, org.mockito.Mockito.never()).upsertDevice(anyString(), any(), any(), org.mockito.ArgumentMatchers.anyInt());
+        verify(c8YAgent, Mockito.never()).upsertDevice(anyString(), any(), any(), ArgumentMatchers.anyInt());
     }
 
     @Test
     void testMapping_liveTest_letsThePipelineCreateTheDeviceWhateverTheMappingSaysAndRestoresTheSetting() throws Exception {
         stubDispatcherResult(contextWithExternalId()); // connector and dispatcher wiring
         stubTestDeviceCreatedByPipeline("77");
-        java.util.List<Boolean> seenByThePipeline = new java.util.ArrayList<>();
+        List<Boolean> seenByThePipeline = new ArrayList<>();
         when(dispatcher.onTestMessage(any(ConnectorMessage.class), any(Mapping.class))).thenAnswer(inv -> {
             seenByThePipeline.add(((Mapping) inv.getArgument(1)).getCreateNonExistingDevice());
             return wrapperOf(contextWithExternalId());
@@ -427,14 +449,14 @@ class TestControllerTest {
         controller.testMapping(ctx);
 
         // dry run (derives the external ID) sees the mapping as it is, the live run may create the device
-        assertEquals(java.util.List.of(false, true), seenByThePipeline);
+        assertEquals(List.of(false, true), seenByThePipeline);
         assertEquals(Boolean.FALSE, ctx.getMapping().getCreateNonExistingDevice(), "the mapping is left as it was");
     }
 
     @Test
     void testMapping_dryRun_leavesCreateNonExistingDeviceAlone() throws Exception {
         stubDispatcherResult(contextWithExternalId()); // connector and dispatcher wiring
-        java.util.List<Boolean> seenByThePipeline = new java.util.ArrayList<>();
+        List<Boolean> seenByThePipeline = new ArrayList<>();
         when(dispatcher.onTestMessage(any(ConnectorMessage.class), any(Mapping.class))).thenAnswer(inv -> {
             seenByThePipeline.add(((Mapping) inv.getArgument(1)).getCreateNonExistingDevice());
             return wrapperOf(contextWithExternalId());
@@ -444,7 +466,7 @@ class TestControllerTest {
         ctx.getMapping().setCreateNonExistingDevice(false);
         controller.testMapping(ctx);
 
-        assertEquals(java.util.List.of(false), seenByThePipeline);
+        assertEquals(List.of(false), seenByThePipeline);
     }
 
     @Test
@@ -487,7 +509,7 @@ class TestControllerTest {
 
         controller.testMapping(dryRunContext());
 
-        verify(c8YAgent, org.mockito.Mockito.never()).lookupTestDevice(anyString(), anyString(), anyString());
+        verify(c8YAgent, Mockito.never()).lookupTestDevice(anyString(), anyString(), anyString());
     }
 
     @Test
@@ -518,12 +540,12 @@ class TestControllerTest {
 
         // The device must not own the external ID the real device will use, or the real device's
         // first message would be written to the test device.
-        org.mockito.ArgumentCaptor<String> externalId = org.mockito.ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> externalId = ArgumentCaptor.forClass(String.class);
         verify(c8YAgent, times(2)).lookupTestDevice(eq(TENANT), anyString(), externalId.capture());
         externalId.getAllValues().forEach(v -> assertTrue(v.startsWith(ProcessingContext.TEST_EXTERNAL_ID_PREFIX), v));
 
         // ...and the live message is processed against that same prefix
-        org.mockito.ArgumentCaptor<ConnectorMessage> sent = org.mockito.ArgumentCaptor.forClass(ConnectorMessage.class);
+        ArgumentCaptor<ConnectorMessage> sent = ArgumentCaptor.forClass(ConnectorMessage.class);
         verify(dispatcher, times(2)).onTestMessage(sent.capture(), any(Mapping.class));
         ConnectorMessage live = sent.getAllValues().get(1);
         assertEquals(ProcessingContext.TEST_EXTERNAL_ID_PREFIX, live.getTestExternalIdPrefix());
@@ -537,7 +559,7 @@ class TestControllerTest {
 
         controller.testMapping(dryRunContext());
 
-        org.mockito.ArgumentCaptor<ConnectorMessage> sent = org.mockito.ArgumentCaptor.forClass(ConnectorMessage.class);
+        ArgumentCaptor<ConnectorMessage> sent = ArgumentCaptor.forClass(ConnectorMessage.class);
         verify(dispatcher).onTestMessage(sent.capture(), any(Mapping.class));
         assertEquals(null, sent.getValue().getTestExternalIdPrefix());
         // ...but it is a test run, so it must not count against the mapping's status
@@ -553,15 +575,15 @@ class TestControllerTest {
         ctx.setSend(true);
         controller.testMapping(ctx);
 
-        org.mockito.ArgumentCaptor<ConnectorMessage> sent = org.mockito.ArgumentCaptor.forClass(ConnectorMessage.class);
+        ArgumentCaptor<ConnectorMessage> sent = ArgumentCaptor.forClass(ConnectorMessage.class);
         verify(dispatcher, times(2)).onTestMessage(sent.capture(), any(Mapping.class));
         sent.getAllValues().forEach(m -> assertTrue(m.getTestRun()));
     }
 
     private ProcessingContext<Object> contextFailingWithDeletedDevice() {
         ProcessingContext<Object> failed = contextWithExternalId();
-        failed.addError(new dynamic.mapper.processor.ProcessingException("Could not sent payload to c8y",
-                new com.cumulocity.sdk.client.SDKException(404,
+        failed.addError(new ProcessingException("Could not sent payload to c8y",
+                new SDKException(404,
                         "Finding device data from database failed : No managedObject for id '581685638'!")));
         return failed;
     }
@@ -592,7 +614,7 @@ class TestControllerTest {
         assertTrue(result.getSuccess(), String.valueOf(result.getErrors()));
         assertEquals("new", result.getTestDeviceId());
         assertEquals(Boolean.TRUE, result.getTestDeviceCreated());
-        verify(c8YAgent).evictExternalIdFromCaches(eq(TENANT), any(com.cumulocity.model.ID.class));
+        verify(c8YAgent).evictExternalIdFromCaches(eq(TENANT), any(ID.class));
         verify(c8YAgent, times(2)).lookupTestDevice(eq(TENANT), anyString(), anyString());
         verify(dispatcher, times(3)).onTestMessage(any(ConnectorMessage.class), any(Mapping.class));
     }
@@ -623,7 +645,7 @@ class TestControllerTest {
 
         controller.testMapping(dryRunContext());
 
-        verify(c8YAgent, org.mockito.Mockito.never()).evictExternalIdFromCaches(anyString(), any());
+        verify(c8YAgent, Mockito.never()).evictExternalIdFromCaches(anyString(), any());
         verify(dispatcher, times(1)).onTestMessage(any(ConnectorMessage.class), any(Mapping.class));
     }
 
@@ -638,7 +660,7 @@ class TestControllerTest {
 
         assertTrue(!result.getSuccess());
         assertTrue(result.getErrors().get(0).contains("does not identify its device by an external ID"));
-        verify(c8YAgent, org.mockito.Mockito.never()).lookupTestDevice(anyString(), anyString(), anyString());
+        verify(c8YAgent, Mockito.never()).lookupTestDevice(anyString(), anyString(), anyString());
         // only the dry run ran; nothing was sent
         verify(dispatcher, times(1)).onTestMessage(any(ConnectorMessage.class), any(Mapping.class));
     }
@@ -652,8 +674,8 @@ class TestControllerTest {
                 .thenReturn(connectorClient);
         when(connectorClient.getDispatcher()).thenReturn(dispatcher);
         when(connectorClient.getConnectorIdentifier()).thenReturn(TestClient.TEST_CONNECTOR_IDENTIFIER);
-        org.mockito.Mockito.doReturn(wrapper).when(dispatcher).onTestMessage(any(ConnectorMessage.class), any(Mapping.class));
-        org.springframework.test.util.ReflectionTestUtils.setField(testService, "testTimeoutMarginMs", 1L);
+        Mockito.doReturn(wrapper).when(dispatcher).onTestMessage(any(ConnectorMessage.class), any(Mapping.class));
+        ReflectionTestUtils.setField(testService, "testTimeoutMarginMs", 1L);
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
                 () -> controller.testMapping(dryRunContext()));
@@ -687,8 +709,8 @@ class TestControllerTest {
 
         controller.testMapping(ctx);
 
-        verify(c8YAgent, org.mockito.Mockito.never()).lookupTestDevice(anyString(), anyString(), anyString());
-        org.mockito.ArgumentCaptor<ConnectorMessage> sent = org.mockito.ArgumentCaptor.forClass(ConnectorMessage.class);
+        verify(c8YAgent, Mockito.never()).lookupTestDevice(anyString(), anyString(), anyString());
+        ArgumentCaptor<ConnectorMessage> sent = ArgumentCaptor.forClass(ConnectorMessage.class);
         verify(dispatcher).onTestMessage(sent.capture(), any(Mapping.class));
         assertEquals(Boolean.FALSE, sent.getValue().getSendPayload());
     }
@@ -697,14 +719,14 @@ class TestControllerTest {
     void testMapping_errorsOfALaterContextAreReportedEvenThoughOnlyTheFirstOneIsReturned() throws Exception {
         ProcessingContext<Object> first = contextWithExternalId();
         ProcessingContext<Object> second = contextWithExternalId();
-        second.addError(new dynamic.mapper.processor.ProcessingException("second device failed"));
+        second.addError(new ProcessingException("second device failed"));
         when(connectorRegistry.getClientForTenant(TENANT, TestClient.TEST_CONNECTOR_IDENTIFIER)).thenReturn(connectorClient);
         when(connectorClient.getDispatcher()).thenReturn(dispatcher);
         when(connectorClient.getConnectorIdentifier()).thenReturn(TestClient.TEST_CONNECTOR_IDENTIFIER);
         ProcessingResultWrapper wrapper = ProcessingResultWrapper.builder()
                 .processingResult(CompletableFuture.completedFuture(List.of((ProcessingContext) first, (ProcessingContext) second)))
                 .build();
-        org.mockito.Mockito.doReturn(wrapper).when(dispatcher).onTestMessage(any(ConnectorMessage.class), any(Mapping.class));
+        Mockito.doReturn(wrapper).when(dispatcher).onTestMessage(any(ConnectorMessage.class), any(Mapping.class));
 
         TestResult result = controller.testMapping(dryRunContext()).getBody();
 
@@ -727,7 +749,7 @@ class TestControllerTest {
         ProcessingResultWrapper wrapper = ProcessingResultWrapper.builder()
                 .processingResult(CompletableFuture.completedFuture(List.of((ProcessingContext) first, (ProcessingContext) second)))
                 .build();
-        org.mockito.Mockito.doReturn(wrapper).when(dispatcher).onTestMessage(any(ConnectorMessage.class), any(Mapping.class));
+        Mockito.doReturn(wrapper).when(dispatcher).onTestMessage(any(ConnectorMessage.class), any(Mapping.class));
 
         TestResult result = controller.testMapping(dryRunContext()).getBody();
 
@@ -757,8 +779,8 @@ class TestControllerTest {
     void testMapping_liveTest_aNotFoundOfSomethingElseIsNotMistakenForADeletedTestDevice() throws Exception {
         stubDispatcherResult(contextWithExternalId());
         ProcessingContext<Object> failed = contextWithExternalId();
-        failed.addError(new dynamic.mapper.processor.ProcessingException("Could not send",
-                new com.cumulocity.sdk.client.SDKException(404, "Event attachment not found")));
+        failed.addError(new ProcessingException("Could not send",
+                new SDKException(404, "Event attachment not found")));
         when(dispatcher.onTestMessage(any(ConnectorMessage.class), any(Mapping.class))).thenReturn(
                 wrapperOf(contextWithExternalId()), wrapperOf(failed));
         stubTestDeviceCreatedByPipeline("77");
@@ -769,16 +791,16 @@ class TestControllerTest {
 
         assertTrue(!result.getSuccess());
         // no eviction, no second ensure, no resend of requests that may already have succeeded
-        verify(c8YAgent, org.mockito.Mockito.never()).evictExternalIdFromCaches(anyString(), any());
+        verify(c8YAgent, Mockito.never()).evictExternalIdFromCaches(anyString(), any());
         verify(c8YAgent, times(2)).lookupTestDevice(eq(TENANT), anyString(), anyString());
         verify(dispatcher, times(2)).onTestMessage(any(ConnectorMessage.class), any(Mapping.class));
     }
 
     @Test
     void testMapping_isRestrictedToMapperAdminsAndCreators() throws Exception {
-        org.springframework.security.access.prepost.PreAuthorize rule = TestController.class
+        PreAuthorize rule = TestController.class
                 .getMethod("testMapping", TestContext.class)
-                .getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class);
+                .getAnnotation(PreAuthorize.class);
 
         // with a Live Test the result is written with the microservice's own credentials
         assertTrue(rule.value().contains("ROLE_DYNAMIC_MAPPER_ADMIN"));
@@ -810,7 +832,7 @@ class TestControllerTest {
 
     @Test
     void echoInput_returnsBodyUnchanged() {
-        jakarta.servlet.http.HttpServletRequest request = mock(jakarta.servlet.http.HttpServletRequest.class);
+        HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getRequestURI()).thenReturn("/webhook/echo/foo");
         when(request.getQueryString()).thenReturn(null);
 
@@ -821,7 +843,7 @@ class TestControllerTest {
 
     @Test
     void echoHealth_returns200() {
-        jakarta.servlet.http.HttpServletRequest request = mock(jakarta.servlet.http.HttpServletRequest.class);
+        HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getRequestURL()).thenReturn(new StringBuffer("http://localhost/webhook"));
         when(request.getQueryString()).thenReturn(null);
 
@@ -834,7 +856,7 @@ class TestControllerTest {
     void testMapping_aRequestThatFailedWithoutAContextError_failsTheTest() throws Exception {
         // A connector with no topic to publish to only marks the request: the Live Test used to be green.
         ProcessingContext<Object> context = contextWithExternalId();
-        context.setRequests(new java.util.ArrayList<>(List.of(DynamicMapperRequest.builder()
+        context.setRequests(new ArrayList<>(List.of(DynamicMapperRequest.builder()
                 .request("{}").error(new Exception("No publish topic specified")).build())));
         stubDispatcherResult(context);
 
@@ -848,9 +870,9 @@ class TestControllerTest {
     void testMapping_aRequestErrorAlreadyReportedByTheContextIsNotRepeated() throws Exception {
         ProcessingContext<Object> context = contextWithExternalId();
         Exception cause = new IllegalStateException("connection reset");
-        context.setRequests(new java.util.ArrayList<>(List.of(DynamicMapperRequest.builder()
+        context.setRequests(new ArrayList<>(List.of(DynamicMapperRequest.builder()
                 .request("{}").error(cause).build())));
-        context.addError(new dynamic.mapper.processor.ProcessingException("Failed to publish message 1/1", cause));
+        context.addError(new ProcessingException("Failed to publish message 1/1", cause));
         stubDispatcherResult(context);
 
         TestResult result = controller.testMapping(dryRunContext()).getBody();
@@ -861,12 +883,12 @@ class TestControllerTest {
     @Test
     void testMapping_theResultCarriesNoStackTrace() throws Exception {
         ProcessingContext<Object> context = contextWithExternalId();
-        context.setRequests(new java.util.ArrayList<>(List.of(DynamicMapperRequest.builder()
+        context.setRequests(new ArrayList<>(List.of(DynamicMapperRequest.builder()
                 .request("{}").error(new IllegalStateException("boom")).build())));
         stubDispatcherResult(context);
 
         TestResult result = controller.testMapping(dryRunContext()).getBody();
-        String json = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(result);
+        String json = new ObjectMapper().writeValueAsString(result);
 
         assertTrue(json.contains("\"errorMessage\":\"boom\""), json);
         assertTrue(!json.contains("stackTrace") && !json.contains("IllegalStateException"),
@@ -886,32 +908,32 @@ class TestControllerTest {
 
     @Test
     void testMapping_testsOfOneTenantDoNotOverlap_andTheLockIsReleasedAfterwards() throws Exception {
-        org.springframework.test.util.ReflectionTestUtils.setField(testService, "testLockWaitMs", 50L);
-        java.util.concurrent.CountDownLatch insideFirst = new java.util.concurrent.CountDownLatch(1);
-        java.util.concurrent.CountDownLatch releaseFirst = new java.util.concurrent.CountDownLatch(1);
+        ReflectionTestUtils.setField(testService, "testLockWaitMs", 50L);
+        CountDownLatch insideFirst = new CountDownLatch(1);
+        CountDownLatch releaseFirst = new CountDownLatch(1);
         when(connectorRegistry.getClientForTenant(TENANT, TestClient.TEST_CONNECTOR_IDENTIFIER)).thenAnswer(inv -> {
             insideFirst.countDown();
             releaseFirst.await();
             throw new ConnectorRegistryException("stop here");
         }).thenThrow(new ConnectorRegistryException("stop here"));
 
-        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newSingleThreadExecutor();
+        ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
-            java.util.concurrent.Future<?> first = pool.submit(() -> {
+            Future<?> first = pool.submit(() -> {
                 try {
                     controller.testMapping(dryRunContext());
                 } catch (ResponseStatusException expected) {
                     // 404 from the stub: the point is that the run held the lock meanwhile
                 }
             });
-            assertTrue(insideFirst.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(insideFirst.await(5, TimeUnit.SECONDS));
 
             ResponseStatusException busy = assertThrows(ResponseStatusException.class,
                     () -> controller.testMapping(dryRunContext()));
             assertEquals(HttpStatus.CONFLICT, busy.getStatusCode());
 
             releaseFirst.countDown();
-            first.get(5, java.util.concurrent.TimeUnit.SECONDS);
+            first.get(5, TimeUnit.SECONDS);
 
             ResponseStatusException afterwards = assertThrows(ResponseStatusException.class,
                     () -> controller.testMapping(dryRunContext()));
@@ -925,7 +947,7 @@ class TestControllerTest {
     @Test
     @SuppressWarnings("unchecked")
     void unsubscribeDropsTheTenantTestLock() throws Exception {
-        Field f = dynamic.mapper.mapping.MappingTestService.class.getDeclaredField("tenantTestLocks");
+        Field f = MappingTestService.class.getDeclaredField("tenantTestLocks");
         f.setAccessible(true);
         Map<String, Object> locks = (Map<String, Object>) f.get(testService);
         locks.put(TENANT, new ReentrantLock());

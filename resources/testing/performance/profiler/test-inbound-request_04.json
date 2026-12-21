@@ -1,0 +1,33 @@
+{
+  "mapping": {
+    "id": "perf-perfsf01",
+    "identifier": "perfsf01",
+    "name": "Perf - Smart Function compute small",
+    "mappingTopic": "testSmartInbound/+",
+    "mappingTopicSample": "testSmartInbound/sensor-berlin-01",
+    "targetAPI": "MEASUREMENT",
+    "direction": "INBOUND",
+    "sourceTemplate": "{\"messageId\": \"msg-001\", \"externalId\": \"sensor-berlin-01\", \"sensorData\": {\"val\": 230.5}}",
+    "targetTemplate": "{\"c8y_TemperatureMeasurement\":{\"T\":{\"value\":110,\"unit\":\"C\"}},\"time\":\"2022-08-05T00:14:49.389+02:00\",\"type\":\"c8y_TemperatureMeasurement\"}",
+    "mappingType": "JSON",
+    "transformationType": "SMART_FUNCTION",
+    "substitutions": [],
+    "active": true,
+    "debug": false,
+    "eventWithAttachment": false,
+    "createNonExistingDevice": true,
+    "updateExistingDevice": false,
+    "autoAckOperation": true,
+    "useExternalId": true,
+    "externalIdType": "c8y_Serial",
+    "maxFailureCount": 0,
+    "qos": "AT_LEAST_ONCE",
+    "code": "LyoqCiAqIEBuYW1lIFBlcmYgYmFzZWxpbmU6IHB1cmUtY29tcHV0ZSBTbWFydCBGdW5jdGlvbgogKiBAZGVzY3JpcHRpb24gTm8gaW52ZW50b3J5IGxvb2t1cHMsIG5vIGNvbnNvbGUgb3V0cHV0LiBNZWFzdXJlcyB0aGUgU21hcnQgRnVuY3Rpb24gcGlwZWxpbmUgaXRzZWxmLgogKiBAdGVtcGxhdGVUeXBlIElOQk9VTkRfU01BUlRfRlVOQ1RJT04KICogQGRpcmVjdGlvbiBJTkJPVU5ECiAqLwpmdW5jdGlvbiBvbk1lc3NhZ2UobXNnLCBjb250ZXh0KSB7CiAgICB2YXIgcGF5bG9hZCA9IG1zZy5nZXRQYXlsb2FkKCk7CiAgICByZXR1cm4gW3sKICAgICAgICBjdW11bG9jaXR5VHlwZTogIm1lYXN1cmVtZW50IiwKICAgICAgICBhY3Rpb246ICJjcmVhdGUiLAogICAgICAgIHBheWxvYWQ6IHsKICAgICAgICAgICAgdGltZTogbmV3IERhdGUoKS50b0lTT1N0cmluZygpLAogICAgICAgICAgICB0eXBlOiAiYzh5X1ZvbHRhZ2VNZWFzdXJlbWVudCIsCiAgICAgICAgICAgIGM4eV9Wb2x0YWdlOiB7IHZvbHRhZ2U6IHsgdW5pdDogIlYiLCB2YWx1ZTogcGF5bG9hZFsic2Vuc29yRGF0YSJdWyJ2YWwiXSB9IH0KICAgICAgICB9LAogICAgICAgIGV4dGVybmFsU291cmNlOiBbeyB0eXBlOiAiYzh5X1NlcmlhbCIsIGV4dGVybmFsSWQ6IHBheWxvYWRbImV4dGVybmFsSWQiXSB9XQogICAgfV07Cn0KZXhwb3J0IHsgb25NZXNzYWdlIH0K",
+    "lastUpdate": 1782455405867,
+    "versionNumber": 100,
+    "draftDirty": false,
+    "versionNote": "Version v99 imorted from other tenant"
+  },
+  "payload": "{\"messageId\": \"msg-001\", \"externalId\": \"sensor-berlin-01\", \"sensorData\": {\"val\": 230.5}}",
+  "send": false
+}

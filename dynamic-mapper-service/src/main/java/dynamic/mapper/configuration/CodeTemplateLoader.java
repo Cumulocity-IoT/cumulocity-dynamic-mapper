@@ -240,7 +240,7 @@ public class CodeTemplateLoader {
      * that are absent by {@code @name} and never overwrites one already stored. The symptom is
      * every Smart Function mapping in the tenant dying at activation with
      * {@code Access to host class ... is not allowed or does not exist}, fixable only by manually
-     * running "Init internal code templates". Shipping the fix should be enough.
+     * running "Restore factory templates". Shipping the fix should be enough.
      *
      * @return {@code true} when the stored template differed and was replaced (caller should
      *         persist the configuration)

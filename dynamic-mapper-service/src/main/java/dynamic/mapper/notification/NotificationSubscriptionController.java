@@ -396,7 +396,6 @@ public class NotificationSubscriptionController {
         }
     }
 
-    /** Desired-state endpoints: an empty list is valid (clear all), a missing one is not. */
     /**
      * The device endpoints address the static or the dynamic bucket only. The name is otherwise
      * passed straight to the subscription API, which would let a caller with the Create role
@@ -411,6 +410,7 @@ public class NotificationSubscriptionController {
         }
     }
 
+    /** Desired-state endpoints: an empty list is valid (clear all), a missing one is not. */
     private void validateDeviceListPresent(List<Device> devices) {
         if (devices == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Device list is required");

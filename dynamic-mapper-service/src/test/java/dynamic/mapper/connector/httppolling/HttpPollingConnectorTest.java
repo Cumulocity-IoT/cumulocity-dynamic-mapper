@@ -45,6 +45,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.AfterEach;
@@ -980,7 +981,7 @@ public class HttpPollingConnectorTest {
         Set<String> subscribedTopics = getField(client, "subscribedTopics");
         subscribedTopics.add(topic);
 
-        java.util.concurrent.TimeoutException originalError = new java.util.concurrent.TimeoutException(
+        TimeoutException originalError = new TimeoutException(
                 "Did not observe any item or terminal signal within 30000ms in 'flatMap'");
         invokePrivate(client, "handlePollFailure", new Class<?>[] { String.class, Exception.class },
                 topic, originalError);

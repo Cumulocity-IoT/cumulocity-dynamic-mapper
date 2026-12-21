@@ -45,7 +45,7 @@ import {
 import { MappingService } from '../core/mapping.service';
 import { AgentObjectDefinition, AgentTextDefinition } from '../../shared/mapping/ai-prompt.model';
 import { ServiceConfiguration } from '../../configuration';
-import { base64ToString } from '../../shared/mapping/util';
+import { base64ToString, ensureEsmExport } from '../../shared/mapping/util';
 import {
   coerceRepairStrategy,
   duplicateTargetIssues,
@@ -576,12 +576,7 @@ export class AiPromptComponent implements OnInit {
     if (!this.serviceConfiguration?.supportESM) return code;
     if (this.mapping.transformationType !== TransformationType.SMART_FUNCTION) return code;
 
-    const exportStatement = `export { onMessage };`;
-    if (code.includes(exportStatement)) return code;
-
-    return code.trimEnd() +
-      '\n\n// ── ESM export (added automatically because Support ESM is enabled) ──────────\n' +
-      exportStatement + '\n';
+    return ensureEsmExport(code, 'onMessage');
   }
 
   /**

@@ -132,6 +132,11 @@ instead.
 
 ![Substitution stepper](../../../resources/image/Dynamic_Mapper_Mapping_Stepper_Substitution_Basic.png "Screenshot of fourth wizard step to define substitutions using JSONata expressions.")
 
+Selecting a node in the source or target template writes its path into the **Source Expression** or **Target
+Expression** field. Once you type your own expression, a selection no longer overwrites it. Press **Insert path**
+above the field to insert the last selected node at the cursor, for example to use it as a function argument. To
+replace a typed expression with a node, clear the field first.
+
 
 #### Execution Filter {#execution-filter}
 
@@ -139,9 +144,19 @@ An optional **execution filter** lets you narrow which messages a mapping actual
 transformation code. It applies to **both inbound and outbound mappings**.
 
 You define it in the third step of the wizard, **Select templates**, in the **Filter execution mapping** field.
-Select a node in the source template and press **Update Filter Execution Mapping** to seed the expression, then
-refine it. The **Filter Result** field below shows the value the expression currently evaluates to against the
-source template.
+Select a node in the source template. Below the editor, **Selected field** shows its path, and two buttons use it:
+
+- **Use path as filter** replaces the whole expression with the path. The mapping then runs only if that field exists.
+- **Insert path** inserts the path at the cursor, or over the text you selected, so you can use a field as an
+  argument, for example `$exists(▮)` or `$substring(▮, 0, 4)`. Until you click into the field, the path is added at the
+  end.
+
+Keys that are not plain names are written in backticks, for example `` `my-field` ``, because JSONata would read
+`my-field` as a subtraction. The **Filter Result** field below shows the value the expression currently evaluates to
+against the source template.
+
+For outbound mappings you can also edit the expression in **General Settings** (**Execution filter**: *Custom
+filter*). That field has no template tree, but it suggests the field names of the source template as you type.
 
 ![Execution filter](../../../resources/image/Dynamic_Mapper_Mapping_Stepper_Filter_Outbound.png "The Templates step showing Filter execution mapping and Filter Result.")
 
@@ -189,6 +204,11 @@ $exists(deviceId) and $exists(time) and $not($isDuplicate(deviceId & "|" & time,
 For Smart Function mappings, use `context.isDuplicate` in the script instead. The key, the window from 1 to 3600
 seconds, the behavior for failed messages, and the memory limits are described in
 [Message de-duplication](/c8y-pkg-dynamic-mapper/introduction/message-deduplication).
+
+For **inbound** mappings on the Cumulocity MQTT Service connector, the function `$isWillMessage()` is `true` for the
+will message of a device that disconnected unexpectedly. Use `$isWillMessage()` to handle only will messages, or
+`$not($isWillMessage())` to ignore them. See
+[Will messages](/c8y-pkg-dynamic-mapper/introduction/connector-c8y-mqtt-service#c8y-mqtt-service-will-messages).
 
 ### Managing mappings {#managing-mappings}
 

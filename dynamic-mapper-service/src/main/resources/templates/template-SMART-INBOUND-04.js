@@ -17,7 +17,8 @@
  *   }
  *
  * Demonstrates two state use cases:
- * 1. Message counters — count telemetry and error messages across invocations
+ * 1. Message counters — telemetryCount counts every telemetry message; errorCount counts the error events the
+ *    mapping emits, so a suppressed duplicate is not counted
  * 2. Error deduplication — suppress consecutive duplicate error events
  *
  * Sample payload (telemetry)

@@ -28,6 +28,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 /**
  * The two nested processing budgets. See {@code docs/feature/reliability.md}.
  */
@@ -118,7 +120,7 @@ class ServiceConfigurationTimeoutTest {
     @Test
     @DisplayName("the derived budget accessors are not persisted into the service configuration")
     void derivedAccessorsAreNotSerialized() throws Exception {
-        com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        ObjectMapper mapper = new ObjectMapper();
 
         String json = mapper.writeValueAsString(config());
 

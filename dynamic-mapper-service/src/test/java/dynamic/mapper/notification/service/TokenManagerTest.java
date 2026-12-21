@@ -32,12 +32,22 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -90,46 +100,46 @@ class TokenManagerTest {
         tokenManager.cleanup();
     }
 
-    // -------------------------------------------------------------------------
-    // H6: startTokenRefreshScheduler concurrent invocations create duplicate schedulers
+    // startTokenRefreshScheduler is synchronized, so concurrent calls share one scheduler
     // -------------------------------------------------------------------------
 
     /**
-     * H6: 10 threads calling startTokenRefreshScheduler() simultaneously must
-     * result in only one ScheduledExecutorService (one "token-refresh" thread).
-     * The current volatile check-then-create is not atomic — multiple schedulers
-     * are created and all but one are leaked.
+     * 10 threads calling startTokenRefreshScheduler() at once must leave exactly one
+     * ScheduledExecutorService behind. Counts only the "token-refresh" threads this test caused
+     * (before/after delta), so a scheduler started by another test class in the same JVM cannot
+     * change the result, and no sleep is needed: a scheduled executor starts its worker thread
+     * inside scheduleAtFixedRate, before startTokenRefreshScheduler returns.
      */
     @Test
     void startTokenRefreshScheduler_concurrentInvocations_createsSingleScheduler() throws Exception {
+        Set<Thread> before = tokenRefreshThreads();
         int threadCount = 10;
         CyclicBarrier barrier = new CyclicBarrier(threadCount);
         ExecutorService pool = Executors.newFixedThreadPool(threadCount);
+        List<Future<?>> calls = new ArrayList<>();
 
         for (int i = 0; i < threadCount; i++) {
-            pool.submit(() -> {
-                try {
-                    barrier.await();
-                    tokenManager.startTokenRefreshScheduler("t1");
-                } catch (Exception e) {
-                    Thread.currentThread().interrupt();
-                }
-            });
+            calls.add(pool.submit(() -> {
+                barrier.await();
+                tokenManager.startTokenRefreshScheduler("t1");
+                return null;
+            }));
         }
-
+        for (Future<?> call : calls) {
+            call.get(5, TimeUnit.SECONDS); // surfaces a failure in any caller instead of swallowing it
+        }
         pool.shutdown();
-        pool.awaitTermination(5, TimeUnit.SECONDS);
-        Thread.sleep(100); // let thread names settle
 
-        long liveTokenRefreshThreads = Thread.getAllStackTraces().keySet().stream()
-                .filter(t -> t.getName().contains("token-refresh"))
-                .count();
+        Set<Thread> created = tokenRefreshThreads();
+        created.removeAll(before);
+        assertEquals(1, created.size(),
+                "concurrent starts must share one scheduler, but created " + created.size() + " 'token-refresh' threads");
+    }
 
-        // Contract: exactly one scheduler thread
-        // Currently FAILS — H6 bug produces >= 2 "token-refresh" threads
-        assertEquals(1, liveTokenRefreshThreads,
-                "H6 bug: volatile check-then-create allows concurrent threads to each create a scheduler. " +
-                "Found " + liveTokenRefreshThreads + " 'token-refresh' threads instead of 1.");
+    private static Set<Thread> tokenRefreshThreads() {
+        return Thread.getAllStackTraces().keySet().stream()
+                .filter(t -> t.getName().equals("token-refresh") && t.isAlive())
+                .collect(Collectors.toCollection(HashSet::new));
     }
 
     // -------------------------------------------------------------------------
@@ -388,13 +398,13 @@ class TokenManagerTest {
     }
 
     private void runRefreshCycle() throws Exception {
-        java.lang.reflect.Method m = TokenManager.class.getDeclaredMethod("refreshTokensSafely");
+        Method m = TokenManager.class.getDeclaredMethod("refreshTokensSafely");
         m.setAccessible(true);
         m.invoke(tokenManager);
     }
 
-    private void setExecutor(java.util.concurrent.ScheduledExecutorService executor) throws Exception {
-        java.lang.reflect.Field f = TokenManager.class.getDeclaredField("tokenRefreshExecutor");
+    private void setExecutor(ScheduledExecutorService executor) throws Exception {
+        Field f = TokenManager.class.getDeclaredField("tokenRefreshExecutor");
         f.setAccessible(true);
         f.set(tokenManager, executor);
     }
@@ -402,27 +412,27 @@ class TokenManagerTest {
     @Test
     void refreshCycle_withFailedRefresh_isRetriedSoonInsteadOfAfterTheNextRegularCycle() throws Exception {
         tokenManager.storeDeviceToken("t1", "conn", "old");
-        org.mockito.Mockito.doAnswer(inv -> {
+        Mockito.doAnswer(inv -> {
             ((Runnable) inv.getArgument(0)).run();
             return null;
         }).when(subscriptionsService).runForEachTenant(any());
-        org.mockito.Mockito.when(subscriptionsService.getTenant()).thenReturn("t1");
-        org.mockito.Mockito.when(tokenApi.refresh(any())).thenThrow(new RuntimeException("platform 503"));
-        java.util.concurrent.ScheduledExecutorService executor =
-                org.mockito.Mockito.mock(java.util.concurrent.ScheduledExecutorService.class);
+        Mockito.when(subscriptionsService.getTenant()).thenReturn("t1");
+        Mockito.when(tokenApi.refresh(any())).thenThrow(new RuntimeException("platform 503"));
+        ScheduledExecutorService executor =
+                Mockito.mock(ScheduledExecutorService.class);
         setExecutor(executor);
 
         runRefreshCycle();
         runRefreshCycle(); // a retry is already pending: no second one is queued
 
-        org.mockito.Mockito.verify(executor, org.mockito.Mockito.times(1)).schedule(
-                any(Runnable.class), org.mockito.ArgumentMatchers.eq(15L),
-                org.mockito.ArgumentMatchers.eq(java.util.concurrent.TimeUnit.MINUTES));
+        Mockito.verify(executor, Mockito.times(1)).schedule(
+                any(Runnable.class), ArgumentMatchers.eq(15L),
+                ArgumentMatchers.eq(TimeUnit.MINUTES));
     }
 
     @Test
     void refreshCycle_neverThrows_soTheScheduledTaskKeepsRunning() throws Exception {
-        org.mockito.Mockito.doThrow(new IllegalStateException("tenant lookup failed"))
+        Mockito.doThrow(new IllegalStateException("tenant lookup failed"))
                 .when(subscriptionsService).runForEachTenant(any());
 
         runRefreshCycle(); // would end the scheduleAtFixedRate series if it propagated

@@ -34,6 +34,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.graalvm.polyglot.Context;
+import org.graalvm.polyglot.proxy.ProxyExecutable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -81,9 +82,10 @@ class ProcessingCancellationTest {
         return wrapper;
     }
 
-    private static void sleepQuietly(long millis) {
+    /** Interruptible work that only ends when the worker is interrupted (the bound is a safety net only). */
+    private static void blockUntilInterrupted() {
         try {
-            Thread.sleep(millis);
+            new CountDownLatch(1).await(60, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
@@ -95,7 +97,7 @@ class ProcessingCancellationTest {
     void drainReportsSuccessWhenWorkerExits() throws Exception {
         pool = Executors.newSingleThreadExecutor();
         // Interruptible work, i.e. the well-behaved case: Future.cancel(true) is enough.
-        ProcessingResultWrapper<Object> wrapper = submitWorker(() -> sleepQuietly(60_000));
+        ProcessingResultWrapper<Object> wrapper = submitWorker(() -> blockUntilInterrupted());
 
         assertTrue(wrapper.cancelAndDrain(5_000),
                 "an interruptible worker must be gone well within the drain window");
@@ -133,7 +135,7 @@ class ProcessingCancellationTest {
     @Timeout(15)
     void cancelActionsAreInvoked() throws Exception {
         pool = Executors.newSingleThreadExecutor();
-        ProcessingResultWrapper<Object> wrapper = submitWorker(() -> sleepQuietly(60_000));
+        ProcessingResultWrapper<Object> wrapper = submitWorker(() -> blockUntilInterrupted());
 
         AtomicBoolean first = new AtomicBoolean(false);
         AtomicBoolean second = new AtomicBoolean(false);
@@ -158,7 +160,7 @@ class ProcessingCancellationTest {
     @Timeout(15)
     void throwingCancelActionDoesNotAbortTheRest() throws Exception {
         pool = Executors.newSingleThreadExecutor();
-        ProcessingResultWrapper<Object> wrapper = submitWorker(() -> sleepQuietly(60_000));
+        ProcessingResultWrapper<Object> wrapper = submitWorker(() -> blockUntilInterrupted());
 
         AtomicBoolean afterThrow = new AtomicBoolean(false);
         wrapper.addCancelAction(() -> {
@@ -181,18 +183,24 @@ class ProcessingCancellationTest {
         // action, exactly as AbstractFlowProcessor does — can stop it.
         Context graalContext = Context.newBuilder("js").allowAllAccess(false).build();
         AtomicBoolean jsReturned = new AtomicBoolean(false);
+        CountDownLatch loopStarted = new CountDownLatch(1);
+        graalContext.getBindings("js").putMember("started",
+                (ProxyExecutable) args -> {
+                    loopStarted.countDown();
+                    return null;
+                });
 
         pool = Executors.newSingleThreadExecutor();
         ProcessingResultWrapper<Object> wrapper = submitWorker(() -> {
             try {
-                graalContext.eval("js", "while(true){}");
+                graalContext.eval("js", "started(); while(true){}");
             } catch (Exception expected) {
                 // PolyglotException(isCancelled) once the context is closed under it
             } finally {
                 jsReturned.set(true);
             }
         });
-        Thread.sleep(300); // let the loop spin up so the kill really has to abort it
+        assertTrue(loopStarted.await(10, TimeUnit.SECONDS), "script must be running before the kill");
 
         // Exactly what AbstractFlowProcessor registers as its cancel action.
         wrapper.addCancelAction(() -> graalContext.close(true));

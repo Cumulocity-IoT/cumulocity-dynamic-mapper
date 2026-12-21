@@ -39,6 +39,8 @@ import dynamic.mapper.processor.util.ProcessingResultHelper.AckOutcome;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
+import java.util.Arrays;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 
 /**
@@ -187,7 +189,7 @@ public class AMQPCallback extends DefaultConsumer {
         if (properties != null && properties.getMessageId() != null) {
             return "id:" + properties.getMessageId();
         }
-        return routingKey + "#" + java.util.Arrays.hashCode(body);
+        return routingKey + "#" + Arrays.hashCode(body);
     }
 
     @Override
@@ -218,7 +220,7 @@ public class AMQPCallback extends DefaultConsumer {
      * The topic is the routing key with dots replaced by slashes, so the original routing key and
      * the exchange are kept here, together with the message headers and standard properties.
      */
-    static java.util.Map<String, String> amqpMetadata(Envelope envelope, AMQP.BasicProperties properties) {
+    static Map<String, String> amqpMetadata(Envelope envelope, AMQP.BasicProperties properties) {
         TransportMetadata metadata = new TransportMetadata()
                 .put("", "routingKey", envelope.getRoutingKey())
                 .put("", "exchange", envelope.getExchange());

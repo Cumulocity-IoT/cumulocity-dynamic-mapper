@@ -27,6 +27,7 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 
 import org.joda.time.DateTime;
 import org.springframework.stereotype.Service;
@@ -139,7 +140,7 @@ public class EventServiceLogSink implements ServiceLogSink {
      * Runs {@code action} as the tenant's service user with the log source as its argument. When
      * {@code create} is false and no source exists yet, the argument is {@code null}.
      */
-    private <T> T inTenant(String tenant, boolean create, java.util.function.Function<GId, T> action) {
+    private <T> T inTenant(String tenant, boolean create, Function<GId, T> action) {
         AtomicReference<T> result = new AtomicReference<>();
         AtomicReference<RuntimeException> failure = new AtomicReference<>();
         subscriptionsService.runForTenant(tenant, () -> {

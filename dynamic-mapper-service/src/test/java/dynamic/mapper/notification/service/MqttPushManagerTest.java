@@ -31,13 +31,16 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.cumulocity.microservice.subscription.service.MicroserviceSubscriptionsService;
@@ -109,7 +112,7 @@ class MqttPushManagerTest {
      * toBlocking() returns the supplied (mock) blocking client.
      */
     private Mqtt3Client mockClient(MqttClientState state, Mqtt3BlockingClient blocking) {
-        Mqtt3Client client = org.mockito.Mockito.mock(Mqtt3Client.class);
+        Mqtt3Client client = Mockito.mock(Mqtt3Client.class);
         lenient().when(client.getState()).thenReturn(state);
         lenient().when(client.toBlocking()).thenReturn(blocking);
         return client;
@@ -125,7 +128,7 @@ class MqttPushManagerTest {
     @Test
     void activatePushConnectivity_secondCallWhilePending_singleEntryInMap() throws Exception {
         // Arrange: a client that is stored but not yet connected (connection pending)
-        Mqtt3BlockingClient blocking = org.mockito.Mockito.mock(Mqtt3BlockingClient.class);
+        Mqtt3BlockingClient blocking = Mockito.mock(Mqtt3BlockingClient.class);
         Mqtt3Client pendingClient = mockClient(MqttClientState.DISCONNECTED, blocking);
         injectClient(TENANT, DEVICE_ID, pendingClient);
 
@@ -154,7 +157,7 @@ class MqttPushManagerTest {
      */
     @Test
     void activatePushConnectivity_alreadyConnected_returnsEarly() throws Exception {
-        Mqtt3BlockingClient blocking = org.mockito.Mockito.mock(Mqtt3BlockingClient.class);
+        Mqtt3BlockingClient blocking = Mockito.mock(Mqtt3BlockingClient.class);
         Mqtt3Client connectedClient = mockClient(MqttClientState.CONNECTED, blocking);
         injectClient(TENANT, DEVICE_ID, connectedClient);
 
@@ -176,7 +179,7 @@ class MqttPushManagerTest {
 
         assertTrue(getActivePushConnections().isEmpty(),
                 "Invalid parameters must not create any push connection entry");
-        verify(subscriptionsService, never()).getCredentials(org.mockito.ArgumentMatchers.anyString());
+        verify(subscriptionsService, never()).getCredentials(ArgumentMatchers.anyString());
     }
 
     // === deactivatePushConnectivity ===
@@ -184,7 +187,7 @@ class MqttPushManagerTest {
     @Test
     void deactivatePushConnectivity_removesClient() throws Exception {
         // Arrange: a connected client in the map
-        Mqtt3BlockingClient blocking = org.mockito.Mockito.mock(Mqtt3BlockingClient.class);
+        Mqtt3BlockingClient blocking = Mockito.mock(Mqtt3BlockingClient.class);
         Mqtt3Client client = mockClient(MqttClientState.CONNECTED, blocking);
         injectClient(TENANT, DEVICE_ID, client);
 
@@ -201,7 +204,7 @@ class MqttPushManagerTest {
 
     @Test
     void deactivatePushConnectivity_notConnected_removesWithoutDisconnect() throws Exception {
-        Mqtt3BlockingClient blocking = org.mockito.Mockito.mock(Mqtt3BlockingClient.class);
+        Mqtt3BlockingClient blocking = Mockito.mock(Mqtt3BlockingClient.class);
         Mqtt3Client client = mockClient(MqttClientState.DISCONNECTED, blocking);
         injectClient(TENANT, DEVICE_ID, client);
 
@@ -215,7 +218,7 @@ class MqttPushManagerTest {
     @Test
     void deactivatePushConnectivity_nullArguments_noop() throws Exception {
         injectClient(TENANT, DEVICE_ID, mockClient(MqttClientState.CONNECTED,
-                org.mockito.Mockito.mock(Mqtt3BlockingClient.class)));
+                Mockito.mock(Mqtt3BlockingClient.class)));
 
         pushManager.deactivatePushConnectivity(null, DEVICE_ID);
         pushManager.deactivatePushConnectivity(TENANT, null);
@@ -237,8 +240,8 @@ class MqttPushManagerTest {
      */
     @Test
     void cleanup_disconnectsAllAndClearsMap() throws Exception {
-        Mqtt3BlockingClient blocking1 = org.mockito.Mockito.mock(Mqtt3BlockingClient.class);
-        Mqtt3BlockingClient blocking2 = org.mockito.Mockito.mock(Mqtt3BlockingClient.class);
+        Mqtt3BlockingClient blocking1 = Mockito.mock(Mqtt3BlockingClient.class);
+        Mqtt3BlockingClient blocking2 = Mockito.mock(Mqtt3BlockingClient.class);
         Mqtt3Client client1 = mockClient(MqttClientState.CONNECTED, blocking1);
         Mqtt3Client client2 = mockClient(MqttClientState.CONNECTED, blocking2);
 
@@ -262,8 +265,8 @@ class MqttPushManagerTest {
      */
     @Test
     void cleanup_preDestroy_clearsEntireMap() throws Exception {
-        Mqtt3BlockingClient blockingA = org.mockito.Mockito.mock(Mqtt3BlockingClient.class);
-        Mqtt3BlockingClient blockingB = org.mockito.Mockito.mock(Mqtt3BlockingClient.class);
+        Mqtt3BlockingClient blockingA = Mockito.mock(Mqtt3BlockingClient.class);
+        Mqtt3BlockingClient blockingB = Mockito.mock(Mqtt3BlockingClient.class);
         injectClient("t1", "device-a", mockClient(MqttClientState.CONNECTED, blockingA));
         injectClient("t2", "device-b", mockClient(MqttClientState.CONNECTED, blockingB));
 
@@ -291,7 +294,7 @@ class MqttPushManagerTest {
      */
     @Test
     void extractMqttHost_httpsUrl_returnsHostOnly() throws Exception {
-        java.lang.reflect.Method m = MqttPushManager.class.getDeclaredMethod("extractMqttHost", String.class);
+        Method m = MqttPushManager.class.getDeclaredMethod("extractMqttHost", String.class);
         m.setAccessible(true);
 
         // Standard HTTPS URL
@@ -318,7 +321,7 @@ class MqttPushManagerTest {
 
     @Test
     void extractMqttHost_httpUrl_returnsHostOnly() throws Exception {
-        java.lang.reflect.Method m = MqttPushManager.class.getDeclaredMethod("extractMqttHost", String.class);
+        Method m = MqttPushManager.class.getDeclaredMethod("extractMqttHost", String.class);
         m.setAccessible(true);
 
         assertEquals("example.eu.cumulocity.com",

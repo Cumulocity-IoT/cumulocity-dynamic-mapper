@@ -46,6 +46,7 @@ import dynamic.mapper.model.status.MappingStatus;
 import dynamic.mapper.model.MappingType;
 import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.mapping.MappingService;
+import dynamic.mapper.processor.inbound.deserializer.SparkPlugBDeserializer;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
@@ -57,7 +58,7 @@ class DeserializationInboundProcessorTest {
     private MappingService mappingService;
 
     @Mock
-    private dynamic.mapper.processor.inbound.deserializer.SparkPlugBDeserializer sparkPlugBDeserializer;
+    private SparkPlugBDeserializer sparkPlugBDeserializer;
 
     @Mock
     private ServiceConfiguration serviceConfiguration;

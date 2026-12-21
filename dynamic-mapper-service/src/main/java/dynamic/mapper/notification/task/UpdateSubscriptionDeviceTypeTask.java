@@ -21,6 +21,9 @@
 
 package dynamic.mapper.notification.task;
 
+import java.util.HashMap;
+import java.util.Map;
+
 import dynamic.mapper.notification.NotificationClientOperations;
 import com.cumulocity.model.idtype.GId;
 import com.cumulocity.rest.representation.inventory.ManagedObjectRepresentation;
@@ -195,7 +198,7 @@ public class UpdateSubscriptionDeviceTypeTask implements Callable<SubscriptionUp
     /** A failure that outlived the retries is not left to the log: it becomes a service event. */
     private void reportFailure(String tenant, String deviceId, String type, Exception failure, boolean retryable) {
         try {
-            java.util.Map<String, String> props = new java.util.HashMap<>();
+            Map<String, String> props = new HashMap<>();
             props.put("deviceId", deviceId);
             props.put("type", type);
             props.put("error", rootMessage(failure));

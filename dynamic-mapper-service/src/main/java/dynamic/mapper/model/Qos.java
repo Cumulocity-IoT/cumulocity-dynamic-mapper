@@ -22,6 +22,8 @@
 package dynamic.mapper.model;
 
 import java.util.Collection;
+import java.util.List;
+import java.util.Objects;
 
 /**
  * Delivery guarantee requested by a mapping, modelled after the MQTT QoS levels.
@@ -147,12 +149,12 @@ public enum Qos {
      * each mapping's {@code qos}, which mappings created through the API before the field was defaulted may
      * leave {@code null}; such a mapping counts as {@link #DEFAULT}.
      */
-    public static Qos strongestActive(java.util.List<Mapping> mappings) {
+    public static Qos strongestActive(List<Mapping> mappings) {
         if (mappings == null) {
             return AT_MOST_ONCE;
         }
         return mappings.stream()
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .filter(Mapping::getActive)
                 .map(m -> orDefault(m.getQos()))
                 .reduce(Qos::max)

@@ -91,6 +91,7 @@ describe('jsonata-language', () => {
       expect(await parse(`$${fn.name}`).evaluate({})).withContext(fn.name).toBeUndefined();
     }
     expect(DYNAMIC_MAPPER_FUNCTIONS.map((f) => f.name)).toContain('isDuplicate');
+    expect(DYNAMIC_MAPPER_FUNCTIONS.map((f) => f.name)).toContain('isWillMessage');
   });
 
   it('offers the mapper-specific functions only in editors that opted in', () => {
@@ -101,7 +102,9 @@ describe('jsonata-language', () => {
     const names = (model: never) => functionsFor(model).map((f) => f.name);
     expect(names(filterModel)).toContain('isDuplicate');
     expect(names(filterModel)).toContain('string');
+    expect(names(filterModel)).toContain('isWillMessage');
     expect(names(otherModel)).not.toContain('isDuplicate');
+    expect(names(otherModel)).not.toContain('isWillMessage');
     expect(names(otherModel)).toContain('string');
   });
 });

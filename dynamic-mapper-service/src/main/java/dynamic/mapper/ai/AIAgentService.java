@@ -43,12 +43,20 @@ import org.springframework.web.client.RestTemplate;
 
 import java.util.Arrays;
 
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+
 import static com.dashjoin.jsonata.Jsonata.jsonata;
 import static dynamic.mapper.model.Substitution.toPrettyJsonString;
 
 @Service
 @Slf4j
 public class AIAgentService {
+
+    /** Connect and read timeout of the AI agent health check. */
+    static final int HEALTH_CHECK_TIMEOUT_MS = 5_000;
+
+    /** Replaceable by tests so the timeout path does not take seconds. */
+    int healthCheckTimeoutMs = HEALTH_CHECK_TIMEOUT_MS;
 
     private final ContextService<MicroserviceCredentials> contextService;
 
@@ -107,7 +115,12 @@ public class AIAgentService {
         ResponseEntity<String> response = null;
         try {
             String serverUrl = clientProperties.getBaseURL() + AI_AGENT_HEALTH_ENDPOINT;
-            RestTemplate restTemplate = new RestTemplate();
+            // A health check must never hang a thread on a half-open connection: bound connect and read.
+            SimpleClientHttpRequestFactory requestFactory =
+                    new SimpleClientHttpRequestFactory();
+            requestFactory.setConnectTimeout(healthCheckTimeoutMs);
+            requestFactory.setReadTimeout(healthCheckTimeoutMs);
+            RestTemplate restTemplate = new RestTemplate(requestFactory);
             HttpEntity<Void> requestEntity = new HttpEntity<>(headers);
             response = restTemplate.exchange(serverUrl, HttpMethod.GET, requestEntity, String.class);
         } catch (Exception e) {

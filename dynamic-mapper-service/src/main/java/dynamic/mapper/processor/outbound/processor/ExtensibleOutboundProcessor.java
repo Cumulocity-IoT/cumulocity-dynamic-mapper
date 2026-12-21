@@ -21,7 +21,12 @@
 
 package dynamic.mapper.processor.outbound.processor;
 
+import java.util.HashMap;
+import java.util.Map;
+
 import org.springframework.stereotype.Component;
+
+import dynamic.mapper.core.C8YAgent;
 
 import dynamic.mapper.model.Direction;
 import dynamic.mapper.model.extension.ExtensionEntry;
@@ -39,6 +44,7 @@ import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.model.TransformationType;
 import dynamic.mapper.core.ExtensionInboundRegistry;
 import dynamic.mapper.mapping.MappingService;
+import dynamic.mapper.processor.inbound.MessageDeduplicationService;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -57,9 +63,9 @@ public class ExtensibleOutboundProcessor extends AbstractExtensibleProcessor<Obj
 
     private final FlowStateStore flowStateStore;
 
-    private final dynamic.mapper.core.C8YAgent c8yAgent;
+    private final C8YAgent c8yAgent;
 
-    private final dynamic.mapper.processor.inbound.MessageDeduplicationService deduplication;
+    private final MessageDeduplicationService deduplication;
 
     public ExtensibleOutboundProcessor(
             MappingService mappingService,
@@ -73,9 +79,9 @@ public class ExtensibleOutboundProcessor extends AbstractExtensibleProcessor<Obj
             MappingService mappingService,
             ExtensionInboundRegistry extensionInboundRegistry,
             FlowStateStore flowStateStore,
-            dynamic.mapper.core.C8YAgent c8yAgent,
+            C8YAgent c8yAgent,
             @org.springframework.context.annotation.Lazy
-            dynamic.mapper.processor.inbound.MessageDeduplicationService deduplication) {
+            MessageDeduplicationService deduplication) {
         super(mappingService, extensionInboundRegistry);
         this.flowStateStore = flowStateStore;
         this.c8yAgent = c8yAgent;
@@ -132,8 +138,8 @@ public class ExtensibleOutboundProcessor extends AbstractExtensibleProcessor<Obj
             // Note: For outbound, C8YAgent is typically not needed, but we provide it for consistency
             // A test run neither reads nor overwrites the state production traffic keeps for this mapping.
             boolean isolateState = !context.affectsMappingStatus();
-            java.util.Map<String, Object> initialState = isolateState
-                    ? new java.util.HashMap<String, Object>()
+            Map<String, Object> initialState = isolateState
+                    ? new HashMap<String, Object>()
                     : flowStateStore.loadState(tenant, context.getMapping().getIdentifier());
             JavaExtensionContextImpl prepContext = new JavaExtensionContextImpl(
                 context.getFlowContext(),

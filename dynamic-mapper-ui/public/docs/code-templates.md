@@ -21,7 +21,7 @@ a mapping has been created does *not* affect existing mappings.
 | `SHARED` | Both | Evaluated before every Smart Function execution. Define helper functions and constants here that are available as globals in all Smart Functions without any import statement. The mapper never overwrites it. You cannot delete or duplicate it, only edit or empty it. | Yes |
 | `SYSTEM` | Both | Read-only runtime definitions, such as `atob`, `btoa`, and the substitution helper classes. The mapper replaces it with the shipped version at every service start. | No (read-only) |
 
-Only administrators can save, duplicate, rename, or delete templates. The **Init internal code templates** action in
+Only administrators can save, duplicate, rename, or delete templates. The **Restore factory templates** action in
 the **More** menu restores all shipped templates to factory defaults. It keeps the Shared template and the templates
 you created.
 

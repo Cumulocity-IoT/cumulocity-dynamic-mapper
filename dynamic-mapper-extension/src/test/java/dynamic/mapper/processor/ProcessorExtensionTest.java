@@ -24,6 +24,8 @@ package dynamic.mapper.processor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+import java.util.Map;
+
 import dynamic.mapper.model.Mapping;
 import dynamic.mapper.processor.flow.JavaExtensionContextImpl;
 import dynamic.mapper.processor.model.CumulocityObject;
@@ -59,7 +61,7 @@ public class ProcessorExtensionTest {
     mapping.setExternalIdType("c8y_Serial");
 
     // Create Message wrapper
-    Message<byte[]> message = new Message<>(payload, "test/topic", "test-client", java.util.Map.of());
+    Message<byte[]> message = new Message<>(payload, "test/topic", "test-client", Map.of());
 
     // Use JavaExtensionContextImpl with minimal setup
     JavaExtensionContextImpl context = new JavaExtensionContextImpl(

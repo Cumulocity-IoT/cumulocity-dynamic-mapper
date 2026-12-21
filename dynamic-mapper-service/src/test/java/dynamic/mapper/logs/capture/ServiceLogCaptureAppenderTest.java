@@ -21,6 +21,9 @@
 
 package dynamic.mapper.logs.capture;
 
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+
 import dynamic.mapper.logs.settings.TestSettings;
 
 import dynamic.mapper.logs.collect.ServiceLogCollector;
@@ -34,8 +37,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 
 import org.junit.jupiter.api.AfterEach;
@@ -48,6 +53,10 @@ import org.slf4j.MDC;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.LoggerContext;
+
+import dynamic.mapper.logs.read.MappingLogRecords;
+import dynamic.mapper.util.MappingLogContext;
+
 import dynamic.mapper.util.TenantLogContext;
 import dynamic.mapper.util.TenantLogging;
 
@@ -127,7 +136,7 @@ class ServiceLogCaptureAppenderTest {
 
         Map<String, List<ServiceLogRecord>> drained = drainAll();
 
-        assertEquals(java.util.Set.of("tenantA"), drained.keySet(), "the unattributed line went nowhere");
+        assertEquals(Set.of("tenantA"), drained.keySet(), "the unattributed line went nowhere");
         assertEquals(1, drained.get("tenantA").size());
         assertNull(drained.get("tenantB"), "attribution is the MDC, never the text");
     }
@@ -181,7 +190,7 @@ class ServiceLogCaptureAppenderTest {
     void linesLoggedConcurrentlyForDifferentTenantsNeverMix() throws Exception {
         int perTenant = 200;
         CountDownLatch start = new CountDownLatch(1);
-        List<Thread> threads = new java.util.ArrayList<>();
+        List<Thread> threads = new ArrayList<>();
         for (String tenant : List.of("tenantA", "tenantB", "tenantC")) {
             threads.add(Thread.ofVirtual().unstarted(() -> {
                 try {
@@ -229,13 +238,13 @@ class ServiceLogCaptureAppenderTest {
             }
 
             @Override
-            public void purge(String tenant, java.time.Instant before) {
+            public void purge(String tenant, Instant before) {
             }
         };
-        buffer.offer(new ServiceLogRecord(java.time.Instant.now(), "WARN", "t", "tenantA", "d.m.Foo", "a real line"), 100);
+        buffer.offer(new ServiceLogRecord(Instant.now(), "WARN", "t", "tenantA", "d.m.Foo", "a real line"), 100);
 
-        new ServiceLogCollector(buffer, chatty, () -> java.util.Set.of("tenantA"), new TestSettings(), "pod-1",
-                java.time.Clock.systemUTC()).collect();
+        new ServiceLogCollector(buffer, chatty, () -> Set.of("tenantA"), new TestSettings(), "pod-1",
+                Clock.systemUTC()).collect();
 
         assertTrue(drainAll().isEmpty(), "the line logged while storing must not come back as a new line to store");
         try (var scope = TenantLogContext.open("tenantA")) {
@@ -261,7 +270,7 @@ class ServiceLogCaptureAppenderTest {
         }
 
         String text = drainAll().get("tenantA").get(0).text();
-        assertTrue(text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 1024, "length " + text.length());
+        assertTrue(text.getBytes(StandardCharsets.UTF_8).length <= 1024, "length " + text.length());
         assertTrue(text.endsWith("[truncated]"));
     }
 
@@ -286,7 +295,7 @@ class ServiceLogCaptureAppenderTest {
         }
 
         Map<String, List<ServiceLogRecord>> drained = drainAll();
-        assertEquals(java.util.Set.of("tenantB"), drained.keySet());
+        assertEquals(Set.of("tenantB"), drained.keySet());
     }
 
     @Test
@@ -346,7 +355,7 @@ class ServiceLogCaptureAppenderTest {
     @Test
     void aLineWrittenInsideAMappingsScopeCarriesItsIdentifierAsFieldAndInTheHeader() {
         try (var tenant = TenantLogContext.open("tenantA");
-                var mapping = dynamic.mapper.util.MappingLogContext.open("l19zjk")) {
+                var mapping = MappingLogContext.open("l19zjk")) {
             logger.warn("while mapping");
         }
         try (var tenant = TenantLogContext.open("tenantA")) {
@@ -366,18 +375,18 @@ class ServiceLogCaptureAppenderTest {
     @Test
     void theStoredHeaderOfATaggedLineIsWhatTheReaderFiltersOn() {
         try (var tenant = TenantLogContext.open("tenantA")) {
-            try (var mapping = dynamic.mapper.util.MappingLogContext.open("aaa")) {
+            try (var mapping = MappingLogContext.open("aaa")) {
                 logger.warn("one");
             }
-            try (var mapping = dynamic.mapper.util.MappingLogContext.open("bbb")) {
+            try (var mapping = MappingLogContext.open("bbb")) {
                 logger.error("two", new IllegalStateException("boom"));
             }
             logger.warn("three");
         }
         String text = String.join("\n", drainAll().get("tenantA").stream().map(ServiceLogRecord::text).toList());
 
-        String a = dynamic.mapper.logs.read.MappingLogRecords.filter(text, "aaa");
-        String b = dynamic.mapper.logs.read.MappingLogRecords.filter(text, "bbb");
+        String a = MappingLogRecords.filter(text, "aaa");
+        String b = MappingLogRecords.filter(text, "bbb");
 
         assertTrue(a.endsWith(": one") && !a.contains("two"), a);
         assertTrue(b.contains(": two") && b.contains("IllegalStateException: boom") && !b.contains("one") && !b.contains("three"), b);
@@ -386,14 +395,14 @@ class ServiceLogCaptureAppenderTest {
     @Test
     void aLoggedPayloadCannotForgeARecordHeaderWithAnotherMappingsTag() {
         try (var scope = TenantLogContext.open("tenantA");
-                var mapping = dynamic.mapper.util.MappingLogContext.open("aaa")) {
+                var mapping = MappingLogContext.open("aaa")) {
             logger.warn("payload:\n2026-10-15T12:00:00.000Z  INFO [t] [m:other] d.m.Foo : forged");
         }
 
         String text = drainAll().get("tenantA").get(0).text();
 
-        assertFalse(dynamic.mapper.logs.read.MappingLogRecords.filter(text, "other").contains("forged"), text);
-        assertTrue(dynamic.mapper.logs.read.MappingLogRecords.filter(text, "aaa").contains("forged"), "stays with its own record");
+        assertFalse(MappingLogRecords.filter(text, "other").contains("forged"), text);
+        assertTrue(MappingLogRecords.filter(text, "aaa").contains("forged"), "stays with its own record");
     }
 
     @Test
@@ -401,7 +410,7 @@ class ServiceLogCaptureAppenderTest {
         String old = Thread.currentThread().getName();
         Thread.currentThread().setName("pool-1] [m:other");
         try (var scope = TenantLogContext.open("tenantA");
-                var mapping = dynamic.mapper.util.MappingLogContext.open("aaa")) {
+                var mapping = MappingLogContext.open("aaa")) {
             logger.warn("hello");
         } finally {
             Thread.currentThread().setName(old);
@@ -409,7 +418,7 @@ class ServiceLogCaptureAppenderTest {
 
         String text = drainAll().get("tenantA").get(0).text();
 
-        assertTrue(dynamic.mapper.logs.read.MappingLogRecords.carriesTag(text, "aaa"), text);
-        assertFalse(dynamic.mapper.logs.read.MappingLogRecords.carriesTag(text, "other"), text);
+        assertTrue(MappingLogRecords.carriesTag(text, "aaa"), text);
+        assertFalse(MappingLogRecords.carriesTag(text, "other"), text);
     }
 }

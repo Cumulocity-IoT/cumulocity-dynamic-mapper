@@ -350,15 +350,29 @@ dm_restart_microservice() {   # [microservice-name]
 }
 
 # Notification 2.0 subscriptions of a device via the raw REST response ({"subscriptions":[...]}).
-# Prints a JSON array of {id, subscription, context}; '[]' on error. Unlike
-# dm_count_subscriptions it does not depend on how the c8y CLI renders a list
-# (array vs. NDJSON vs. a single bare object).
+# Prints a JSON array of {id, subscription, context}. Unlike dm_count_subscriptions it does not
+# depend on how the c8y CLI renders a list (array vs. NDJSON vs. a single bare object).
+# Returns 1 and prints nothing when the subscriptions could not be read: only a successful reply
+# with a `subscriptions` array may establish that a device has none, so callers must not treat
+# a failure as "unsubscribed".
 dm_device_subscriptions_json() {   # <device_id>
-    c8y api --method GET --url "/notification2/subscriptions?source=$1&pageSize=100" \
-        --force --raw </dev/null 2>/dev/null \
-        | jq -c '[ .subscriptions[]? | {id, subscription, context} ]' 2>/dev/null || printf '[]'
+    local _i _raw
+    for _i in 1 2 3; do
+        if _raw=$(c8y api --method GET --url "/notification2/subscriptions?source=$1&pageSize=100" \
+                --force --raw </dev/null 2>/dev/null) \
+                && printf '%s' "$_raw" | jq -e '(type == "object") and ((.subscriptions | type) == "array")' >/dev/null 2>&1; then
+            printf '%s' "$_raw" | jq -c '[ .subscriptions[] | {id, subscription, context} ]'
+            return 0
+        fi
+        sleep 2
+    done
+    dm_warn "Could not read notification2 subscriptions for device $1 after 3 attempts" >&2
+    return 1
 }
 
+# Prints the subscription count, or -1 when it could not be read (never 0 for a failed read).
 dm_device_subscription_count() {   # <device_id>
-    dm_device_subscriptions_json "$1" | jq 'length' 2>/dev/null || printf '0'
+    local _subs
+    _subs=$(dm_device_subscriptions_json "$1") || { printf -- '-1'; return 0; }
+    printf '%s' "$_subs" | jq 'length' 2>/dev/null || printf -- '-1'
 }

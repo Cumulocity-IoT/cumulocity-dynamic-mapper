@@ -41,6 +41,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
+import dynamic.mapper.util.Utils;
+
 /**
  * Repository responsible for CRUD operations on mappings in the inventory
  */
@@ -319,7 +321,7 @@ public class MappingRepository {
             // (null route segment) nor deployed to a connector. Assign one; persisting it reuses the
             // migration mechanism, so the identifier survives the next load.
             if (mapping.getIdentifier() == null || mapping.getIdentifier().isBlank()) {
-                mapping.setIdentifier(dynamic.mapper.util.Utils.createCustomUuid());
+                mapping.setIdentifier(Utils.createCustomUuid());
                 log.warn("{} - Mapping {} [{}] had no identifier; assigned {}", tenant, mapping.getName(), moId(mo),
                         mapping.getIdentifier());
                 if (migration == null) {

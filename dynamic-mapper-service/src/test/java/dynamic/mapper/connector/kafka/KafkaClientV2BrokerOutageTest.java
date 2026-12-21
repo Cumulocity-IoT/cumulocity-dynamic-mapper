@@ -28,13 +28,26 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.nio.charset.StandardCharsets;
+
 import java.util.List;
+import java.util.Properties;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.clients.producer.RecordMetadata;
+import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.errors.RecordTooLargeException;
+import org.apache.kafka.common.errors.TimeoutException;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import dynamic.mapper.configuration.ServiceConfiguration;
@@ -94,8 +107,8 @@ class KafkaClientV2BrokerOutageTest {
     void aSendTimeoutIsRetried() {
         when(state.isConnected()).thenReturn(true);
         KafkaProducer<String, String> producer = mock(KafkaProducer.class);
-        CompletableFuture<org.apache.kafka.clients.producer.RecordMetadata> failed = new CompletableFuture<>();
-        failed.completeExceptionally(new org.apache.kafka.common.errors.TimeoutException("expired"));
+        CompletableFuture<RecordMetadata> failed = new CompletableFuture<>();
+        failed.completeExceptionally(new TimeoutException("expired"));
         when(producer.send(any(ProducerRecord.class))).thenReturn(failed);
         ReflectionTestUtils.setField(client, "kafkaProducer", producer);
         ProcessingContext<Object> context = context();
@@ -111,7 +124,7 @@ class KafkaClientV2BrokerOutageTest {
         when(state.isConnected()).thenReturn(true);
         KafkaProducer<String, String> producer = mock(KafkaProducer.class);
         when(producer.send(any(ProducerRecord.class)))
-                .thenThrow(new org.apache.kafka.common.errors.RecordTooLargeException("too large"));
+                .thenThrow(new RecordTooLargeException("too large"));
         ReflectionTestUtils.setField(client, "kafkaProducer", producer);
         ProcessingContext<Object> context = context();
 
@@ -128,8 +141,8 @@ class KafkaClientV2BrokerOutageTest {
         KafkaProducer<String, byte[]> producer = mock(KafkaProducer.class);
         when(producer.send(any(ProducerRecord.class)))
                 .thenReturn(CompletableFuture.completedFuture(
-                        new org.apache.kafka.clients.producer.RecordMetadata(
-                                new org.apache.kafka.common.TopicPartition("topic", 0), 0, 0, 0, 0, 0)));
+                        new RecordMetadata(
+                                new TopicPartition("topic", 0), 0, 0, 0, 0, 0)));
         ReflectionTestUtils.setField(client, "kafkaProducer", producer);
         byte[] bytes = { 0, 1, (byte) 0xFF };
         ProcessingContext<Object> context = ProcessingContext.builder()
@@ -141,10 +154,10 @@ class KafkaClientV2BrokerOutageTest {
 
         client.publishMEAO(context);
 
-        org.mockito.ArgumentCaptor<ProducerRecord<String, byte[]>> captor =
-                org.mockito.ArgumentCaptor.forClass(ProducerRecord.class);
-        org.mockito.Mockito.verify(producer).send(captor.capture());
-        org.junit.jupiter.api.Assertions.assertArrayEquals(bytes, captor.getValue().value());
+        ArgumentCaptor<ProducerRecord<String, byte[]>> captor =
+                ArgumentCaptor.forClass(ProducerRecord.class);
+        Mockito.verify(producer).send(captor.capture());
+        Assertions.assertArrayEquals(bytes, captor.getValue().value());
         assertEquals("application/octet-stream",
                 new String(captor.getValue().headers().lastHeader("content-type").value()));
     }
@@ -156,23 +169,23 @@ class KafkaClientV2BrokerOutageTest {
         KafkaProducer<String, byte[]> producer = mock(KafkaProducer.class);
         when(producer.send(any(ProducerRecord.class)))
                 .thenReturn(CompletableFuture.completedFuture(
-                        new org.apache.kafka.clients.producer.RecordMetadata(
-                                new org.apache.kafka.common.TopicPartition("topic", 0), 0, 0, 0, 0, 0)));
+                        new RecordMetadata(
+                                new TopicPartition("topic", 0), 0, 0, 0, 0, 0)));
         ReflectionTestUtils.setField(client, "kafkaProducer", producer);
 
         client.publishMEAO(context());
 
-        org.mockito.ArgumentCaptor<ProducerRecord<String, byte[]>> captor =
-                org.mockito.ArgumentCaptor.forClass(ProducerRecord.class);
-        org.mockito.Mockito.verify(producer).send(captor.capture());
-        org.junit.jupiter.api.Assertions.assertArrayEquals("{}".getBytes(java.nio.charset.StandardCharsets.UTF_8),
+        ArgumentCaptor<ProducerRecord<String, byte[]>> captor =
+                ArgumentCaptor.forClass(ProducerRecord.class);
+        Mockito.verify(producer).send(captor.capture());
+        Assertions.assertArrayEquals("{}".getBytes(StandardCharsets.UTF_8),
                 captor.getValue().value());
-        org.junit.jupiter.api.Assertions.assertNull(captor.getValue().headers().lastHeader("content-type"));
+        Assertions.assertNull(captor.getValue().headers().lastHeader("content-type"));
     }
 
     @Test
     void aCustomSerializerCannotReplaceTheOnesTheSendCodeRequires() {
-        java.util.Properties props = new java.util.Properties();
+        Properties props = new Properties();
         props.put("key.serializer", "org.apache.kafka.common.serialization.IntegerSerializer");
         props.put("value.serializer", "org.apache.kafka.common.serialization.StringSerializer");
 
@@ -184,7 +197,7 @@ class KafkaClientV2BrokerOutageTest {
 
     @Test
     void theSendIsAwaitedForTheWholeDeliveryTimeout() throws Exception {
-        java.util.Properties properties = new java.util.Properties();
+        Properties properties = new Properties();
         properties.put("delivery.timeout.ms", "15000");
         ReflectionTestUtils.setField(client, "kafkaProducerProperties", properties);
 
@@ -202,20 +215,20 @@ class KafkaClientV2BrokerOutageTest {
     @SuppressWarnings("unchecked")
     void thePublishWaitsForTheDeliveryTimeout() throws Exception {
         when(state.isConnected()).thenReturn(true);
-        java.util.Properties properties = new java.util.Properties();
+        Properties properties = new Properties();
         properties.put("delivery.timeout.ms", "15000");
         ReflectionTestUtils.setField(client, "kafkaProducerProperties", properties);
         KafkaProducer<String, byte[]> producer = mock(KafkaProducer.class);
-        java.util.concurrent.Future<org.apache.kafka.clients.producer.RecordMetadata> future =
-                mock(java.util.concurrent.Future.class);
-        when(future.get(org.mockito.ArgumentMatchers.anyLong(), any())).thenReturn(
-                new org.apache.kafka.clients.producer.RecordMetadata(
-                        new org.apache.kafka.common.TopicPartition("topic", 0), 0, 0, 0, 0, 0));
+        Future<RecordMetadata> future =
+                mock(Future.class);
+        when(future.get(ArgumentMatchers.anyLong(), any())).thenReturn(
+                new RecordMetadata(
+                        new TopicPartition("topic", 0), 0, 0, 0, 0, 0));
         when(producer.send(any(ProducerRecord.class))).thenReturn(future);
         ReflectionTestUtils.setField(client, "kafkaProducer", producer);
 
         client.publishMEAO(context());
 
-        org.mockito.Mockito.verify(future).get(16_000L, java.util.concurrent.TimeUnit.MILLISECONDS);
+        Mockito.verify(future).get(16_000L, TimeUnit.MILLISECONDS);
     }
 }

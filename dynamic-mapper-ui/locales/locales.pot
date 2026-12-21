@@ -11,6 +11,12 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: \n"
 
+msgid "\"{{name}}\" has unpublished edits in a draft. By default the active version that is running is exported. A draft can be incomplete and may fail validation after import."
+msgstr ""
+
+msgid "* marks a tab that still needs required input."
+msgstr ""
+
 msgid ", which provides a dedicated, more powerful interface to inspect incoming messages and build mappings from real payloads."
 msgstr ""
 
@@ -56,7 +62,10 @@ msgstr ""
 msgid "<i c8yicon=\"enter-right\"></i>Reset to default"
 msgstr ""
 
-msgid "<i c8yicon=\"filter\"></i>Update Filter Execution Mapping"
+msgid "<i c8yicon=\"filter\"></i>Use path as filter"
+msgstr ""
+
+msgid "<i c8yicon=\"indent\"></i>Insert path"
 msgstr ""
 
 msgid "A binary payload is sent as bytes. The text shown is the Base64 or hexadecimal text it was decoded from."
@@ -152,9 +161,6 @@ msgstr ""
 msgid "Active version"
 msgstr ""
 
-msgid "Add"
-msgstr ""
-
 msgid "Add Java Extension"
 msgstr ""
 
@@ -168,6 +174,9 @@ msgid "Add and select connector"
 msgstr ""
 
 msgid "Add connector"
+msgstr ""
+
+msgid "Add device type"
 msgstr ""
 
 msgid "Add extension"
@@ -501,8 +510,7 @@ msgstr ""
 
 msgid ""
 "Connectors of type Cumulocity MQTT Service - (device isolation) and Cumulocity MQTT Service - (tenant isolation)\n"
-"        can only be created once.\n"
-"        <br>"
+"        can only be created once."
 msgstr ""
 
 msgid "Console output"
@@ -542,6 +550,9 @@ msgid "Could not create mapping"
 msgstr ""
 
 msgid "Could not open the AI assistant: {{message}}"
+msgstr ""
+
+msgid "Could not read the draft of: {{names}}. Their active version was exported instead."
 msgstr ""
 
 msgid "Could not run the server check"
@@ -691,9 +702,6 @@ msgstr ""
 msgid "Delete the mapping that could not be loaded"
 msgstr ""
 
-msgid "Delete this custom template permanently. System templates cannot be deleted — use Init internal code templates to restore them."
-msgstr ""
-
 msgid "Delete version {{version}}"
 msgstr ""
 
@@ -797,6 +805,9 @@ msgid "Discard"
 msgstr ""
 
 msgid "Discard and leave"
+msgstr ""
+
+msgid "Discard changes"
 msgstr ""
 
 msgid "Discard draft"
@@ -995,6 +1006,12 @@ msgid "Export mapping"
 msgstr ""
 
 msgid "Export service configuration"
+msgstr ""
+
+msgid "Export the draft instead of the active version"
+msgstr ""
+
+msgid "Export the draft where one exists instead of the active version"
 msgstr ""
 
 msgid "Extension"
@@ -1297,10 +1314,10 @@ msgstr ""
 msgid "General Settings *"
 msgstr ""
 
-msgid "General settings"
+msgid "General and topic"
 msgstr ""
 
-msgid "General, topic, and filter"
+msgid "General settings"
 msgstr ""
 
 msgid "Generate Smart Function"
@@ -1484,16 +1501,16 @@ msgstr ""
 msgid "Inbound"
 msgstr ""
 
-msgid "Inbound (Smart Function JavaScript)"
-msgstr ""
-
 msgid "Incomplete ({{detail}})"
 msgstr ""
 
 msgid "Info"
 msgstr ""
 
-msgid "Init internal code templates"
+msgid "Insert the last selected field at the cursor, for example as a function argument."
+msgstr ""
+
+msgid "Insert the selected path at the cursor, for example as a function argument."
 msgstr ""
 
 msgid "Install sample mapping"
@@ -1518,6 +1535,9 @@ msgid "JSONata expression"
 msgstr ""
 
 msgid "Java Extension"
+msgstr ""
+
+msgid "Java extension"
 msgstr ""
 
 msgid "JavaScript Code Template"
@@ -1592,13 +1612,16 @@ msgstr ""
 msgid "Live Test needs a mapping that uses an external ID"
 msgstr ""
 
-msgid "Live Test publishes the result to the connected broker and needs a mapping that uses an external id and a Dry Run result."
+msgid "Live Test publishes the result to the connected broker and needs a mapping that uses an external id."
 msgstr ""
 
-msgid "Live Test sends the result to Cumulocity using a test device registered as \"d11r_liveTest_\" + the external id, so the real device is never touched, and needs a mapping that uses an external id and a Dry Run result."
+msgid "Live Test sends the result to Cumulocity using a test device registered as \"d11r_liveTest_\" + the external id, so the real device is never touched, and needs a mapping that uses an external id."
 msgstr ""
 
 msgid "Live Test uses the saved connector selection; your unsaved changes in the Connector tab are not applied. Save to apply them."
+msgstr ""
+
+msgid "Live test successful: called the microservice route {{calls}}. The answer is shown as the response."
 msgstr ""
 
 msgid "Live test successful: created {{noun}} on device {{deviceId}}{{externalId}}."
@@ -1736,6 +1759,9 @@ msgid ""
 "Use the JSONata function \"$number() to parse an hexadecimal string as a number, e.g. $number(\"0x5a75\") returns 23157."
 msgstr ""
 
+msgid "Mapping has a draft"
+msgstr ""
+
 msgid "Mapping name"
 msgstr ""
 
@@ -1761,6 +1787,9 @@ msgid "MappingTopic and MappingTopicSample do not have same structure in the Top
 msgstr ""
 
 msgid "Mappings"
+msgstr ""
+
+msgid "Mappings have drafts"
 msgstr ""
 
 msgid "Mappings reloaded"
@@ -1900,6 +1929,9 @@ msgid ""
 "                    defined in the AI Agent Manager."
 msgstr ""
 
+msgid "Need help reading these numbers?"
+msgstr ""
+
 msgid "New client: {{selectedClient.name}}"
 msgstr ""
 
@@ -2035,6 +2067,9 @@ msgstr ""
 msgid "Not Loaded"
 msgstr ""
 
+msgid "Not deployed"
+msgstr ""
+
 msgid "Not in the inventory cache: {{attributes}}. The filter evaluates as if the device did not have it."
 msgstr ""
 
@@ -2124,16 +2159,13 @@ msgstr ""
 msgid "Optional YAML parameter passed to the extension."
 msgstr ""
 
-msgid "Optional. To drop repeated messages, use $not($isDuplicate(key, seconds)), for example $not($isDuplicate(deviceId & \"|\" & time, 60))."
+msgid "Optional. To drop repeated messages, use $not($isDuplicate(key, seconds)), for example $not($isDuplicate(deviceId & \"|\" & time, 60)). With the MQTT Service, $isWillMessage() matches the will message of a device."
 msgstr ""
 
 msgid "Or switch on Collected log to search the whole stored range."
 msgstr ""
 
 msgid "Outbound"
-msgstr ""
-
-msgid "Outbound (Smart Function JavaScript)"
 msgstr ""
 
 msgid "Outbound mapping"
@@ -2281,10 +2313,13 @@ msgstr ""
 msgid "Raise only while troubleshooting — verbose logging costs throughput."
 msgstr ""
 
-msgid "Re-initialize system code templates"
+msgid "Read Only"
 msgstr ""
 
-msgid "Read Only"
+msgid "Read-only"
+msgstr ""
+
+msgid "Reading the microservice log"
 msgstr ""
 
 msgid "Realtime"
@@ -2338,9 +2373,6 @@ msgstr ""
 msgid "Rename"
 msgstr ""
 
-msgid "Rename the template and edit its description"
-msgstr ""
-
 msgid "Repair strategy"
 msgstr ""
 
@@ -2356,6 +2388,9 @@ msgstr ""
 msgid "Replace the code in the editor with the selected template"
 msgstr ""
 
+msgid "Replace the whole expression with the selected path. The mapping runs only if that field exists."
+msgstr ""
+
 msgid "Request"
 msgstr ""
 
@@ -2363,6 +2398,9 @@ msgid "Requests (failed)"
 msgstr ""
 
 msgid "Required platform version"
+msgstr ""
+
+msgid "Requires the Dynamic Mapper admin role."
 msgstr ""
 
 msgid "Requires the Mapping Admin or Mapping Create role."
@@ -2390,6 +2428,9 @@ msgid "Resolution of device external IDs to Cumulocity managed objects."
 msgstr ""
 
 msgid "Response"
+msgstr ""
+
+msgid "Restore factory templates"
 msgstr ""
 
 msgid "Restores all read-only system templates (SHARED, SYSTEM, and built-in transformation types) to their factory defaults. Custom templates you created are not affected."
@@ -2438,9 +2479,6 @@ msgid "Review properties, e.g. client_id must be different across different clie
 msgstr ""
 
 msgid "Rotate GraalVM Engine"
-msgstr ""
-
-msgid "Run a Dry Run first; Live Test needs its result"
 msgstr ""
 
 msgid "Run a Live Test on an inbound mapping to create a test device."
@@ -2512,6 +2550,9 @@ msgstr ""
 msgid "Select a device or group to create a dedicated Notification 2.0 subscription."
 msgstr ""
 
+msgid "Select a field in the source template to build the expression."
+msgstr ""
+
 msgid "Select a filter (required)"
 msgstr ""
 
@@ -2561,6 +2602,9 @@ msgid "Selected connectors"
 msgstr ""
 
 msgid "Selected connectors for mapping"
+msgstr ""
+
+msgid "Selected field:"
 msgstr ""
 
 msgid "Send"
@@ -2622,6 +2666,9 @@ msgstr ""
 msgid "Session TTL (minutes)"
 msgstr ""
 
+msgid "Session settings"
+msgstr ""
+
 msgid ""
 "Set size inbound Id cache. After changing the size you have\n"
 "                    to clear the cache to take effect"
@@ -2660,6 +2707,9 @@ msgid "Settings"
 msgstr ""
 
 msgid "Severity"
+msgstr ""
+
+msgid "Shared and system code"
 msgstr ""
 
 msgid "Shared code with agent:"
@@ -2865,6 +2915,9 @@ msgstr ""
 msgid "Substitutions"
 msgstr ""
 
+msgid "Substitutions (legacy)"
+msgstr ""
+
 msgid "Substitutions defining the device identifier are marked as \"Device identifier\". Before adding a substitution target and source property in templates have to be selected."
 msgstr ""
 
@@ -2878,9 +2931,6 @@ msgid "System code templates have been re-initialized"
 msgstr ""
 
 msgid "System code templates re-initialized."
-msgstr ""
-
-msgid "System, shared"
 msgstr ""
 
 msgid "Target"
@@ -2944,6 +2994,15 @@ msgid "Text"
 msgstr ""
 
 msgid "The Cumulocity API that receives the result: Alarm, Event, Measurement, Inventory, or Operation. <code>Custom</code> is for Smart Functions that call a Cumulocity microservice REST endpoint (<code>/service/...</code>) instead of a standard API."
+msgstr ""
+
+msgid "The Dynamic Mapper UI and microservice versions differ. Consider updating both to the same version."
+msgstr ""
+
+msgid "The Dynamic Mapper UI is outdated and not compatible with the microservice. Update the UI package to the microservice version."
+msgstr ""
+
+msgid "The Dynamic Mapper microservice is outdated and not compatible with the UI. Update the microservice to the UI version."
 msgstr ""
 
 msgid "The Dynamic Mapper service did not answer (HTTP {{status}}). Check that it is running and try again."
@@ -3111,6 +3170,9 @@ msgstr ""
 msgid "This session had an error-driven transition (unexpected disconnect, retry, or failure)"
 msgstr ""
 
+msgid "This template is read-only. Duplicate it to make changes."
+msgstr ""
+
 msgid "This will reset all system code templates (inbound, outbound, smart function) to their factory defaults. Your shared code will NOT be affected. Any customizations made to system templates will be lost. Do you want to proceed?"
 msgstr ""
 
@@ -3177,7 +3239,7 @@ msgstr ""
 msgid "Unsaved Changes"
 msgstr ""
 
-msgid "Update Filter Execution Mapping"
+msgid "Unsaved changes"
 msgstr ""
 
 msgid "Update configuration"
@@ -3550,9 +3612,6 @@ msgstr ""
 msgid "your latest unpublished changes"
 msgstr ""
 
-msgid "{{ 'Select Payload Format and Transformation Type' | translate }}"
-msgstr ""
-
 msgid "{{ editMode ? 'Edit explorer session' : 'Start exploring messages' }}"
 msgstr ""
 
@@ -3563,6 +3622,9 @@ msgid "{{'Mapping '}} {{ stepperConfiguration.direction| capitalCase}}"
 msgstr ""
 
 msgid "{{count}} more requests sent; see \"Show Next Test Result\"."
+msgstr ""
+
+msgid "{{count}} of {{total}} mappings have unpublished edits in a draft. By default the active versions that are running are exported. A draft can be incomplete and may fail validation after import."
 msgstr ""
 
 msgid "{{count}} subscribed before failure: {{error}}"

@@ -176,14 +176,15 @@ fi
 
 TEMP_FILE=$(mktemp)
 TEMP_ERR_FILE=$(mktemp)
+TEMP_DBG_FILE=$(mktemp)
 MQTT_PID=""
 
 if [ "$_SKIP_MQTT_CHECK" = "false" ]; then
-    dm_mqtt_probe_subscription "$MQTT_TOPIC" 10 || true
+    dm_mqtt_probe_subscription "$MQTT_TOPIC" 30 || true
     # Background MQTT subscriber (collects the outbound mapping message).
-    ( dm_mqtt_subscribe_one "$MQTT_TOPIC" 15 > "$TEMP_FILE" 2>"$TEMP_ERR_FILE" ) &
+    ( DM_MQTT_SUB_DEBUG_FILE="$TEMP_DBG_FILE" dm_mqtt_subscribe_one "$MQTT_TOPIC" 45 > "$TEMP_FILE" 2>"$TEMP_ERR_FILE" ) &
     MQTT_PID=$!
-    sleep 1
+    dm_mqtt_wait_subscribed "$TEMP_DBG_FILE" || true
 fi
 
 dm_step 7 "Creating measurement in C8Y"
@@ -224,7 +225,7 @@ else
     set -e
 
     if [ "$MQTT_SUB_RC" -ne 0 ]; then
-        dm_warn "mosquitto_sub exited $MQTT_SUB_RC; stderr: $(tr '\n' ' ' < "$TEMP_ERR_FILE" 2>/dev/null | head -c 400)"
+        dm_warn "mosquitto_sub exited $MQTT_SUB_RC; stderr: $(tr '\n' ' ' < "$TEMP_ERR_FILE" 2>/dev/null | tail -c 400)"
     fi
     dm_assert_eq "MQTT subscriber exit code" "0" "$MQTT_SUB_RC"
 
@@ -253,7 +254,7 @@ fi
 
 # Cleanup
 [ -n "$MQTT_PID" ] && kill "$MQTT_PID" 2>/dev/null || true
-rm -f "$TEMP_FILE" "$TEMP_ERR_FILE"
+rm -f "$TEMP_FILE" "$TEMP_ERR_FILE" "$TEMP_DBG_FILE"
 
 dm_done "$TEST_TITLE"
 dm_print_summary

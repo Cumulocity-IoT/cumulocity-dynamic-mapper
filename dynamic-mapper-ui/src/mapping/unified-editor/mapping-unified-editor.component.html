@@ -28,7 +28,14 @@
 <div class="card card--fullpage content-fullpage d-col">
 
   <!-- Tab header bar rendered by the outlet (must come before c8y-tab registrations) -->
-  <c8y-tabs-outlet orientation="horizontal" outletName="unified-editor" class="flex-no-shrink"></c8y-tabs-outlet>
+  <div class="d-flex a-i-center flex-no-shrink">
+    <c8y-tabs-outlet orientation="horizontal" outletName="unified-editor" class="flex-grow"></c8y-tabs-outlet>
+    @if (tabsNeedInput()) {
+    <div class="text-muted text-12 p-l-16 p-r-16" data-cy="dm-unified-editor-tabs-hint">
+      {{ '* marks a tab that still needs required input.' | translate }}
+    </div>
+    }
+  </div>
 
   <!-- Tab registration – tabs skipped by advanceFromStepToEndStep are omitted -->
   @if (isTabVisible(TAB_CONNECTOR)) {

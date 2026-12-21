@@ -204,7 +204,14 @@ dm_require_mqtt_broker() {
     # Ensure the selected publish target matches at least one enabled MQTT
     # connector in Dynamic Mapper. Otherwise tests publish to the wrong broker
     # and inbound mappings never receive any message.
-    _cfg=$(dm_api_json_array GET /configuration/connector/instance | jq -rs 'map(select(type=="object"))' 2>/dev/null || printf '[]')
+    # dm_api_must (not dm_api_json_array): a failed call, typically a 401 from an expired
+    # c8y session, must abort the test. The lenient helper turned it into '[]' and reported
+    # a misleading "No enabled MQTT connector" SKIP.
+    # dm_api_must calls exit inside $( ), which only ends the subshell, so the status is
+    # checked explicitly; without this the run carried on with an empty config.
+    local _cfg_raw
+    _cfg_raw=$(dm_api_must GET /configuration/connector/instance) || exit 1
+    _cfg=$(printf '%s' "$_cfg_raw" | jq -rs 'map(select(type=="object"))' 2>/dev/null || printf '[]')
     _match_count=$(printf '%s' "$_cfg" | jq -r --arg host "$_host" --arg port "$_port" '
         [ .[]
           | select((.connectorType // "") == "MQTT")
@@ -421,6 +428,23 @@ dm_mqtt_publish() {     # <topic> <payload> [qos=1]
     dm_info "Published to $_topic (broker=$_host:$_port, qos=$_qos)"
 }
 
+# mosquitto_sub wrapper. With DM_MQTT_SUB_DEBUG_FILE=<file> the client runs with -d, whose
+# protocol trace goes to STDOUT (not stderr). The trace is kept in <file> so
+# dm_mqtt_wait_subscribed can watch for the SUBACK, and only the payload lines are printed
+# afterwards, so callers still get a clean payload on stdout and the real exit code.
+_dm_mosquitto_sub() {
+    if [ -z "${DM_MQTT_SUB_DEBUG_FILE:-}" ]; then
+        mosquitto_sub "$@"
+        return
+    fi
+    local _rc
+    : > "$DM_MQTT_SUB_DEBUG_FILE"
+    mosquitto_sub "$@" -d >> "$DM_MQTT_SUB_DEBUG_FILE"
+    _rc=$?
+    grep -a -v -E '^(Client [^ ]+ (sending|received) |Subscribed \(mid)' "$DM_MQTT_SUB_DEBUG_FILE" || true
+    return $_rc
+}
+
 # Subscribe and capture at most 1 message with a timeout.
 # Prints the received message to stdout.  Returns 1 on timeout.
 # NOTE (c8y-mqtt-service mode): the clientId is fixed to the cert CN, so only ONE
@@ -437,7 +461,7 @@ dm_mqtt_subscribe_one() {   # <topic> [timeout_secs=10]
     _dm_mqtt_append_tls_args _args
     # Do NOT swallow stderr — callers capture it for diagnostics (e.g. exit 2 =
     # MOSQ_ERR_PROTOCOL, 27 = timeout). Suppressing it hid the real failure.
-    mosquitto_sub "${_args[@]}"
+    _dm_mosquitto_sub "${_args[@]}"
 }
 
 # Like dm_mqtt_subscribe_one but prints "<topic> <payload>" (mosquitto_sub -v),
@@ -450,7 +474,7 @@ dm_mqtt_subscribe_one_verbose() {   # <topic> [timeout_secs=10]
     local _args=(-h "$_host" -p "$_port" -t "$_topic" -C 1 -W "$_timeout" -v)
     _dm_mqtt_append_auth_args _args "dmtest-sub-$$-${RANDOM}"
     _dm_mqtt_append_tls_args _args
-    mosquitto_sub "${_args[@]}"
+    _dm_mosquitto_sub "${_args[@]}"
 }
 
 # Like dm_mqtt_subscribe_one but prints the payload as lowercase hex (mosquitto_sub -F %x, no spaces,
@@ -462,12 +486,30 @@ dm_mqtt_subscribe_one_hex() {   # <topic> [timeout_secs=10]
     local _args=(-h "$_host" -p "$_port" -t "$_topic" -C 1 -W "$_timeout" -F "%x")
     _dm_mqtt_append_auth_args _args "dmtest-sub-$$-${RANDOM}"
     _dm_mqtt_append_tls_args _args
-    mosquitto_sub "${_args[@]}"
+    _dm_mosquitto_sub "${_args[@]}"
 }
 
 # The lowercase hex of a string's bytes, as dm_mqtt_subscribe_one_hex prints a payload.
 dm_hex_of() {   # <string>
     printf '%s' "$1" | od -An -v -tx1 | tr -d ' \n'
+}
+
+# Wait until background mosquitto_sub client(s) have really subscribed. A fixed `sleep` is not
+# enough: connecting to the public broker can take 5-10 s, and anything the mapper publishes
+# before the SUBACK is lost. Start each subscriber with its own DM_MQTT_SUB_DEBUG_FILE and
+# pass those files here before triggering the outbound message.
+dm_mqtt_wait_subscribed() {   # <debug_file> [<debug_file>...]  (waits up to 30 s for all)
+    local _i _f _ok
+    for _i in $(seq 1 30); do
+        _ok=true
+        for _f in "$@"; do
+            grep -qai 'received SUBACK' "$_f" 2>/dev/null || { _ok=false; break; }
+        done
+        $_ok && return 0
+        sleep 1
+    done
+    dm_warn "MQTT subscriber(s) not subscribed after 30s — messages may be published before the subscription exists"
+    return 1
 }
 
 # Prime a topic subscription to reduce timing races where a test publishes before

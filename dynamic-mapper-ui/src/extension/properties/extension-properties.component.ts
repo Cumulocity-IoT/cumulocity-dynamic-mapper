@@ -50,6 +50,11 @@ interface ExtensionWithEntries extends IManagedObject {
   selector: 'd11r-mapping-extension-properties',
   templateUrl: './extension-properties.component.html',
   styleUrls: ['../../shared/mapping/mapping.style.css'],
+  styles: [`
+    /* Label and value stay close together instead of at opposite ends of a very wide row. */
+    :host ::ng-deep c8y-properties-list { display: block; max-width: 880px; }
+    :host ::ng-deep c8y-properties-list .text-break, :host ::ng-deep c8y-properties-list [class*='col'] { word-break: break-word; }
+  `],
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
   imports: [CoreModule, SharedModule]
@@ -87,8 +92,8 @@ export class ExtensionPropertiesComponent implements OnInit {
   }
 
   getEntryProperties(entry: ExtensionEntry): PropertiesListItem[] {
+    // Event name and direction are already in the row header, so they are not repeated here.
     const properties: PropertiesListItem[] = [
-      { label: gettext('Event Name'), key: 'eventName' },
       { label: gettext('Event Implementation'), key: 'fqnClassName' }
     ];
 
@@ -98,8 +103,7 @@ export class ExtensionPropertiesComponent implements OnInit {
 
     properties.push(
       { label: gettext('Message'), key: 'message' },
-      { label: gettext('Type'), key: 'extensionType' },
-      { label: gettext('Direction'), key: 'direction' }
+      { label: gettext('Type'), key: 'extensionType' }
     );
 
     return properties;

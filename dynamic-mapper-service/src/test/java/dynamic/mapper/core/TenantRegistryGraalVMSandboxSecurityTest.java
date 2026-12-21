@@ -25,11 +25,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Engine;
 import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Value;
+import org.graalvm.polyglot.proxy.ProxyExecutable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -141,10 +144,18 @@ class TenantRegistryGraalVMSandboxSecurityTest {
     @Test
     @Timeout(10)  // overall test must complete within 10 s
     void infiniteLoop_canBeInterrupted() throws InterruptedException {
-        // Schedule interruption after 200 ms
+        // The script signals once it is running; only then is the interrupt sent.
+        CountDownLatch started = new CountDownLatch(1);
+        context.getBindings("js").putMember("started",
+                (ProxyExecutable) args -> {
+                    started.countDown();
+                    return null;
+                });
         Thread interrupter = new Thread(() -> {
             try {
-                Thread.sleep(200);
+                if (!started.await(5, TimeUnit.SECONDS)) {
+                    return; // script never started; the eval below fails the test via @Timeout
+                }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
@@ -159,7 +170,7 @@ class TenantRegistryGraalVMSandboxSecurityTest {
 
         // The infinite loop must be terminated by the interrupt
         PolyglotException ex = assertThrows(PolyglotException.class, () ->
-                context.eval("js", "while(true){}"));
+                context.eval("js", "started(); while(true){}"));
 
         assertTrue(ex.isInterrupted() || ex.isCancelled(),
                 "Expected interrupted/cancelled exception but got: " + ex.getMessage());

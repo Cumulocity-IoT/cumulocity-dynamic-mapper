@@ -43,5 +43,19 @@
     <c8y-data-grid [configureColumnsEnabled]="true" [title]="titleStatistic | translate" [columns]="columns"
       [rows]="mappingStatus$ |async" [pagination]="pagination" [actionControls]="actionControls">
     </c8y-data-grid>
+    <p class="text-muted small m-t-8 m-b-0" data-cy="dm-statistic-help-links">
+      <span translate>Need help reading these numbers?</span>
+      <a [routerLink]="['/c8y-pkg-dynamic-mapper/introduction/troubleshooting']"
+        [fragment]="direction === 'INBOUND' ? 'inbound-nothing' : 'outbound-nothing'"
+        data-cy="dm-statistic-troubleshooting-link">
+        {{ (direction === 'INBOUND' ? 'Inbound mapping creates nothing' : 'Outbound mapping does not trigger') | translate }}
+      </a>
+      ·
+      <a [routerLink]="['/c8y-pkg-dynamic-mapper/introduction/troubleshooting']" fragment="microservice-log"
+        data-cy="dm-statistic-log-link" translate>Reading the microservice log</a>
+      ·
+      <a [routerLink]="['/c8y-pkg-dynamic-mapper/introduction/monitoring']" data-cy="dm-statistic-monitoring-link"
+        translate>Monitoring</a>
+    </p>
   </div>
 </div>

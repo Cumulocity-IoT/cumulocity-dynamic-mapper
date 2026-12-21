@@ -45,6 +45,9 @@ export class ConfirmationModalComponent
   @Input() items: string[] = [];
   /** Optional closing paragraph under the list. */
   @Input() footer: string;
+  /** Optional switch under the message; its state is read by the opener after the modal closes. */
+  @Input() toggleLabel: string;
+  toggleValue = false;
   readonly modalRef = viewChild<ConfirmModalComponent>('modalRef');
   messageTranslated: string;
   footerTranslated: string;

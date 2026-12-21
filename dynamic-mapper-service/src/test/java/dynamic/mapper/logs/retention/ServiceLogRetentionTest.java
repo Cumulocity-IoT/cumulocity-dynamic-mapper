@@ -32,28 +32,33 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
+import dynamic.mapper.logs.capture.ServiceLogCaptureAppender;
+
 class ServiceLogRetentionTest {
 
     private static final Instant NOW = Instant.parse("2026-10-15T12:00:00Z");
 
     private static final Clock CLOCK = new Clock() {
-        public java.time.ZoneId getZone() { return ZoneOffset.UTC; }
-        public Clock withZone(java.time.ZoneId zone) { return this; }
+        public ZoneId getZone() { return ZoneOffset.UTC; }
+        public Clock withZone(ZoneId zone) { return this; }
         public Instant instant() { return NOW; }
     };
 
     /** Records what each tenant was asked to purge. */
     static class RecordingSink implements ServiceLogSink {
         final Map<String, Instant> purged = new LinkedHashMap<>();
-        final Set<String> failing = new java.util.HashSet<>();
+        final Set<String> failing = new HashSet<>();
         boolean suppressedWhilePurging;
 
         @Override
@@ -63,7 +68,7 @@ class ServiceLogRetentionTest {
 
         @Override
         public void purge(String tenant, Instant before) {
-            suppressedWhilePurging = dynamic.mapper.logs.capture.ServiceLogCaptureAppender.isSuppressedOnThisThread();
+            suppressedWhilePurging = ServiceLogCaptureAppender.isSuppressedOnThisThread();
             if (failing.contains(tenant)) {
                 throw new IllegalStateException("event API down");
             }
@@ -77,8 +82,8 @@ class ServiceLogRetentionTest {
     private static class Ticking extends Clock {
         Instant now = NOW;
 
-        public java.time.ZoneId getZone() { return ZoneOffset.UTC; }
-        public Clock withZone(java.time.ZoneId zone) { return this; }
+        public ZoneId getZone() { return ZoneOffset.UTC; }
+        public Clock withZone(ZoneId zone) { return this; }
         public Instant instant() { return now; }
     }
 
@@ -138,7 +143,7 @@ class ServiceLogRetentionTest {
         sink.failing.add("tenantA");
         Ticking clock = new Ticking();
         ServiceLogRetention retention = retention(sink,
-                new java.util.LinkedHashSet<>(List.of("tenantA", "tenantB", "tenantC")), new TestSettings(), clock);
+                new LinkedHashSet<>(List.of("tenantA", "tenantB", "tenantC")), new TestSettings(), clock);
 
         List<String> failed = retention.run();
 
@@ -170,7 +175,7 @@ class ServiceLogRetentionTest {
         retention(sink, Set.of("tenantA"), new TestSettings(), CLOCK).run();
 
         assertTrue(sink.suppressedWhilePurging);
-        assertTrue(!dynamic.mapper.logs.capture.ServiceLogCaptureAppender.isSuppressedOnThisThread(),
+        assertTrue(!ServiceLogCaptureAppender.isSuppressedOnThisThread(),
                 "capture is on again once the pass is over");
     }
 }

@@ -80,7 +80,7 @@ export class CodeTemplateComponent implements OnInit, AfterViewInit, OnDestroy {
   set isLoading(value: boolean) { this.isLoadingState.set(value); }
 
   private readonly editorOptionsState = signal<EditorComponent['editorOptions']>({
-    minimap: { enabled: true },
+    minimap: { enabled: false },
     //  renderValidationDecorations: "on",
     language: 'javascript',
   });
@@ -138,6 +138,35 @@ export class CodeTemplateComponent implements OnInit, AfterViewInit, OnDestroy {
     } catch (error) {
       console.error('Failed to check AI agent deployment:', error);
       this.aiAgent = null;
+    }
+  }
+
+  readonly readonlyHint = gettext('This template is read-only. Duplicate it to make changes.');
+  readonly noAdminHint = gettext('Requires the Dynamic Mapper admin role.');
+
+  /** Discards unsaved edits and restores the code as last loaded or saved. */
+  onDiscardChanges(): void {
+    if (this.codeTemplateDecoded) {
+      this.codeTemplateDecoded.code = this.savedCode;
+    }
+  }
+
+  /** Collapses the generated metadata comment at the top so the code is visible first. */
+  private foldMetadataHeader(): void {
+    const editor = this.codeEditor()?.editor;
+    const model = editor?.getModel?.();
+    if (!editor || !model) return;
+    try {
+      for (let line = 1; line <= Math.min(model.getLineCount(), 4); line++) {
+        if (model.getLineContent(line).trim() === '/**') {
+          editor.setSelection({ startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: 1 });
+          editor.getAction('editor.fold')?.run();
+          editor.setPosition({ lineNumber: 1, column: 1 });
+          break;
+        }
+      }
+    } catch {
+      // folding is cosmetic
     }
   }
 
@@ -278,11 +307,11 @@ export class CodeTemplateComponent implements OnInit, AfterViewInit, OnDestroy {
   async onInitSystemCodeTemplate() {
     const modalRef = this.bsModalService.show(ConfirmationModalComponent, {
       initialState: {
-        title: gettext('Re-initialize system code templates'),
+        title: gettext('Restore factory templates'),
         message: gettext(
           'This will reset all system code templates (inbound, outbound, smart function) to their factory defaults. Your shared code will NOT be affected. Any customizations made to system templates will be lost. Do you want to proceed?'
         ),
-        labels: { ok: 'Re-initialize', cancel: 'Cancel' }
+        labels: { ok: 'Restore', cancel: 'Cancel' }
       }
     });
 
@@ -410,7 +439,14 @@ export class CodeTemplateComponent implements OnInit, AfterViewInit, OnDestroy {
     // exclude it. Everything downstream already guards on a falsy codeTemplateDecoded.
     this.codeTemplateDecoded = this.codeTemplatesDecoded.get(this.template);
     this.savedCode = this.codeTemplateDecoded?.code ?? '';
-    this.editorOptions = { ...this.editorOptions, readOnly: !!this.codeTemplateDecoded?.readonly };
+    const lines = (this.codeTemplateDecoded?.code ?? '').split('\n').length;
+    this.editorOptions = {
+      ...this.editorOptions,
+      readOnly: !!this.codeTemplateDecoded?.readonly,
+      minimap: { enabled: lines > 60 }
+    };
+    // The editor renders the new code asynchronously.
+    setTimeout(() => this.foldMetadataHeader(), 300);
   }
 
 }

@@ -21,6 +21,10 @@
 
 package dynamic.mapper.connector.core;
 
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 import dynamic.mapper.connector.core.client.ConnectorType;
 import dynamic.mapper.model.Direction;
 
@@ -31,7 +35,7 @@ public class ConnectorSpecificationBuilderExample {
 
     // ========== OLD WAY (VERBOSE) ==========
     public ConnectorSpecification oldWayExample() {
-        var configProps = new java.util.LinkedHashMap<String, ConnectorProperty>();
+        var configProps = new LinkedHashMap<String, ConnectorProperty>();
 
         var tlsCondition = new ConnectorPropertyCondition("protocol",
                 new String[] { "mqtts://", "wss://" });
@@ -39,7 +43,7 @@ public class ConnectorSpecificationBuilderExample {
         configProps.put("protocol",
                 new ConnectorProperty(null, true, 1, ConnectorPropertyType.OPTION_PROPERTY, false, false,
                         "mqtt://",
-                        java.util.Map.of(
+                        Map.of(
                                 "mqtt://", "mqtt://",
                                 "mqtts://", "mqtts://",
                                 "ws://", "ws://",
@@ -73,7 +77,7 @@ public class ConnectorSpecificationBuilderExample {
                 false,
                 configProps,
                 false,
-                java.util.Arrays.asList(Direction.INBOUND, Direction.OUTBOUND));
+                Arrays.asList(Direction.INBOUND, Direction.OUTBOUND));
     }
 
     // ========== NEW WAY (ELEGANT) ==========

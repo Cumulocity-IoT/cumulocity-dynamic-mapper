@@ -22,6 +22,7 @@
 package dynamic.mapper.processor.util;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -170,7 +171,7 @@ final class LazyJsProxies {
             int i = (int) index;
             if (wrapped == null) {
                 wrapped = new Object[source.size()];
-                java.util.Arrays.fill(wrapped, UNSET);
+                Arrays.fill(wrapped, UNSET);
             }
             Object cached = wrapped[i];
             if (cached == UNSET) {

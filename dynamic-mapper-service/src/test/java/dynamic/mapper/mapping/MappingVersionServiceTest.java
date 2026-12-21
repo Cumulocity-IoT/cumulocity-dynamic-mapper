@@ -56,7 +56,12 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicInteger;
+
+import dynamic.mapper.model.validation.ValidationError;
+import dynamic.mapper.model.validation.ValidationIssue;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -108,7 +113,7 @@ class MappingVersionServiceTest {
                 mappingValidator, subscriptionsService, contextService, serviceRegistry);
 
         lenient().when(subscriptionsService.callForTenant(eq(TENANT), any())).thenAnswer(inv -> {
-            java.util.concurrent.Callable<?> c = inv.getArgument(1);
+            Callable<?> c = inv.getArgument(1);
             return c.call();
         });
         lenient().doAnswer(inv -> {
@@ -228,8 +233,8 @@ class MappingVersionServiceTest {
     @Test
     void publishFailsValidationLeavesNoVersion() {
         when(mappingValidator.validate(eq(TENANT), any(), any()))
-                .thenReturn(List.of(dynamic.mapper.model.validation.ValidationIssue.of(
-                        dynamic.mapper.model.validation.ValidationError.Source_Template_Must_Be_Valid_JSON)));
+                .thenReturn(List.of(ValidationIssue.of(
+                        ValidationError.Source_Template_Must_Be_Valid_JSON)));
 
         assertThrows(MappingValidationException.class,
                 () -> service.publish(TENANT, mapping(IDENTIFIER), "1.0.0", "bad", null));
@@ -528,7 +533,7 @@ class MappingVersionServiceTest {
 
     @Test
     void countVersionsForIdentifiers_emptySetReturnsEmptyMapWithoutQueryingInventory() {
-        Map<String, Long> result = service.countVersionsForIdentifiers(TENANT, java.util.Set.of());
+        Map<String, Long> result = service.countVersionsForIdentifiers(TENANT, Set.of());
 
         assertTrue(result.isEmpty(), "empty input must return empty map");
         verify(inventoryApi, never()).getManagedObjectsByFilter(any(), any());
@@ -537,7 +542,7 @@ class MappingVersionServiceTest {
     @Test
     void countVersionsForIdentifiers_identifierWithNoVersionsReturnsZero() {
         // No versions published yet — byId is empty
-        Map<String, Long> result = service.countVersionsForIdentifiers(TENANT, java.util.Set.of("unknown-id"));
+        Map<String, Long> result = service.countVersionsForIdentifiers(TENANT, Set.of("unknown-id"));
 
         assertEquals(1, result.size());
         assertEquals(0L, result.get("unknown-id"));
@@ -555,7 +560,7 @@ class MappingVersionServiceTest {
         draft.setId("draft-mo");
         byId.put("draft-mo", draft);
 
-        Map<String, Long> result = service.countVersionsForIdentifiers(TENANT, java.util.Set.of(id));
+        Map<String, Long> result = service.countVersionsForIdentifiers(TENANT, Set.of(id));
 
         assertEquals(1L, result.get(id), "draft must not be counted");
     }
@@ -569,7 +574,7 @@ class MappingVersionServiceTest {
         service.publish(TENANT, mapping(idB), "1.0.0", "b-v1", null);
 
         Map<String, Long> result = service.countVersionsForIdentifiers(TENANT,
-                java.util.Set.of(idA, idB, "id-c"));
+                Set.of(idA, idB, "id-c"));
 
         assertEquals(2L, result.get(idA));
         assertEquals(1L, result.get(idB));
@@ -584,7 +589,7 @@ class MappingVersionServiceTest {
         service.publish(TENANT, mapping(idB), "1.0.0", "v1", null);
 
         // Only ask for idA — idB versions should not appear in the result
-        Map<String, Long> result = service.countVersionsForIdentifiers(TENANT, java.util.Set.of(idA));
+        Map<String, Long> result = service.countVersionsForIdentifiers(TENANT, Set.of(idA));
 
         assertEquals(1, result.size());
         assertEquals(1L, result.get(idA));

@@ -40,7 +40,7 @@ export const EXPLORER_COLUMNS: Column[] = [
     dataType: ColumnDataType.TextShort,
     sortable: false,
     filterable: false,
-    gridTrackSize: '5%'
+    gridTrackSize: '56px'
   },
   {
     name: 'receivedAt',
@@ -79,7 +79,8 @@ export const EXPLORER_COLUMNS: Column[] = [
     dataType: ColumnDataType.TextShort,
     sortable: false,
     filterable: true,
-    gridTrackSize: '12%'
+    cellRendererComponent: MessageExplorerTruncateRendererComponent,
+    gridTrackSize: '20%'
   },
   {
     name: 'payload',

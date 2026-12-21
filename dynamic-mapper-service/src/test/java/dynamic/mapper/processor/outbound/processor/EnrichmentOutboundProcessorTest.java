@@ -32,6 +32,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import java.util.Base64;
+
 import java.util.HashMap;
 import java.util.Map;
 
@@ -46,8 +48,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import dynamic.mapper.configuration.CodeTemplate;
+
 import dynamic.mapper.configuration.ServiceConfiguration;
 import dynamic.mapper.configuration.TemplateType;
+import dynamic.mapper.core.C8YAgent;
 import dynamic.mapper.core.ServiceRegistry;
 import dynamic.mapper.core.GraalVMContextService;
 import dynamic.mapper.model.API;
@@ -62,6 +67,7 @@ import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.model.RepairStrategy;
 import dynamic.mapper.model.TransformationType;
 import dynamic.mapper.mapping.MappingService;
+import dynamic.mapper.processor.runtime.RoutingContext;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
@@ -79,7 +85,7 @@ class EnrichmentOutboundProcessorTest {
     private FlowStateStore flowStateStore;
 
     @Mock
-    private dynamic.mapper.core.C8YAgent c8yAgent;
+    private C8YAgent c8yAgent;
 
     @Mock
     private ServiceConfiguration serviceConfiguration;
@@ -97,7 +103,7 @@ class EnrichmentOutboundProcessorTest {
     private HostAccess hostAccess;
 
     @Mock
-    private dynamic.mapper.processor.runtime.RoutingContext routingContext;
+    private RoutingContext routingContext;
 
     private EnrichmentOutboundProcessor processor;
 
@@ -209,18 +215,18 @@ class EnrichmentOutboundProcessorTest {
         );
     }
 
-    private Map<String, dynamic.mapper.configuration.CodeTemplate> createCodeTemplates() {
-        Map<String, dynamic.mapper.configuration.CodeTemplate> templates = new HashMap<>();
+    private Map<String, CodeTemplate> createCodeTemplates() {
+        Map<String, CodeTemplate> templates = new HashMap<>();
 
-        dynamic.mapper.configuration.CodeTemplate sharedTemplate = new dynamic.mapper.configuration.CodeTemplate();
+        CodeTemplate sharedTemplate = new CodeTemplate();
         sharedTemplate.setCode("// Shared code template");
         templates.put(TemplateType.SHARED.name(), sharedTemplate);
 
-        dynamic.mapper.configuration.CodeTemplate systemTemplate = new dynamic.mapper.configuration.CodeTemplate();
+        CodeTemplate systemTemplate = new CodeTemplate();
         systemTemplate.setCode("// System code template");
         templates.put(TemplateType.SYSTEM.name(), systemTemplate);
 
-        dynamic.mapper.configuration.CodeTemplate smartTemplate = new dynamic.mapper.configuration.CodeTemplate();
+        CodeTemplate smartTemplate = new CodeTemplate();
         smartTemplate.setCode("// Smart function code template");
         templates.put(TemplateType.OUTBOUND_SMART_FUNCTION.name(), smartTemplate);
 
@@ -352,7 +358,7 @@ class EnrichmentOutboundProcessorTest {
         // requirements
         // This test verifies that the processor correctly handles GraalVM setup errors
         mapping.setTransformationType(TransformationType.SMART_FUNCTION);
-        mapping.setCode(java.util.Base64.getEncoder().encodeToString("function onMessage(message) { return message; }".getBytes()));
+        mapping.setCode(Base64.getEncoder().encodeToString("function onMessage(message) { return message; }".getBytes()));
 
         // The mocked engine will cause GraalVM context creation to fail
         when(graalVMContextService.peekGraalEngine(TEST_TENANT)).thenReturn(graalEngine);
@@ -381,7 +387,7 @@ class EnrichmentOutboundProcessorTest {
     void testProcessWithSmartFunction() throws Exception {
         // Given - Smart function transformation
         mapping.setTransformationType(TransformationType.SMART_FUNCTION);
-        mapping.setCode(java.util.Base64.getEncoder().encodeToString("function onMessage(message) { return message; }".getBytes()));
+        mapping.setCode(Base64.getEncoder().encodeToString("function onMessage(message) { return message; }".getBytes()));
 
         // GraalVM Engine mock will cause context creation to fail
         when(graalVMContextService.peekGraalEngine(TEST_TENANT)).thenReturn(graalEngine);
@@ -406,7 +412,7 @@ class EnrichmentOutboundProcessorTest {
     void testCompleteOutboundFlowWithGraalVMHandling() throws Exception {
         // Given - Smart function transformation that will trigger GraalVM setup
         mapping.setTransformationType(TransformationType.SMART_FUNCTION);
-        mapping.setCode(java.util.Base64.getEncoder().encodeToString("function onMessage(message, context) { return {transformed: message}; }".getBytes()));
+        mapping.setCode(Base64.getEncoder().encodeToString("function onMessage(message, context) { return {transformed: message}; }".getBytes()));
         mapping.setDebug(true);
         when(serviceConfiguration.getLogPayload()).thenReturn(true);
 
@@ -517,7 +523,7 @@ class EnrichmentOutboundProcessorTest {
     void testGraalVMContextCreationError() throws Exception {
         // Given - GraalVM engine throws exception
         mapping.setTransformationType(TransformationType.SMART_FUNCTION);
-        mapping.setCode(java.util.Base64.getEncoder().encodeToString("function transform(input) { return input; }".getBytes()));
+        mapping.setCode(Base64.getEncoder().encodeToString("function transform(input) { return input; }".getBytes()));
 
         // Force an exception from the configuration registry
         when(graalVMContextService.peekGraalEngine(TEST_TENANT))
@@ -541,7 +547,7 @@ class EnrichmentOutboundProcessorTest {
     void testGraalContextBuilderReuse() throws Exception {
         // Given - Multiple calls with code-based transformations
         mapping.setTransformationType(TransformationType.SMART_FUNCTION);
-        mapping.setCode(java.util.Base64.getEncoder().encodeToString("function transform(input) { return input; }".getBytes()));
+        mapping.setCode(Base64.getEncoder().encodeToString("function transform(input) { return input; }".getBytes()));
 
         // GraalVM Engine mock will cause context creation to fail
         when(graalVMContextService.peekGraalEngine(TEST_TENANT)).thenReturn(graalEngine);

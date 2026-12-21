@@ -26,7 +26,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.mock;
 
+import java.nio.charset.StandardCharsets;
+
 import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.Assertions;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -38,6 +43,7 @@ import dynamic.mapper.mapping.MappingService;
 import dynamic.mapper.model.API;
 import dynamic.mapper.model.DynamicMapperRequest;
 import dynamic.mapper.model.Mapping;
+import dynamic.mapper.processor.ProcessingException;
 import dynamic.mapper.processor.model.CumulocityType;
 import dynamic.mapper.processor.model.DeviceMessage;
 import dynamic.mapper.processor.model.MappingAction;
@@ -112,7 +118,7 @@ class ExtensibleResultOutboundProcessorTest {
 
     @Test
     void aByteArrayOfJsonKeepsTheLegacyTextPath() throws Exception {
-        byte[] json = "{\"a\":1}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] json = "{\"a\":1}".getBytes(StandardCharsets.UTF_8);
 
         DynamicMapperRequest r = run(DeviceMessage.forTopic("device/out").payload(json).build()).get(0);
 
@@ -131,12 +137,51 @@ class ExtensibleResultOutboundProcessorTest {
         assertEquals("application/x-protobuf", r.getContentType());
     }
 
+    // ---- custom routing: the topic is the path of a tenant microservice ----------------------------
+
+    @Test
+    void aCustomMessageCallsTheServicePathGivenAsItsTopic() throws Exception {
+        DeviceMessage message = DeviceMessage.forTopic("/service/my-ms/execute").payload(Map.of("k", "v")).build();
+        message.setCumulocityType(CumulocityType.CUSTOM);
+        message.setAction(MappingAction.UPDATE);
+
+        DynamicMapperRequest r = run(message).get(0);
+
+        assertEquals(API.CUSTOM, r.getApi());
+        assertEquals("/service/my-ms/execute", r.getPathCumulocity());
+        assertEquals(RequestMethod.PUT, r.getMethod());
+        assertEquals("{\"k\":\"v\"}", r.getRequest());
+        assertNull(r.getPublishTopic(), "nothing is published to a broker");
+        assertNull(r.getSourceId(), "no device is involved");
+    }
+
+    @Test
+    void aCustomMessageOutsideTheServicePrefixFailsTheMessage() {
+        DeviceMessage message = DeviceMessage.forTopic("device/out").payload(Map.of("k", "v")).build();
+        message.setCumulocityType(CumulocityType.CUSTOM);
+
+        Assertions.assertThrows(ProcessingException.class,
+                () -> run(message));
+    }
+
+    @Test
+    void aCustomTextPayloadIsStillSentToTheBrokerAsText() throws Exception {
+        DeviceMessage message = DeviceMessage.forTopic("device/cmd").payload("AT+GTUPD").build();
+        message.setCumulocityType(CumulocityType.CUSTOM);
+
+        DynamicMapperRequest r = run(message).get(0);
+
+        assertEquals("AT+GTUPD", r.getRequest());
+        assertEquals("device/cmd", r.getPublishTopic());
+        assertNull(r.getPathCumulocity());
+    }
+
     @Test
     void anInvalidEncodingFailsTheMessage() {
         DeviceMessage message = DeviceMessage.forTopic("device/fw").payload("zz")
                 .payloadEncoding(DeviceMessage.ENCODING_HEX).build();
 
-        org.junit.jupiter.api.Assertions.assertThrows(dynamic.mapper.processor.ProcessingException.class,
+        Assertions.assertThrows(ProcessingException.class,
                 () -> run(message));
     }
 

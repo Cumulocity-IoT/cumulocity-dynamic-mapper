@@ -26,18 +26,18 @@
         <i [c8yIcon]="'connected'" class="icon-32 m-r-16"></i>
         <span class="m-t-8" translate>{{mode}} connector</span>
       </h4>
+      @if (action === 'create') {
       <small class="text-muted p-t-8" translate>
         Connectors of type Cumulocity MQTT Service - (device isolation) and Cumulocity MQTT Service - (tenant isolation)
         can only be created once.
-        <br>
       </small>
+      }
     </div>
     <div class="card-inner-scroll flex-grow">
       <div class="card-block">
-        <div class="p-24 animated fadeIn">
+        <div class="p-24 animated fadeIn d11r-connector-form">
           @if (action === 'view' && configuration.enabled) {
           <div class="alert alert-info" style="min-width: stretch;">
-            <i c8yIcon="info-circle" class="m-r-4"></i>
             {{ 'This connector is currently enabled. Disable it first to edit its configuration.' | translate }}
           </div>
           }
@@ -84,7 +84,7 @@
       </button>
       }
       <button type="button" name="save" class="btn btn-primary  m-l-8" data-cy="dm-connector-save" (click)="onSave()"
-        [disabled]="readOnly || !dynamicForm.valid || !feature?.userHasMappingAdminRole" translate>
+        [disabled]="readOnly || !dynamicForm.valid || (action === 'create' && !configuration?.connectorType) || !feature?.userHasMappingAdminRole" translate>
         Save
       </button>
     </div>

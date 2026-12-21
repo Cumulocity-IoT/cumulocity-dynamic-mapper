@@ -31,7 +31,8 @@ import {
   OnInit,
   inject, viewChild, input, effect, untracked, Injector } from '@angular/core';
 import { afterNextRenderInZone } from '../../shared/misc/after-render';
-import { stringifyJSONPathCustom } from '../../shared/component/json-editor/util';
+import { pathToJsonata, stringifyJSONPathCustom } from '../../shared/component/json-editor/util';
+import { JsonataEditorHandle } from '../../shared/component/jsonata-input/jsonata-editor-handle';
 import { FormGroup, PristineChangeEvent } from '@angular/forms';
 import {
   AlertService,
@@ -272,6 +273,11 @@ export class MappingSubstitutionStepComponent implements OnInit, OnDestroy {
    * The expression field mirrors a node picked in a template tree (by click, or by selecting a row). It is
    * tinted like the node, until the user edits the field by hand.
    */
+  /** The nodes last picked in the trees; what the "Insert path" buttons insert. */
+  pickedSourcePath = '';
+  pickedTargetPath = '';
+  private readonly sourceEditor = new JsonataEditorHandle();
+  private readonly targetEditor = new JsonataEditorHandle();
   sourceLinked = false;
   targetLinked = false;
 
@@ -322,6 +328,7 @@ export class MappingSubstitutionStepComponent implements OnInit, OnDestroy {
           placeholder: '$join([$substring(txt,5), id]) or $number(id)/10',
           // Offers the property names of the source template as completion.
           templateProvider: () => this.editorSourceStepSubstitution()?.get(),
+          editorReady: this.sourceEditor.editorReady,
           description: MappingSubstitutionStepComponent.JSONATA_DESCRIPTION,
           required: true,
           customMessage: this.sourceCustomMessage$
@@ -357,6 +364,7 @@ export class MappingSubstitutionStepComponent implements OnInit, OnDestroy {
             !this.stepperConfiguration().allowDefiningSubstitutions,
           placeholder: 'c8y_Temperature.T.value',
           templateProvider: () => this.editorTargetStepSubstitution()?.get(),
+          editorReady: this.targetEditor.editorReady,
           description: MappingSubstitutionStepComponent.JSONATA_DESCRIPTION,
           required: true,
           customMessage: this.targetCustomMessage$
@@ -468,21 +476,45 @@ export class MappingSubstitutionStepComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
+  /**
+   * Picking a node writes its path into the field. Once the user has typed an expression of their own, a pick
+   * must not wipe it: the path is only remembered, for "Insert path". Clear the field to pick a node again.
+   */
   onSelectedPathSourceChanged(path: string): void {
+    this.pickedSourcePath = path;
+    const control = this.substitutionFormly.get('pathSource');
+    if (control.dirty && control.value) {
+      this.cdr.markForCheck();
+      return;
+    }
     this.sourceLinked = true;
-    this.substitutionFormly.get('pathSource').setValue(path);
-    this.substitutionFormly.get('pathSource').markAsPristine();
+    control.setValue(path);
+    control.markAsPristine();
     this.cdr.markForCheck();
     this.substitutionModel.pathSource = path;
     this.substitutionModel.pathSourceIsExpression = isExpression(path);
   }
 
   onSelectedPathTargetChanged(path: string): void {
+    this.pickedTargetPath = path;
+    const control = this.substitutionFormly.get('pathTarget');
+    if (control.dirty && control.value) {
+      this.cdr.markForCheck();
+      return;
+    }
     this.targetLinked = true;
-    this.substitutionFormly.get('pathTarget').setValue(path);
-    this.substitutionFormly.get('pathTarget').markAsPristine();
+    control.setValue(path);
+    control.markAsPristine();
     this.cdr.markForCheck();
     this.substitutionModel.pathTarget = path;
+  }
+
+  insertPickedPath(side: 'source' | 'target'): void {
+    if (side === 'source') {
+      this.sourceEditor.insert(pathToJsonata(this.pickedSourcePath));
+    } else {
+      this.targetEditor.insert(pathToJsonata(this.pickedTargetPath));
+    }
   }
 
   /**
@@ -631,6 +663,8 @@ export class MappingSubstitutionStepComponent implements OnInit, OnDestroy {
     this.lastEvaluatedPath = { source: '', target: '' };
     this.sourceLinked = false;
     this.targetLinked = false;
+    this.pickedSourcePath = '';
+    this.pickedTargetPath = '';
     // With the event: the JSONata input shows a new control value in its editor only when the control
     // announces it, so a silent reset left the old text standing in the field. The evaluation behind the
     // field ignores '' (lastEvaluatedPath above), so the announcement costs nothing.
@@ -689,6 +723,11 @@ export class MappingSubstitutionStepComponent implements OnInit, OnDestroy {
     // Linked again only if the row's path selects a node in the tree (an expression selects none).
     this.sourceLinked = false;
     this.targetLinked = false;
+    this.pickedSourcePath = '';
+    this.pickedTargetPath = '';
+    // Text typed into the previous row must not make a pick in this row skip the tree-to-field link.
+    this.substitutionFormly.get('pathSource')?.markAsPristine();
+    this.substitutionFormly.get('pathTarget')?.markAsPristine();
     this.syncSplitSelection();
     this.substitutionModel = {
       ...this.mapping().substitutions[selected],

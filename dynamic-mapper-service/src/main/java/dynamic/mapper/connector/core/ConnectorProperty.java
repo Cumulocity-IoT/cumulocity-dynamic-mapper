@@ -21,6 +21,8 @@
 
 package dynamic.mapper.connector.core;
 
+import java.util.LinkedHashMap;
+
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import lombok.AllArgsConstructor;
@@ -89,7 +91,7 @@ public class ConnectorProperty implements Cloneable {
             ConnectorProperty cloned = (ConnectorProperty) super.clone();
             // Deep clone mutable collections
             if (this.options != null) {
-                cloned.options = new java.util.LinkedHashMap<>(this.options);
+                cloned.options = new LinkedHashMap<>(this.options);
             }
             if (this.condition != null) {
                 cloned.condition = this.condition.clone();

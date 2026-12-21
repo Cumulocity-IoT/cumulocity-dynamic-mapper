@@ -25,10 +25,14 @@ import dynamic.mapper.logs.model.ServiceLogRecord;
 import dynamic.mapper.logs.settings.ServiceLogSettingsProvider;
 
 import java.time.Instant;
+import java.util.regex.Pattern;
 
 import ch.qos.logback.classic.PatternLayout;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.AppenderBase;
+
+import dynamic.mapper.configuration.ServiceLogsConfiguration;
+
 import dynamic.mapper.util.MappingLogContext;
 import dynamic.mapper.util.TenantLogContext;
 
@@ -123,7 +127,7 @@ public class ServiceLogCaptureAppender extends AppenderBase<ILoggingEvent> {
             }
             // The tenant's own settings, as they are right now: a change on the Service configuration page applies to the
             // next line. A tenant that switched the service log off costs only this lookup.
-            dynamic.mapper.configuration.ServiceLogsConfiguration.Settings s = settings.forTenant(tenant);
+            ServiceLogsConfiguration.Settings s = settings.forTenant(tenant);
             if (!s.enabled() || ServiceLogPolicy.rank(event.getLevel().toString()) < ServiceLogPolicy.rank(s.minLevel())) {
                 return;
             }
@@ -142,7 +146,7 @@ public class ServiceLogCaptureAppender extends AppenderBase<ILoggingEvent> {
     }
 
     /** A continuation line that starts like a record header ({@code 2026-10-17T…}), as a logged payload may. */
-    private static final java.util.regex.Pattern HEADER_LOOKALIKE = java.util.regex.Pattern.compile("\\n(?=\\d{4}-\\d{2}-\\d{2}T)");
+    private static final Pattern HEADER_LOOKALIKE = Pattern.compile("\\n(?=\\d{4}-\\d{2}-\\d{2}T)");
 
     /**
      * Indents continuation lines that look like a record header, so a message (a payload!) cannot forge a header line

@@ -43,8 +43,9 @@
     </div>
     <div class="card-inner-scroll flex-grow">
       <div class="card-block">
+       <div style="max-width: 880px; margin-inline: auto;">
 
-        <!-- ── Section 1: General settings ─────────────────────────── -->
+        <!-- ── Section 1: direction ────────────────────────────────── -->
         <div class="d-flex flex-wrap" style="column-gap: 24px">
           <div class="form-group m-b-16" style="flex: 0 0 100%">
             <label class="control-label" translate>Direction</label>
@@ -66,18 +67,6 @@
                 <span><i c8yIcon="swipe-left" style="color: orange" class="m-r-4"></i><span translate>Outbound</span></span>
               </label>
             </div>
-          </div>
-          <div class="form-group m-b-0" style="flex: 0 0 calc(50% - 12px)">
-            <label class="control-label" for="explorerMaxMessages" translate>Max messages to buffer</label>
-            <input id="explorerMaxMessages" type="number" class="form-control" [(ngModel)]="maxMessages"
-              name="maxMessages" min="1" max="500" data-cy="dm-msg-explorer-drawer-max-messages-input" />
-            <span class="help-block" translate>Between 1 and 500. Oldest messages are discarded when the limit is reached.</span>
-          </div>
-          <div class="form-group m-b-0" style="flex: 0 0 calc(50% - 12px)">
-            <label class="control-label" for="explorerSessionTTL" translate>Session TTL (minutes)</label>
-            <input id="explorerSessionTTL" type="number" class="form-control" [(ngModel)]="sessionTTLMinutes"
-              name="sessionTTLMinutes" min="1" data-cy="dm-msg-explorer-drawer-session-ttl-input" />
-            <span class="help-block" translate>How long the session stays alive without being polled. Increase for devices that send infrequently.</span>
           </div>
         </div>
 
@@ -171,6 +160,26 @@
         </div>
         }
 
+        <!-- ── Section 3: session settings (optional, defaults are fine for most cases) ───── -->
+        <div class="separator-top m-t-24 p-t-16">
+          <p class="text-medium text-12 text-uppercase m-b-8" translate>Session settings</p>
+          <div class="d-flex flex-wrap" style="column-gap: 24px">
+          <div class="form-group m-b-0" style="flex: 0 0 calc(50% - 12px)">
+            <label class="control-label" for="explorerMaxMessages" translate>Max messages to buffer</label>
+            <input id="explorerMaxMessages" type="number" class="form-control" [(ngModel)]="maxMessages"
+              name="maxMessages" min="1" max="500" data-cy="dm-msg-explorer-drawer-max-messages-input" />
+            <span class="help-block" translate>Between 1 and 500. Oldest messages are discarded when the limit is reached.</span>
+          </div>
+          <div class="form-group m-b-0" style="flex: 0 0 calc(50% - 12px)">
+            <label class="control-label" for="explorerSessionTTL" translate>Session TTL (minutes)</label>
+            <input id="explorerSessionTTL" type="number" class="form-control" [(ngModel)]="sessionTTLMinutes"
+              name="sessionTTLMinutes" min="1" data-cy="dm-msg-explorer-drawer-session-ttl-input" />
+            <span class="help-block" translate>How long the session stays alive without being polled. Increase for devices that send infrequently.</span>
+          </div>
+          </div>
+        </div>
+
+       </div>
       </div>
     </div>
     <div class="card-footer separator p-24 text-center flex-no-shrink">

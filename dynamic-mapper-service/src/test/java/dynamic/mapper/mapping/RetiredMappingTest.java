@@ -30,15 +30,23 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
+
 import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.Answers;
 
 import com.cumulocity.model.idtype.GId;
 import com.cumulocity.rest.representation.inventory.ManagedObjectRepresentation;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.cumulocity.sdk.client.inventory.ManagedObjectCollection;
+import com.fasterxml.jackson.core.JsonGenerator;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.SerializerProvider;
+import com.fasterxml.jackson.databind.module.SimpleModule;
+import com.fasterxml.jackson.databind.ser.std.StdSerializer;
 
 import dynamic.mapper.core.ServiceRegistry;
 import dynamic.mapper.model.Direction;
@@ -90,12 +98,12 @@ class RetiredMappingTest {
     void retiredMappingsAreNotLoadedAndReportedOncePerManagedObject() {
         ServiceRegistry registry = mock(ServiceRegistry.class);
         ObjectMapper objectMapper = new ObjectMapper()
-                .configure(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
-                .registerModule(new com.fasterxml.jackson.databind.module.SimpleModule()
-                        .addSerializer(GId.class, new com.fasterxml.jackson.databind.ser.std.StdSerializer<GId>(GId.class) {
+                .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
+                .registerModule(new SimpleModule()
+                        .addSerializer(GId.class, new StdSerializer<GId>(GId.class) {
                             @Override
-                            public void serialize(GId value, com.fasterxml.jackson.core.JsonGenerator gen,
-                                    com.fasterxml.jackson.databind.SerializerProvider provider) throws java.io.IOException {
+                            public void serialize(GId value, JsonGenerator gen,
+                                    SerializerProvider provider) throws IOException {
                                 gen.writeString(value.getValue());
                             }
                         }))
@@ -141,7 +149,7 @@ class RetiredMappingTest {
     }
 
     private static ManagedObjectCollection collectionOf(ManagedObjectRepresentation... mos) {
-        ManagedObjectCollection moc = mock(ManagedObjectCollection.class, org.mockito.Answers.RETURNS_DEEP_STUBS);
+        ManagedObjectCollection moc = mock(ManagedObjectCollection.class, Answers.RETURNS_DEEP_STUBS);
         when(moc.get().allPages()).thenReturn(List.of(mos));
         return moc;
     }

@@ -45,6 +45,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import com.dashjoin.jsonata.Jsonata;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import dynamic.mapper.configuration.ServiceConfiguration;
@@ -218,14 +220,14 @@ class JSONataInboundProcessorTest {
     void testJsonataDirectly() throws Exception {
         // Sanity check that the underlying JSONata engine extracts the expected
         // fields from both Map and JSON-derived payloads used by this suite.
-        Object result = com.dashjoin.jsonata.Jsonata.jsonata("ID").evaluate(processingContext.getPayload());
+        Object result = Jsonata.jsonata("ID").evaluate(processingContext.getPayload());
         assertEquals("0018", result, "JSONata must extract the ID field from a Map payload");
 
-        Object result2 = com.dashjoin.jsonata.Jsonata.jsonata("ts").evaluate(processingContext.getPayload());
+        Object result2 = Jsonata.jsonata("ts").evaluate(processingContext.getPayload());
         assertEquals("2024-06-18 13:20:45.000Z", result2, "JSONata must extract the ts field");
 
         Object jsonNodePayload = createTestPayloadAsJsonNode();
-        Object result3 = com.dashjoin.jsonata.Jsonata.jsonata("ID").evaluate(jsonNodePayload);
+        Object result3 = Jsonata.jsonata("ID").evaluate(jsonNodePayload);
         assertEquals("0018", result3, "JSONata must extract the ID field from a JSON-derived payload");
     }
 
@@ -376,7 +378,7 @@ class JSONataInboundProcessorTest {
         payload.put("deviceId", "device001");
 
         // Test $spread for dynamic fragment creation (simplified - $spread returns array of objects)
-        var expr = com.dashjoin.jsonata.Jsonata.jsonata("$spread(measurements)");
+        var expr = Jsonata.jsonata("$spread(measurements)");
         Object result = expr.evaluate(payload);
 
         assertNotNull(result, "Spread should produce result");
@@ -395,7 +397,7 @@ class JSONataInboundProcessorTest {
         payload.put("selectedKey", "key2");
 
         // Test $lookup for dynamic key access
-        var expr = com.dashjoin.jsonata.Jsonata.jsonata("$lookup(values, selectedKey)");
+        var expr = Jsonata.jsonata("$lookup(values, selectedKey)");
         Object result = expr.evaluate(payload);
 
         assertEquals("value2", result, "Lookup should return correct value");
@@ -413,7 +415,7 @@ class JSONataInboundProcessorTest {
         payload.put("config", config);
 
         // Test $keys extraction - returns array of property names
-        var keysExpr = com.dashjoin.jsonata.Jsonata.jsonata("$keys(config)");
+        var keysExpr = Jsonata.jsonata("$keys(config)");
         Object keysResult = keysExpr.evaluate(payload);
         assertNotNull(keysResult, "Keys extraction should produce result");
 
@@ -439,7 +441,7 @@ class JSONataInboundProcessorTest {
         payload.put("devices", devices);
 
         // Test $map with nested function and conditional logic
-        var expr = com.dashjoin.jsonata.Jsonata.jsonata(
+        var expr = Jsonata.jsonata(
                 "$map(devices, function($d) { $d.temp > 27 ? $d.id & '_hot' : $d.id & '_normal' })");
         Object result = expr.evaluate(payload);
 
@@ -456,17 +458,17 @@ class JSONataInboundProcessorTest {
         payload.put("count", 5);
 
         // Test ternary operator with comparison
-        var expr1 = com.dashjoin.jsonata.Jsonata.jsonata("temperature > 30 ? 'high' : 'normal'");
+        var expr1 = Jsonata.jsonata("temperature > 30 ? 'high' : 'normal'");
         Object result1 = expr1.evaluate(payload);
         assertEquals("high", result1, "Ternary should return 'high'");
 
         // Test ternary with boolean field
-        var expr2 = com.dashjoin.jsonata.Jsonata.jsonata("status = 'active' ? 'enabled' : 'disabled'");
+        var expr2 = Jsonata.jsonata("status = 'active' ? 'enabled' : 'disabled'");
         Object result2 = expr2.evaluate(payload);
         assertEquals("enabled", result2, "Ternary should return 'enabled'");
 
         // Test nested ternary
-        var expr3 = com.dashjoin.jsonata.Jsonata.jsonata(
+        var expr3 = Jsonata.jsonata(
                 "count > 10 ? 'high' : count > 5 ? 'medium' : 'low'");
         Object result3 = expr3.evaluate(payload);
         assertEquals("low", result3, "Nested ternary should return 'low'");
@@ -483,27 +485,27 @@ class JSONataInboundProcessorTest {
         payload.put("value", "  trimmed  ");
 
         // Test $substring
-        var expr1 = com.dashjoin.jsonata.Jsonata.jsonata("$substring(fullName, 0, 6)");
+        var expr1 = Jsonata.jsonata("$substring(fullName, 0, 6)");
         Object result1 = expr1.evaluate(payload);
         assertEquals("device", result1, "$substring should extract 'device'");
 
         // Test $substringBefore
-        var expr2 = com.dashjoin.jsonata.Jsonata.jsonata("$substringBefore(fullName, '_')");
+        var expr2 = Jsonata.jsonata("$substringBefore(fullName, '_')");
         Object result2 = expr2.evaluate(payload);
         assertEquals("device", result2, "$substringBefore should return 'device'");
 
         // Test $substringAfter
-        var expr3 = com.dashjoin.jsonata.Jsonata.jsonata("$substringAfter(fullName, '_')");
+        var expr3 = Jsonata.jsonata("$substringAfter(fullName, '_')");
         Object result3 = expr3.evaluate(payload);
         assertEquals("sensor_temperature_001", result3, "$substringAfter should return remaining part");
 
         // Test $trim
-        var expr4 = com.dashjoin.jsonata.Jsonata.jsonata("$trim(value)");
+        var expr4 = Jsonata.jsonata("$trim(value)");
         Object result4 = expr4.evaluate(payload);
         assertEquals("trimmed", result4, "$trim should remove whitespace");
 
         // Test $uppercase and $lowercase
-        var expr5 = com.dashjoin.jsonata.Jsonata.jsonata("$uppercase($substring(fullName, 0, 6))");
+        var expr5 = Jsonata.jsonata("$uppercase($substring(fullName, 0, 6))");
         Object result5 = expr5.evaluate(payload);
         assertEquals("DEVICE", result5, "$uppercase should convert to uppercase");
 
@@ -518,18 +520,18 @@ class JSONataInboundProcessorTest {
         payload.put("timestampISO", "2024-06-18T13:20:45.000Z");
 
         // Test $fromMillis to convert timestamp
-        var expr1 = com.dashjoin.jsonata.Jsonata.jsonata("$fromMillis(timestampMillis)");
+        var expr1 = Jsonata.jsonata("$fromMillis(timestampMillis)");
         Object result1 = expr1.evaluate(payload);
         assertNotNull(result1, "$fromMillis should convert timestamp");
         assertTrue(result1.toString().contains("2024"), "Should contain year 2024");
 
         // Test $toMillis to convert ISO timestamp
-        var expr2 = com.dashjoin.jsonata.Jsonata.jsonata("$toMillis(timestampISO)");
+        var expr2 = Jsonata.jsonata("$toMillis(timestampISO)");
         Object result2 = expr2.evaluate(payload);
         assertNotNull(result2, "$toMillis should convert ISO timestamp");
 
         // Test $now() function
-        var expr3 = com.dashjoin.jsonata.Jsonata.jsonata("$now()");
+        var expr3 = Jsonata.jsonata("$now()");
         Object result3 = expr3.evaluate(payload);
         assertNotNull(result3, "$now should return current timestamp");
 
@@ -545,18 +547,18 @@ class JSONataInboundProcessorTest {
         payload.put("text", "Hello   World");
 
         // Test $replace with regex pattern for timestamp formatting (no global flag needed in dashjoin)
-        var expr1 = com.dashjoin.jsonata.Jsonata.jsonata(
+        var expr1 = Jsonata.jsonata(
                 "$replace(rawTimestamp, /^(\\d{4})(\\d{2})(\\d{2})(\\d{2})(\\d{2})(\\d{2})$/, '$1-$2-$3T$4:$5:$6')");
         Object result1 = expr1.evaluate(payload);
         assertEquals("2024-06-18T13:20:45", result1, "Regex replace should format timestamp");
 
         // Test $replace to remove hyphens (simple pattern without global flag)
-        var expr2 = com.dashjoin.jsonata.Jsonata.jsonata("$replace(phoneNumber, /-/, '')");
+        var expr2 = Jsonata.jsonata("$replace(phoneNumber, /-/, '')");
         Object result2 = expr2.evaluate(payload);
         assertNotNull(result2, "Should remove hyphen characters");
 
         // Test $replace with simple pattern
-        var expr3 = com.dashjoin.jsonata.Jsonata.jsonata("$replace(text, /  /, ' ')");
+        var expr3 = Jsonata.jsonata("$replace(text, /  /, ' ')");
         Object result3 = expr3.evaluate(payload);
         assertNotNull(result3, "Should replace double spaces");
 
@@ -584,7 +586,7 @@ class JSONataInboundProcessorTest {
         payload.put("readings", readings);
 
         // Test $map with complex transformation including concatenation
-        var expr = com.dashjoin.jsonata.Jsonata.jsonata(
+        var expr = Jsonata.jsonata(
                 "$map(readings, function($r) { $r.sensor & ': ' & $string($r.value) & '°' & $r.unit })");
         Object result = expr.evaluate(payload);
 
@@ -601,17 +603,17 @@ class JSONataInboundProcessorTest {
         payload.put("path", "/device/sensor/temperature");
 
         // Test $join to concatenate array elements
-        var expr1 = com.dashjoin.jsonata.Jsonata.jsonata("$join(tags, '_')");
+        var expr1 = Jsonata.jsonata("$join(tags, '_')");
         Object result1 = expr1.evaluate(payload);
         assertEquals("sensor_temperature_outdoor", result1, "$join should concatenate with separator");
 
         // Test $split to break string into array
-        var expr2 = com.dashjoin.jsonata.Jsonata.jsonata("$split(csvData, ',')");
+        var expr2 = Jsonata.jsonata("$split(csvData, ',')");
         Object result2 = expr2.evaluate(payload);
         assertNotNull(result2, "$split should create array");
 
         // Test $split with multiple levels
-        var expr3 = com.dashjoin.jsonata.Jsonata.jsonata("$split(path, '/')[1]");
+        var expr3 = Jsonata.jsonata("$split(path, '/')[1]");
         Object result3 = expr3.evaluate(payload);
         assertEquals("device", result3, "$split with index should extract first element");
 
@@ -630,17 +632,17 @@ class JSONataInboundProcessorTest {
         payload.put("config", config);
 
         // Test $contains with string (primary use case)
-        var expr2 = com.dashjoin.jsonata.Jsonata.jsonata("$contains(message, 'temperature')");
+        var expr2 = Jsonata.jsonata("$contains(message, 'temperature')");
         Object result2 = expr2.evaluate(payload);
         assertEquals(true, result2, "$contains should find substring");
 
         // Test $exists for existing field
-        var expr3 = com.dashjoin.jsonata.Jsonata.jsonata("$exists(config.enabled)");
+        var expr3 = Jsonata.jsonata("$exists(config.enabled)");
         Object result3 = expr3.evaluate(payload);
         assertEquals(true, result3, "$exists should return true for existing field");
 
         // Test $exists for missing field
-        var expr4 = com.dashjoin.jsonata.Jsonata.jsonata("$exists(config.missing)");
+        var expr4 = Jsonata.jsonata("$exists(config.missing)");
         Object result4 = expr4.evaluate(payload);
         assertEquals(false, result4, "$exists should return false for missing field");
 
@@ -656,31 +658,31 @@ class JSONataInboundProcessorTest {
         payload.put("values", List.of(10, 20, 30, 40, 50));
 
         // Test temperature conversion (F to C)
-        var expr1 = com.dashjoin.jsonata.Jsonata.jsonata("(temperature - 32) * 5/9");
+        var expr1 = Jsonata.jsonata("(temperature - 32) * 5/9");
         Object result1 = expr1.evaluate(payload);
         assertNotNull(result1, "Mathematical expression should calculate");
 
         // Test unit conversion (gallons to liters)
-        var expr2 = com.dashjoin.jsonata.Jsonata.jsonata("gallons * 3.78541");
+        var expr2 = Jsonata.jsonata("gallons * 3.78541");
         Object result2 = expr2.evaluate(payload);
         assertNotNull(result2, "Unit conversion should calculate");
 
         // Test $sum
-        var expr3 = com.dashjoin.jsonata.Jsonata.jsonata("$sum(values)");
+        var expr3 = Jsonata.jsonata("$sum(values)");
         Object result3 = expr3.evaluate(payload);
         assertEquals(150.0, ((Number) result3).doubleValue(), 0.01, "$sum should calculate total");
 
         // Test $average
-        var expr4 = com.dashjoin.jsonata.Jsonata.jsonata("$average(values)");
+        var expr4 = Jsonata.jsonata("$average(values)");
         Object result4 = expr4.evaluate(payload);
         assertEquals(30.0, ((Number) result4).doubleValue(), 0.01, "$average should calculate mean");
 
         // Test $max and $min
-        var expr5 = com.dashjoin.jsonata.Jsonata.jsonata("$max(values)");
+        var expr5 = Jsonata.jsonata("$max(values)");
         Object result5 = expr5.evaluate(payload);
         assertEquals(50.0, ((Number) result5).doubleValue(), 0.01, "$max should find maximum");
 
-        var expr6 = com.dashjoin.jsonata.Jsonata.jsonata("$min(values)");
+        var expr6 = Jsonata.jsonata("$min(values)");
         Object result6 = expr6.evaluate(payload);
         assertEquals(10.0, ((Number) result6).doubleValue(), 0.01, "$min should find minimum");
 
@@ -708,13 +710,13 @@ class JSONataInboundProcessorTest {
         payload.put("measurements", measurements);
 
         // Test complex nested expression: extract device ID part and format timestamp
-        var expr1 = com.dashjoin.jsonata.Jsonata.jsonata(
+        var expr1 = Jsonata.jsonata(
                 "$substringBefore($substringAfter(deviceId, '_'), '_')");
         Object result1 = expr1.evaluate(payload);
         assertEquals("001", result1, "Nested string functions should extract ID");
 
         // Test complex map with conditional and formatting
-        var expr2 = com.dashjoin.jsonata.Jsonata.jsonata(
+        var expr2 = Jsonata.jsonata(
                 "$map(measurements, function($m) { " +
                         "$m.type & ': ' & ($m.value > 25 ? 'HIGH' : 'NORMAL') " +
                         "})");

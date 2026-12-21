@@ -24,12 +24,20 @@ package dynamic.mapper.processor.runtime;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Value;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -98,7 +106,7 @@ class SmartFunctionContextRobustnessTest {
 
     @Test
     void aSelfReferenceFailsWithAClearMessageNotAStackOverflow() {
-        PolyglotException e = org.junit.jupiter.api.Assertions.assertThrows(PolyglotException.class,
+        PolyglotException e = Assertions.assertThrows(PolyglotException.class,
                 () -> js.eval("js", "var o = {}; o.self = o; context.setState('cyc', o)"));
         assertTrue(e.getMessage().contains("refers to itself"), e.getMessage());
     }
@@ -159,10 +167,10 @@ class SmartFunctionContextRobustnessTest {
         ctx.addLogMessage("l");
         js.eval("js", "context.setState('_WARNINGS_', ['forged']); context.setState('k', 1)");
         assertEquals("[\"_WARNINGS_\",\"k\"]", run("context.getStateKeySet().slice().sort()"));
-        assertEquals(java.util.List.of("w"), ctx.collectedWarnings(), "a state key is not a warning");
+        assertEquals(List.of("w"), ctx.collectedWarnings(), "a state key is not a warning");
         ctx.persistState();
         // the key a script chose is state like any other, but the real warnings never reach the store
-        assertEquals(java.util.Set.of("_WARNINGS_", "k"), store.loadState("t", "m1").keySet());
+        assertEquals(Set.of("_WARNINGS_", "k"), store.loadState("t", "m1").keySet());
     }
 
     @Test
@@ -200,8 +208,8 @@ class SmartFunctionContextRobustnessTest {
     @Test
     void concurrentIncrementsFromManyMessagesAreNeverLost() throws Exception {
         int threads = 16, perThread = 500;
-        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(threads);
-        java.util.List<java.util.concurrent.Future<?>> done = new java.util.ArrayList<>();
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        List<Future<?>> done = new ArrayList<>();
         for (int t = 0; t < threads; t++) {
             done.add(pool.submit(() -> {
                 try (Context own = Context.newBuilder("js").allowHostAccess(GraalHostAccessPolicy.hostAccess()).build()) {
@@ -215,7 +223,7 @@ class SmartFunctionContextRobustnessTest {
                 }
             }));
         }
-        for (java.util.concurrent.Future<?> f : done) {
+        for (Future<?> f : done) {
             f.get();
         }
         pool.shutdown();
@@ -224,7 +232,7 @@ class SmartFunctionContextRobustnessTest {
 
     @Test
     void incrementAfterClearStateStartsFromNothing() {
-        store.commitChanges("t", "m1", false, Map.of("n", 10), java.util.Set.of());
+        store.commitChanges("t", "m1", false, Map.of("n", 10), Set.of());
         SmartFunctionContext message = new SmartFunctionContext(js, "t", null, false, store, "m1",
                 store.loadState("t", "m1"));
         js.getBindings("js").putMember("context", message);

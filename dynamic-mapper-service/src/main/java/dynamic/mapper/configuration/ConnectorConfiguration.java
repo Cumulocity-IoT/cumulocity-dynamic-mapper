@@ -33,6 +33,7 @@ import lombok.ToString;
 
 import jakarta.validation.constraints.NotNull;
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -150,7 +151,7 @@ public class ConnectorConfiguration implements Cloneable, Serializable {
         if (spec == null || properties == null) {
             return;
         }
-        for (String property : new java.util.ArrayList<>(properties.keySet())) {
+        for (String property : new ArrayList<>(properties.keySet())) {
             if (spec.isPropertySensitive(property) && SENSITIVE_PLACEHOLDER.equals(properties.get(property))) {
                 Object stored = original == null || original.getProperties() == null ? null
                         : original.getProperties().get(property);

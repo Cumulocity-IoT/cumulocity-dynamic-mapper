@@ -82,7 +82,7 @@ public class BoundedServiceLogBuffer implements ServiceLogBuffer {
     @Override
     public synchronized void retainOnly(Set<String> keep) {
         queues.keySet().removeIf(tenant -> !keep.contains(tenant));
-        new java.util.ArrayList<>(bytes.keySet()).stream().filter(t -> !keep.contains(t)).forEach(this::forget);
+        new ArrayList<>(bytes.keySet()).stream().filter(t -> !keep.contains(t)).forEach(this::forget);
         dropped.keySet().removeIf(tenant -> !keep.contains(tenant));
     }
 

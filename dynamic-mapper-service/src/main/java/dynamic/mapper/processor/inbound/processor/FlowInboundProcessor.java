@@ -43,6 +43,7 @@ import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.processor.util.JavaScriptInteropHelper;
 import dynamic.mapper.core.GraalVMContextService;
 import dynamic.mapper.mapping.MappingService;
+import dynamic.mapper.processor.model.InputMessage;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -81,7 +82,7 @@ public class FlowInboundProcessor extends AbstractFlowProcessor {
         // .forEach()/.map() instead of hitting GraalVM's List<->Consumer interop failure.
         payload = JavaScriptInteropHelper.toJsInteropLazy(payload);
         Map<String, String> transportFields = context.buildTransportFields();
-        return graalContext.asValue(new dynamic.mapper.processor.model.InputMessage(
+        return graalContext.asValue(new InputMessage(
                 payload,
                 context.getTopic(),
                 context.getClientId(),

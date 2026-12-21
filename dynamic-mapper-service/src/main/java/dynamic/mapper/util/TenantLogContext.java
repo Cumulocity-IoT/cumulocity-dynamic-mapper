@@ -20,6 +20,8 @@
 
 package dynamic.mapper.util;
 
+import java.util.Map;
+
 import java.util.concurrent.Callable;
 import java.util.function.BiConsumer;
 
@@ -55,7 +57,7 @@ public final class TenantLogContext implements AutoCloseable {
      * The tenant of a log event's MDC: the SDK's key inside its own scope, else ours, else {@code null}. The same rule as
      * {@link TenantLogConverter}, for code that reads the MDC of an event instead of printing it.
      */
-    public static String tenantOf(java.util.Map<String, String> mdc) {
+    public static String tenantOf(Map<String, String> mdc) {
         if (mdc == null) {
             return null;
         }

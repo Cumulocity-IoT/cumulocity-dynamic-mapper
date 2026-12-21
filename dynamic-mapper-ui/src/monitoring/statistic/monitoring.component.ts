@@ -30,7 +30,7 @@ import {
   DatePipe
 } from '@c8y/ngx-components';
 import { confirmWithPopover } from '../../shared/component/popover-confirm';
-import { BehaviorSubject, catchError, map, of, Subject, takeUntil } from 'rxjs';
+import { BehaviorSubject, catchError, EMPTY, map, Subject, takeUntil } from 'rxjs';
 import {
   Direction,
   Feature,
@@ -404,7 +404,10 @@ export class MonitoringComponent implements OnInit, OnDestroy {
         takeUntil(this.destroy$),
         catchError(error => {
           this.handleError('Failed to get mapping status', error);
-          return of([]);
+          // Empty the table, but end the stream without emitting: an emission would reach the subscriber,
+          // whose `error: null` wipes the message handleError() just stored (only the toast would remain).
+          this.updateState({ mappingStatuses: [] });
+          return EMPTY;
         })
       )
       .subscribe(statuses => {

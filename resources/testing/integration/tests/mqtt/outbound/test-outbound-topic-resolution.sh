@@ -104,7 +104,7 @@ dm_info "Baseline messagesReceived=$BASELINE"
 
 dm_step "Subscribing to device-specific MQTT topic in background ..."
 RECEIVED_FILE=$(mktemp)
-dm_mqtt_subscribe_one "dmtest/out/topicres/+" 15 > "$RECEIVED_FILE" &
+dm_mqtt_subscribe_one "dmtest/out/topicres/+" 45 > "$RECEIVED_FILE" &
 SUB_PID=$!
 
 dm_step "Creating C8Y event to trigger outbound notification ..."

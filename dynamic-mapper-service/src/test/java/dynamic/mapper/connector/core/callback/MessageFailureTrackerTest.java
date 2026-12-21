@@ -27,9 +27,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.util.concurrent.atomic.AtomicReference;
+
 import org.junit.jupiter.api.Test;
 
 import dynamic.mapper.configuration.ServiceConfiguration;
+import dynamic.mapper.processor.util.ProcessingResultHelper;
 
 class MessageFailureTrackerTest {
 
@@ -92,8 +95,8 @@ class MessageFailureTrackerTest {
         when(first.getMaxProcessingAttempts()).thenReturn(2);
         ServiceConfiguration second = mock(ServiceConfiguration.class);
         when(second.getMaxProcessingAttempts()).thenReturn(7);
-        java.util.concurrent.atomic.AtomicReference<ServiceConfiguration> registry =
-                new java.util.concurrent.atomic.AtomicReference<>(first);
+        AtomicReference<ServiceConfiguration> registry =
+                new AtomicReference<>(first);
         MessageFailureTracker followed = MessageFailureTracker.forConfiguration(registry::get);
 
         assertEquals(2, followed.limit());
@@ -192,14 +195,14 @@ class MessageFailureTrackerTest {
         tracker.recordFailureReachedLimit("m");
 
         assertEquals(MessageFailureTracker.Settlement.ACK,
-                tracker.settle("m", dynamic.mapper.processor.util.ProcessingResultHelper.AckOutcome.ACK));
+                tracker.settle("m", ProcessingResultHelper.AckOutcome.ACK));
 
         assertEquals(0, tracker.failures("m"));
     }
 
     @Test
     void settleCountsAFailureAndRetriesUntilTheLimitThenDrops() {
-        var retry = dynamic.mapper.processor.util.ProcessingResultHelper.AckOutcome.RETRY;
+        var retry = ProcessingResultHelper.AckOutcome.RETRY;
 
         assertEquals(MessageFailureTracker.Settlement.RETRY, tracker.settle("m", retry));
         assertEquals(MessageFailureTracker.Settlement.RETRY, tracker.settle("m", retry));
@@ -209,7 +212,7 @@ class MessageFailureTrackerTest {
 
     @Test
     void settleDoesNotCountABrokerConnectionThatIsDown() {
-        var unavailable = dynamic.mapper.processor.util.ProcessingResultHelper.AckOutcome.RETRY_CONNECTOR_UNAVAILABLE;
+        var unavailable = ProcessingResultHelper.AckOutcome.RETRY_CONNECTOR_UNAVAILABLE;
 
         for (int i = 0; i < 10; i++) {
             assertEquals(MessageFailureTracker.Settlement.RETRY, tracker.settle("m", unavailable));

@@ -27,7 +27,7 @@ Smart Functions of a tenant can call, and a stable runtime layer that the produc
   is the one a new mapping starts with. A user-created template can never be the default.
 - **New shipped templates arrive by upgrade.** A new release adds templates that a tenant lacks. It
   never replaces a template the tenant already has, apart from the system template.
-- **A reset restores the shipped set.** *Re-initialize system code templates* replaces all protected
+- **A reset restores the shipped set.** *Restore factory templates* replaces all protected
   templates with the shipped versions and keeps the shared template and user-created templates.
   It is an administrator action and is recorded as an event.
 - **Only administrators change templates.** Everyone with access can read them.

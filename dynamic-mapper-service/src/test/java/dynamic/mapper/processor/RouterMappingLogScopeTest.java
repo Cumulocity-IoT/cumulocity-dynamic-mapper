@@ -68,6 +68,7 @@ import dynamic.mapper.processor.outbound.processor.FlowResultOutboundProcessor;
 import dynamic.mapper.processor.outbound.processor.JSONataOutboundProcessor;
 import dynamic.mapper.processor.outbound.processor.SendOutboundProcessor;
 import dynamic.mapper.processor.outbound.processor.SubstitutionResultOutboundProcessor;
+import dynamic.mapper.processor.runtime.ProcessingResultWrapper;
 import dynamic.mapper.processor.util.ConsolidationProcessor;
 import dynamic.mapper.util.MappingLogContext;
 
@@ -120,7 +121,7 @@ class RouterMappingLogScopeTest {
                 mock(FlowResultInboundProcessor.class), mock(FilterInboundProcessor.class), mock(SendInboundProcessor.class),
                 mock(ConsolidationProcessor.class));
         Method process = InboundMessageRouter.class.getDeclaredMethod("processSingleInboundMapping", Mapping.class,
-                ConnectorMessage.class, boolean.class, ServiceConfiguration.class, dynamic.mapper.processor.runtime.ProcessingResultWrapper.class);
+                ConnectorMessage.class, boolean.class, ServiceConfiguration.class, ProcessingResultWrapper.class);
         process.setAccessible(true);
         ConnectorMessage message = mock(ConnectorMessage.class);
         when(message.getTenant()).thenReturn("tenantA");
@@ -144,7 +145,7 @@ class RouterMappingLogScopeTest {
                 mock(FlowResultOutboundProcessor.class), mock(SendOutboundProcessor.class), mock(ConsolidationProcessor.class));
         Method process = OutboundMessageRouter.class.getDeclaredMethod("processSingleOutboundMapping", Mapping.class,
                 C8YMessage.class, String.class, boolean.class, ServiceConfiguration.class,
-                dynamic.mapper.processor.runtime.ProcessingResultWrapper.class);
+                ProcessingResultWrapper.class);
         process.setAccessible(true);
         C8YMessage message = mock(C8YMessage.class);
         when(message.getTenant()).thenReturn("tenantA");

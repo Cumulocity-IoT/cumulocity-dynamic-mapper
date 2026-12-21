@@ -77,6 +77,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
+import dynamic.mapper.processor.flow.FlowStateStore;
+
 @Slf4j
 @RequiredArgsConstructor
 @RequestMapping("/operation")
@@ -101,7 +103,7 @@ public class OperationController {
     private final MappingStatusService mappingStatusService;
     private final IdentityFacade identityFacade;
     private final InventoryFacade inventoryFacade;
-    private final dynamic.mapper.processor.flow.FlowStateStore flowStateStore;
+    private final FlowStateStore flowStateStore;
     private final ExtensionManager extensionManager;
     private final ObjectMapper objectMapper;
 

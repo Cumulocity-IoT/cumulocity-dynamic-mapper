@@ -30,6 +30,8 @@ import org.apache.pulsar.client.api.PulsarClientException;
 
 import java.util.concurrent.TimeUnit;
 
+import org.apache.pulsar.client.api.ClientBuilder;
+
 /**
  * Shared infrastructure for Pulsar-based test clients.
  *
@@ -95,7 +97,7 @@ abstract class AbstractPulsarTestClient {
 
     // ── Private helpers ────────────────────────────────────────────────────
 
-    private void configureAuthentication(org.apache.pulsar.client.api.ClientBuilder builder) {
+    private void configureAuthentication(ClientBuilder builder) {
         log.info("Configuring Pulsar authentication — method: {}", AUTH_NAME);
         try {
             switch (AUTH_NAME.toLowerCase()) {

@@ -77,22 +77,76 @@ export function stripTemplateMetadataTags(code: string): string {
   return code.replace(/^\s*\*\s*@(?:name|description|templateType|direction|defaultTemplate|internal|readonly)\b[^\n]*\n?/gm, '');
 }
 
+/** Matches `export { a, b as c }` (optionally followed by `from '...'`) together with its trailing `;` and line break. */
+const EXPORT_LIST = () => /\bexport\s*\{([^}]*)\}(\s*from\b)?[ \t]*;?[ \t]*(?:\r?\n)?/g;
+
+/** The name a specifier such as `a`, `a as b` or `a as default` makes visible to importers. */
+function exportedNameOf(specifier: string): string {
+  const parts = specifier.trim().split(/\s+as\s+/);
+  return parts[parts.length - 1].trim();
+}
+
+function escapeRegExp(name: string): string {
+  return name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function directExportPattern(exportName: string): RegExp {
+  // `export default function onMessage` exposes the name `default`, not `onMessage`, so it is not matched.
+  return new RegExp(`\\bexport\\s+(?:async\\s+function|function|const|let|var|class)\\s+${escapeRegExp(exportName)}\\b`, 'g');
+}
+
+/** Number of export statements that make `exportName` visible: direct declarations plus list specifiers. */
+function countExportsOf(code: string, exportName: string): { direct: number; listed: number } {
+  const direct = code.match(directExportPattern(exportName))?.length ?? 0;
+  let listed = 0;
+  for (const m of code.matchAll(EXPORT_LIST())) {
+    listed += m[1].split(',').filter(s => s.trim() && exportedNameOf(s) === exportName).length;
+  }
+  return { direct, listed };
+}
+
 /**
- * Returns true when `code` already exports `exportName` as an ESM named or direct export (e.g.
- * `export { onMessage };` or `export function onMessage(...)`), so callers don't append a
- * duplicate export statement. Handles `export default` alongside the other direct-export forms.
- * Shared by the stepper and the unified editor's code-template insertion — these previously
- * carried two independently forked copies of this regex pair that had already drifted (the
- * unified editor's matched `export default`, the stepper's didn't).
+ * Returns true when `code` already exposes `exportName` as an ESM export, either as a direct export
+ * (`export function onMessage(...)`) or through an export list (`export { onMessage }`,
+ * `export { run as onMessage }`). Aliases to other names and default exports do not count, because the runtime
+ * looks the function up by its exported name.
+ * Shared by the stepper and the unified editor's code-template insertion.
  */
 export function hasEsmExport(code: string, exportName: string): boolean {
-  const escapedName = exportName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const namedExportPattern = new RegExp(`\\bexport\\s*\\{[^}]*\\b${escapedName}\\b(?:\\s+as\\s+\\w+)?[^}]*\\}`, 'm');
-  const directExportPattern = new RegExp(
-    `\\bexport\\s+(?:default\\s+)?(?:async\\s+function|function|const|let|var|class)\\s+${escapedName}\\b`,
-    'm'
-  );
-  return namedExportPattern.test(code) || directExportPattern.test(code);
+  const { direct, listed } = countExportsOf(code, exportName);
+  return direct + listed > 0;
+}
+
+/**
+ * Returns `code` with `exportName` exported exactly once. An export that is already there in any spelling
+ * (`export {onMessage};`, `export function onMessage`, `export { run as onMessage }`) is kept, so a differently
+ * spelled one is not followed by a second, which the runtime rejects. Redundant exports (an AI agent that keeps
+ * the old line and adds its own) are removed without dropping sibling specifiers: a direct declaration wins,
+ * otherwise the last listed specifier is kept.
+ */
+export function ensureEsmExport(code: string, exportName: string): string {
+  const { direct, listed } = countExportsOf(code, exportName);
+  if (direct + listed === 0) {
+    return code.trimEnd() +
+      '\n\n// ── ESM export (added automatically because Support ESM is enabled) ──────────\n' +
+      `export { ${exportName} };\n`;
+  }
+  if (direct + listed === 1 || listed === 0) return code;
+
+  // Specifiers to keep: none when a direct declaration already exports the name, else only the last one.
+  let toRemove = direct > 0 ? listed : listed - 1;
+  return code.replace(EXPORT_LIST(), (match, inner: string) => {
+    const specifiers = inner.split(',').filter(s => s.trim());
+    const kept = specifiers.filter(s => {
+      if (toRemove > 0 && exportedNameOf(s) === exportName) {
+        toRemove--;
+        return false;
+      }
+      return true;
+    });
+    if (kept.length === specifiers.length) return match;
+    return kept.length === 0 ? '' : match.replace(`{${inner}}`, `{ ${kept.map(s => s.trim()).join(', ')} }`);
+  });
 }
 
 /**

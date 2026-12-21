@@ -41,6 +41,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import dynamic.mapper.model.MapperServiceRepresentation;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -70,7 +72,7 @@ class MappingStatusServiceFailureCountTest {
         service = new MappingStatusService(inventoryApi, serviceRegistry, cacheManager, subscriptionsService);
         lenient().when(serviceRegistry.getC8yAgent()).thenReturn(c8yAgent);
         lenient().when(serviceRegistry.getMapperServiceRepresentation(anyString()))
-                .thenReturn(mock(dynamic.mapper.model.MapperServiceRepresentation.class));
+                .thenReturn(mock(MapperServiceRepresentation.class));
     }
 
     private Mapping mapping(long maxFailureCount) {

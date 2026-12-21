@@ -67,7 +67,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicInteger;
+
+import org.mockito.Mockito;
+import org.springframework.context.ApplicationEventPublisher;
+
+import dynamic.mapper.mapping.MappingRepository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -111,7 +117,7 @@ class MappingVersioningIntegrationTest {
     @Mock private C8YAgent c8yAgent;
 
     // MappingService peripheral collaborators (no-op for these scenarios)
-    @Mock private dynamic.mapper.mapping.MappingRepository mappingRepository;
+    @Mock private MappingRepository mappingRepository;
     @Mock private MappingCacheManager cacheManager;
     @Mock private MappingStatusService statusService;
     @Mock private MappingResolverService resolverService;
@@ -138,12 +144,12 @@ class MappingVersioningIntegrationTest {
         MappingService real = new MappingService(inventoryApi, mappingRepository, cacheManager, statusService,
                 resolverService, deploymentMapService, deviceToClientMapService, serviceRegistry,
                 subscriptionsService, mappingValidator, flowStateStore, mappingVersionService,
-                org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class));
+                Mockito.mock(ApplicationEventPublisher.class));
         mappingService = spy(real);
 
         // ----- shared infrastructure -----
         lenient().when(subscriptionsService.callForTenant(eq(TENANT), any())).thenAnswer(inv -> {
-            java.util.concurrent.Callable<?> c = inv.getArgument(1);
+            Callable<?> c = inv.getArgument(1);
             return c.call();
         });
         lenient().doAnswer(inv -> {

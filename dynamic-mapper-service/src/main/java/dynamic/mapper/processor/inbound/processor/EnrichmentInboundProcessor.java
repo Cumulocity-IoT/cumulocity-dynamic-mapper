@@ -40,6 +40,7 @@ import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.model.TransformationType;
 import dynamic.mapper.mapping.MappingService;
 import dynamic.mapper.processor.flow.FlowStateStore;
+import dynamic.mapper.processor.runtime.SmartFunctionContext;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -77,9 +78,9 @@ public class EnrichmentInboundProcessor extends AbstractEnrichmentProcessor {
         // For SMART_FUNCTION: populate read-only config — never expand the payload Map
         DataPrepContext flowContext = context.getFlowContext();
         if (isSmartFunction) {
-            if (flowContext instanceof dynamic.mapper.processor.runtime.SmartFunctionContext) {
-                dynamic.mapper.processor.runtime.SmartFunctionContext sfContext =
-                        (dynamic.mapper.processor.runtime.SmartFunctionContext) flowContext;
+            if (flowContext instanceof SmartFunctionContext) {
+                SmartFunctionContext sfContext =
+                        (SmartFunctionContext) flowContext;
                 sfContext.setClientId(context.getClientId());
 
                 Map<String, Object> config = buildBaseSmartFunctionConfig(context);

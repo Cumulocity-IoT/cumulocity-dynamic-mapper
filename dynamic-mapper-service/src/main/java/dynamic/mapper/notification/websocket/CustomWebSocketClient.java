@@ -40,6 +40,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Slf4j
 public class CustomWebSocketClient extends WebSocketClient {
@@ -48,8 +49,8 @@ public class CustomWebSocketClient extends WebSocketClient {
 
     private final NotificationCallback callback;
     /** One pending delayed reconnect at a time, however many messages hit the outage together. */
-    private final java.util.concurrent.atomic.AtomicBoolean retransmitScheduled =
-            new java.util.concurrent.atomic.AtomicBoolean(false);
+    private final AtomicBoolean retransmitScheduled =
+            new AtomicBoolean(false);
     private ScheduledExecutorService executorService = null;
     private String tenant;
 

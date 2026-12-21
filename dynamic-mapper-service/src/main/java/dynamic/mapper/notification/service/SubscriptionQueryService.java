@@ -550,7 +550,7 @@ public class SubscriptionQueryService {
                 log.debug("{} - Retrieved type subscription with filter: {}", tenant, filterString);
 
                 if (filterString != null) {
-                    List<String> types = new ArrayList<>(dynamic.mapper.notification.Utils.parseTypesFromFilter(filterString));
+                    List<String> types = new ArrayList<>(Utils.parseTypesFromFilter(filterString));
                     response = NotificationSubscriptionResponse.builder()
                             .types(types)
                             .subscriptionName(nsr.getSubscription())

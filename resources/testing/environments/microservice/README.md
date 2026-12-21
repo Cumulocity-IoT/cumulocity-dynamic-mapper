@@ -26,6 +26,31 @@ Sample payload sent to this service (POST / PUT / PATCH):
 }
 ```
 
+## Outbound: operations forwarded to `/execute`
+
+The sample mapping **OUT-09** (`resources/samples/mappings-OUTBOUND.json`) forwards a Cumulocity operation to
+`POST /service/my-processor/execute`. The service needs `deviceId` and `command`; without them it answers
+HTTP 400. OUT-09 therefore filters with `$exists(c8y_Command.text)`, uses the external id of the device as
+`deviceId` (the same id the inbound sample stores readings under) and sends the operation id, description and
+creation time along:
+
+```json
+{
+  "deviceId":    "sensor-berlin-01",
+  "command":     "reboot",
+  "operationId": "99001",
+  "description": "Reboot the controller",
+  "timestamp":   "2026-03-14T09:30:00.000Z"
+}
+```
+
+Create an operation for a device that has an external id, then read what arrived:
+
+```bash
+c8y operations create --device <device id> --data '{"c8y_Command":{"text":"reboot"}}' --description "Reboot the controller"
+c8y api GET /service/my-processor/commands
+```
+
 ## Running locally
 
 ```bash
@@ -100,3 +125,7 @@ BUILD_PLATFORM=linux/arm64 ./build.sh   # for ARM-based test environments
 | GET    | `/readings`               | List all stored readings |
 | GET    | `/readings/<deviceId>`    | List readings for one device |
 | DELETE | `/readings`               | Clear the entire store |
+| POST   | `/execute`                | Record a forwarded operation (called by mapper OUT-09: action=create; PUT, PATCH, DELETE work like `/ingest`) |
+| GET    | `/commands`               | List all received commands |
+| GET    | `/commands/<deviceId>`    | List commands for one device |
+| DELETE | `/commands`               | Clear the command store |

@@ -35,6 +35,24 @@ export function stringifyJSONPathCustom(path: JSONPath): string {
         .join('')
 }
 
+/**
+ * Like `stringifyJSONPathCustom`, but for use inside a JSONata expression: a key that is not a plain
+ * name (`my-field`, `my field`, `1st`) is written in backticks, because JSONata would read `my-field`
+ * as the subtraction `my - field`. Array indexes become `[n]`; at the root an index needs `$`.
+ */
+export function pathToJsonata(pathStr: string): string {
+    if (!pathStr) return pathStr
+    return parseJSONPathCustom(pathStr)
+        .map((p, index) => {
+            const key = String(p)
+            if (index === 0 && key === '$') return '$'
+            if (integerNumberRegex.test(key)) return (index === 0 ? '$' : '') + '[' + key + ']'
+            const step = /^[a-zA-Z_][a-zA-Z_\d]*$/.test(key) ? key : '`' + key + '`'
+            return (index > 0 ? '.' : '') + step
+        })
+        .join('')
+}
+
 function escapeQuotesCustom(prop: string): string {
     return prop.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 }

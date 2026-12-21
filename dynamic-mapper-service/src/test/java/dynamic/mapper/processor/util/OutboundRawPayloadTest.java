@@ -25,6 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.nio.charset.StandardCharsets;
+
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -87,7 +89,7 @@ class OutboundRawPayloadTest {
         byte[] bytes = { 1, 2, 3 };
 
         assertArrayEquals(bytes, resolve(bytes, null).bytes());
-        assertNull(resolve("{\"a\":1}".getBytes(java.nio.charset.StandardCharsets.UTF_8), null));
+        assertNull(resolve("{\"a\":1}".getBytes(StandardCharsets.UTF_8), null));
     }
 
     @Test
@@ -130,7 +132,7 @@ class OutboundRawPayloadTest {
 
     @Test
     void jsonBytesThatAreNotAnObjectAreSentAsJsonText() throws Exception {
-        OutboundRawPayload.Raw raw = resolve("[1,2]".getBytes(java.nio.charset.StandardCharsets.UTF_8), null);
+        OutboundRawPayload.Raw raw = resolve("[1,2]".getBytes(StandardCharsets.UTF_8), null);
 
         assertEquals("[1,2]", raw.text());
         assertNull(raw.bytes());

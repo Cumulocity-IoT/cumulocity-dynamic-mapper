@@ -31,6 +31,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -50,7 +51,7 @@ class MappingTreeNodeJackson3SerializationTest {
     void setUp() throws Exception {
         List<Mapping> mappings;
         try (InputStream in = getClass().getResourceAsStream("/mappings-test-INBOUND.json")) {
-            mappings = new com.fasterxml.jackson.databind.ObjectMapper()
+            mappings = new ObjectMapper()
                     .readValue(in, new TypeReference<List<Mapping>>() {
                     });
         }

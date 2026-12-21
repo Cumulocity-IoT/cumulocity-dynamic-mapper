@@ -53,20 +53,18 @@
         @for (entry of filteredEntries; track entry; let i = $index) {
         <c8y-li role="listitem" class="p-t-4" #li>
           <c8y-li-icon [icon]="'plugin'"></c8y-li-icon>
-          <div class="col-md-6">
-            <strong class="m-r-16">{{ entry.eventName }}</strong>
+          <div class="flex-grow">
+            <div class="d-flex a-i-center flex-wrap" style="gap: 8px">
+              <strong>{{ entry.eventName }}</strong>
+              @if (entry.direction) {
+              <span class="label label-primary">{{ entry.direction | formatStringAsWords }}</span>
+              }
+              @if (entry.parameter) {
+              <span class="label label-info" translate>Configurable</span>
+              }
+            </div>
             @if (entry.description) {
             <p class="text-muted small m-b-0 m-t-4">{{ entry.description }}</p>
-            }
-          </div>
-          <div class="col-md-4">
-            @if (entry.direction) {
-            <span class="label label-primary m-l-4">
-              {{ entry.direction | formatStringAsWords }}
-            </span>
-            }
-            @if (entry.parameter) {
-            <span class="label label-info m-l-4" translate>Configurable</span>
             }
           </div>
           <c8y-list-item-collapse collapseWay="button" id="detail-{{i}}">

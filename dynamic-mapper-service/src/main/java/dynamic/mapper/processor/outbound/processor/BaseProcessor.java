@@ -29,6 +29,10 @@ import dynamic.mapper.processor.model.C8YMessage;
 import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.processor.util.PayloadCopy;
 import jakarta.validation.constraints.NotNull;
+
+import dynamic.mapper.model.Substitution;
+import dynamic.mapper.model.TransformationType;
+
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
@@ -47,7 +51,7 @@ public abstract class BaseProcessor extends CommonProcessor {
             log.error("{} - EvaluateRuntimeException for: {}, {}: ", context.getTenant(),
                     ps,
                     payloadAsString != null ? payloadAsString
-                            : dynamic.mapper.model.Substitution.toPrettyJsonString(payloadJsonNode),
+                            : Substitution.toPrettyJsonString(payloadJsonNode),
                     e);
         }
         return extractedSourceContent;
@@ -61,7 +65,7 @@ public abstract class BaseProcessor extends CommonProcessor {
      */
     static boolean needsDeepCopy(Mapping mapping, Boolean testing) {
         return Boolean.TRUE.equals(testing)
-                || !dynamic.mapper.model.TransformationType.SMART_FUNCTION.equals(mapping.getTransformationType());
+                || !TransformationType.SMART_FUNCTION.equals(mapping.getTransformationType());
     }
 
     protected ProcessingContext<Object> createProcessingContextAsObject(String tenant, Mapping mapping,

@@ -31,6 +31,8 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 
+import java.util.Arrays;
+
 import java.util.List;
 import java.util.Optional;
 
@@ -58,6 +60,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+
+import com.fasterxml.jackson.core.type.TypeReference;
 
 /**
  * Statuses persisted by an earlier release must keep loading and keep being reported — the
@@ -102,7 +106,7 @@ class MappingStatusPersistenceCompatibilityTest {
         MapperServiceRepresentation serviceRep = new MapperServiceRepresentation();
         serviceRep.setId("service-mo");
         serviceRep.setMappingStatus(new ObjectMapper().readValue(PERSISTED_BY_OLDER_RELEASE,
-                new com.fasterxml.jackson.core.type.TypeReference<List<MappingStatus>>() {}));
+                new TypeReference<List<MappingStatus>>() {}));
 
         lenient().when(serviceRegistry.getMapperServiceRepresentation(anyString()))
                 .thenReturn(serviceRep);
@@ -178,12 +182,12 @@ class MappingStatusPersistenceCompatibilityTest {
         assertNotNull(fragment, "the status fragment must be written");
         MappingStatus[] pushed = (MappingStatus[]) fragment;
 
-        MappingStatus reportedMapping = java.util.Arrays.stream(pushed)
+        MappingStatus reportedMapping = Arrays.stream(pushed)
                 .filter(s -> "abc".equals(s.getIdentifier())).findFirst().orElseThrow();
         assertEquals(1247, reportedMapping.getMessagesReceived());
         assertEquals("Temperature", reportedMapping.getName());
 
-        MappingStatus reportedUnspecified = java.util.Arrays.stream(pushed)
+        MappingStatus reportedUnspecified = Arrays.stream(pushed)
                 .filter(MappingStatus::isUnspecified).findFirst().orElseThrow();
         assertEquals(42, reportedUnspecified.getMessagesReceived());
         assertEquals(MappingStatus.UNSPECIFIED_DISPLAY_NAME, reportedUnspecified.getName(),

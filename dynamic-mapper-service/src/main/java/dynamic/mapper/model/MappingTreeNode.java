@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Collections;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.concurrent.ConcurrentHashMap;
@@ -314,7 +315,7 @@ public class MappingTreeNode {
         List<MappingTreeNode> existing = childNodes.get(context.currentLevel);
         if (existing != null) {
             existing.removeIf(n -> n.getMappingNode() && n.getMapping() != null
-                    && java.util.Objects.equals(n.getMapping().getId(), mapping.getId()));
+                    && Objects.equals(n.getMapping().getId(), mapping.getId()));
         }
         MappingTreeNode child = createMappingNode(this, context.currentLevel, mapping);
         updateChildNodes(context, child);

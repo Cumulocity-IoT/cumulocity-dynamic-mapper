@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import com.cumulocity.rest.representation.user.UserRepresentation;
 import com.cumulocity.sdk.client.user.UserApi;
@@ -908,7 +909,7 @@ public class C8YAgent implements ImportBeanDefinitionRegistrar, InventoryEnrichm
     }
 
     public void forEachManagedObjectByType(String tenant, String type, Boolean testing,
-            java.util.function.Consumer<ManagedObjectRepresentation> consumer) {
+            Consumer<ManagedObjectRepresentation> consumer) {
         deviceBootstrapService.forEachManagedObjectByType(tenant, type, testing, consumer);
     }
 

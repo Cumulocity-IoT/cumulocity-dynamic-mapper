@@ -64,12 +64,13 @@ export function buildFilterFormlyFields(
                     props: {
                         label: gettext('Filter execution mapping'),
                         class: 'input-sm',
+                        // Not tied to allowDefiningSubstitutions: Java extensions have no substitutions but still
+                        // have a filter. Only a read-only stepper or a missing mapping role locks it.
                         disabled: stepperConfiguration.readOnly ||
-                            !stepperConfiguration.allowDefiningSubstitutions ||
                             (!feature?.userHasMappingAdminRole && !feature?.userHasMappingCreateRole),
                         placeholder: '$exists(c8y_TemperatureMeasurement)',
                         description: mapping.direction === Direction.INBOUND
-                            ? gettext('Optional. To drop repeated messages, use $not($isDuplicate(key, seconds)), for example $not($isDuplicate(deviceId & "|" & time, 60)).')
+                            ? gettext('Optional. To drop repeated messages, use $not($isDuplicate(key, seconds)), for example $not($isDuplicate(deviceId & "|" & time, 60)). With the MQTT Service, $isWillMessage() matches the will message of a device.')
                             : gettext('This expression is required...'),
                         required: mapping.direction === Direction.OUTBOUND,
                         // $isDuplicate works in the inbound filter only; see DYNAMIC_MAPPER_FUNCTIONS

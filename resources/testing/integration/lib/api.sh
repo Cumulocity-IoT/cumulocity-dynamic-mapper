@@ -13,9 +13,16 @@ dm_create_device() {    # <name> <type>
     local _name=$1 _type=$2 _json
     # </dev/null prevents go-c8y-cli from entering pipeline mode when stdin is a
     # closed pipe (happens when called from run-tests.sh's while-read loop).
+    # A failed create used to be swallowed and the test went on with an empty device id
+    # ("Created device: x (id=)"), so fail loudly. Do NOT retry here: a create whose response was
+    # lost may already have created the device, and a retry would leave a second device with the
+    # same name that cleanup never learns about. Failures before the request is sent are already
+    # retried by the c8y() wrapper below.
+    _DM_LAST_DEVICE_ID=""
     _json=$(c8y devices create --name "$_name" --type "$_type" \
         --force --output json </dev/null 2>/dev/null || true)
     _DM_LAST_DEVICE_ID=$(printf '%s' "$_json" | jq -r '.id // empty' 2>/dev/null || printf '')
+    [ -n "$_DM_LAST_DEVICE_ID" ] || dm_error "Could not create device '${_name}' (the create may or may not have reached Cumulocity; check for a stray device named '${_name}')"
     _DM_LAST_DEVICE_NAME=$(printf '%s' "$_json" | jq -r '.name // empty' 2>/dev/null || printf "$_name")
     dm_info "Created device: ${_DM_LAST_DEVICE_NAME:-$_name} (id=$_DM_LAST_DEVICE_ID)"
 }
@@ -51,11 +58,42 @@ dm_send_measurement() {     # <device_id> <temp_value> [unit=C]
 #     /dev/null keeps it out of pipeline mode so the request is always sent.
 #   - --force : skip go-c8y-cli's confirmation prompt for destructive methods
 #     (DELETE) in non-interactive runs. Harmless for GET/POST/PUT.
+# Shadow the `c8y` binary for every test script that sources the harness: retry failures that
+# happen BEFORE the request is sent (TLS handshake timeout, dial errors, connection refused, no
+# such host). Runs against the tenant showed single handshake timeouts aborting otherwise healthy
+# tests (device/event/operation creates, subscription calls). HTTP errors (401, 4xx, 5xx) are
+# never retried. A piped request body is buffered so it can be replayed; any other stdin
+# (</dev/null, a terminal) is passed through untouched, because go-c8y-cli switches to pipeline
+# mode for any other non-terminal stdin and then returns no output for calls without --data.
+c8y() {
+    local _i _rc=0 _errf _inf=""
+    _errf=$(mktemp)
+    if [ -p /dev/stdin ]; then _inf=$(mktemp); cat > "$_inf"; fi
+    for _i in 1 2 3; do
+        # Capture the status conditionally: a bare failing command would exit a caller running
+        # under `set -e` before the retry and the temp-file cleanup below.
+        if [ -n "$_inf" ]; then
+            if command c8y "$@" < "$_inf" 2>"$_errf"; then _rc=0; else _rc=$?; fi
+        else
+            if command c8y "$@" 2>"$_errf"; then _rc=0; else _rc=$?; fi
+        fi
+        [ "$_rc" -eq 0 ] && break
+        grep -qE 'TLS handshake timeout|dial tcp|connection refused|no such host' "$_errf" || break
+        [ "$_i" -lt 3 ] && sleep 3
+    done
+    cat "$_errf" >&2
+    rm -f "$_errf" ${_inf:+"$_inf"}
+    return "$_rc"
+}
+
+# Kept for the call sites in this file: `c8y api` now retries via the shadow above.
+_dm_c8y_api() { c8y api "$@"; }
+
 dm_api() {      # <method> <path> [json_body]
     local _method=$1 _path=$2 _body=${3:-} _err _out
     _err=$(mktemp)
     if [ -n "$_body" ]; then
-        if _out=$(c8y api --method "$_method" \
+        if _out=$(_dm_c8y_api --method "$_method" \
                 ${DM_SERVICE_HOST:+--host $DM_SERVICE_HOST} --url "${DM_SERVICE}${_path}" \
                 --data "$_body" \
                 --header 'Content-Type: application/json' \
@@ -69,7 +107,7 @@ dm_api() {      # <method> <path> [json_body]
             printf '{}'
         fi
     else
-        if _out=$(c8y api --method "$_method" \
+        if _out=$(_dm_c8y_api --method "$_method" \
                 ${DM_SERVICE_HOST:+--host $DM_SERVICE_HOST} --url "${DM_SERVICE}${_path}" \
                 --force \
                 --output json </dev/null 2>"$_err"); then
@@ -88,7 +126,7 @@ dm_api_json_array() {   # <method> <path> [json_body]
     local _method=$1 _path=$2 _body=${3:-} _err _out
     _err=$(mktemp)
     if [ -n "$_body" ]; then
-        if _out=$(c8y api --method "$_method" \
+        if _out=$(_dm_c8y_api --method "$_method" \
                 ${DM_SERVICE_HOST:+--host $DM_SERVICE_HOST} --url "${DM_SERVICE}${_path}" \
                 --data "$_body" \
                 --header 'Content-Type: application/json' \
@@ -102,7 +140,7 @@ dm_api_json_array() {   # <method> <path> [json_body]
             printf '[]'
         fi
     else
-        if _out=$(c8y api --method "$_method" \
+        if _out=$(_dm_c8y_api --method "$_method" \
                 ${DM_SERVICE_HOST:+--host $DM_SERVICE_HOST} --url "${DM_SERVICE}${_path}" \
                 --force \
                 --output json </dev/null 2>"$_err"); then
@@ -122,7 +160,7 @@ dm_api_must() {     # <method> <path> [json_body]
     _err=$(mktemp)
     if [ -n "$_body" ]; then
         if printf '%s' "$_body" | grep -Eq '^[[:space:]]*\['; then
-            if _out=$(printf '%s\n' "$_body" | c8y api --method "$_method" \
+            if _out=$(printf '%s\n' "$_body" | _dm_c8y_api --method "$_method" \
                     ${DM_SERVICE_HOST:+--host $DM_SERVICE_HOST} --url "${DM_SERVICE}${_path}" \
                     --template "input" \
                     --header 'Content-Type: application/json' \
@@ -135,7 +173,7 @@ dm_api_must() {     # <method> <path> [json_body]
                 rm -f "$_err"
                 dm_error "dm_api_must ${_method} ${_path} failed${_msg:+: $_msg}"
             fi
-        elif _out=$(c8y api --method "$_method" \
+        elif _out=$(_dm_c8y_api --method "$_method" \
                 ${DM_SERVICE_HOST:+--host $DM_SERVICE_HOST} --url "${DM_SERVICE}${_path}" \
                 --data "$_body" \
                 --header 'Content-Type: application/json' \
@@ -149,7 +187,7 @@ dm_api_must() {     # <method> <path> [json_body]
             dm_error "dm_api_must ${_method} ${_path} failed${_msg:+: $_msg}"
         fi
     else
-        if _out=$(c8y api --method "$_method" \
+        if _out=$(_dm_c8y_api --method "$_method" \
                 ${DM_SERVICE_HOST:+--host $DM_SERVICE_HOST} --url "${DM_SERVICE}${_path}" \
                 --header 'Content-Type: application/json' \
                 --output json 2>"$_err"); then

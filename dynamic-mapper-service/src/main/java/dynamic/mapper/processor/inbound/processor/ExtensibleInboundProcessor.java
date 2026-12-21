@@ -21,6 +21,9 @@
 
 package dynamic.mapper.processor.inbound.processor;
 
+import java.util.HashMap;
+import java.util.Map;
+
 import org.springframework.stereotype.Component;
 
 import dynamic.mapper.core.C8YAgent;
@@ -40,6 +43,7 @@ import dynamic.mapper.model.TransformationType;
 import dynamic.mapper.core.ExtensionInboundRegistry;
 import dynamic.mapper.mapping.MappingService;
 import dynamic.mapper.processor.flow.FlowStateStore;
+import dynamic.mapper.processor.inbound.MessageDeduplicationService;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -59,7 +63,7 @@ public class ExtensibleInboundProcessor extends AbstractExtensibleProcessor<byte
 
     private final FlowStateStore flowStateStore;
 
-    private final dynamic.mapper.processor.inbound.MessageDeduplicationService deduplication;
+    private final MessageDeduplicationService deduplication;
 
     public ExtensibleInboundProcessor(
             MappingService mappingService,
@@ -76,7 +80,7 @@ public class ExtensibleInboundProcessor extends AbstractExtensibleProcessor<byte
             C8YAgent c8yAgent,
             FlowStateStore flowStateStore,
             @org.springframework.context.annotation.Lazy
-            dynamic.mapper.processor.inbound.MessageDeduplicationService deduplication) {
+            MessageDeduplicationService deduplication) {
         super(mappingService, extensionInboundRegistry);
         this.c8yAgent = c8yAgent;
         this.flowStateStore = flowStateStore;
@@ -130,8 +134,8 @@ public class ExtensibleInboundProcessor extends AbstractExtensibleProcessor<byte
         Mapping mapping = context.getMapping();
         // A test run neither reads nor overwrites the state production traffic keeps for this mapping.
         boolean isolateState = !context.affectsMappingStatus();
-        java.util.Map<String, Object> initialState = isolateState
-                ? new java.util.HashMap<String, Object>()
+        Map<String, Object> initialState = isolateState
+                ? new HashMap<String, Object>()
                 : flowStateStore.loadState(tenant, mapping.getIdentifier());
         JavaExtensionContextImpl prepContext = new JavaExtensionContextImpl(
             context.getFlowContext(),

@@ -185,6 +185,11 @@ public class Mapping implements Serializable {
     @NotNull
     private Boolean debug;
 
+    /** Never null: a mapping built without the flag is not in debug mode (callers unbox this). */
+    public Boolean getDebug() {
+        return Boolean.TRUE.equals(debug);
+    }
+
     @Schema(description = "Whether the mapping has been tested - DEPRECATED: This property is no longer used and will be removed in a future version", example = "true", deprecated = true)
     @Deprecated(since = "6.1.2", forRemoval = true)
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) // Only accept on input, don't serialize on output
@@ -309,9 +314,20 @@ public class Mapping implements Serializable {
         return id != null && !id.isBlank() ? label + " [" + id + "]" : label;
     }
 
+    /**
+     * Mappings are the same when their ids are. A mapping without an id (not saved yet) equals only itself
+     * instead of throwing a NullPointerException.
+     *
+     * <p>There is deliberately no matching {@code hashCode}: the per-tenant dirty set of the MappingService
+     * holds Mapping instances, and a hash by id would make "mark this instance dirty" a no-op while an older
+     * instance with the same id is in the set, so the stale one would be persisted.
+     */
     @Override
     public boolean equals(Object m) {
-        return (m instanceof Mapping) && id.equals(((Mapping) m).id);
+        if (this == m) {
+            return true;
+        }
+        return (m instanceof Mapping other) && id != null && id.equals(other.id);
     }
 
     @JsonIgnore

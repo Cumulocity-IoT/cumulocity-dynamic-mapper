@@ -39,12 +39,14 @@ import dynamic.mapper.processor.ConnectorNotConnectedException;
 import dynamic.mapper.processor.ProcessingException;
 import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.processor.runtime.ProcessingResultWrapper;
+import dynamic.mapper.processor.util.CustomRoute;
 import dynamic.mapper.mapping.MappingService;
 import dynamic.mapper.util.Utils;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -79,7 +81,7 @@ public class SendOutboundProcessor extends BaseProcessor {
 
         // The operation is parsed from the raw notification at most once per message: it is needed for the
         // EXECUTING and again for the final status update, and not at all for a mapping without auto-ack.
-        java.util.function.Supplier<OperationRepresentation> operation = memoizedOperation(context);
+        Supplier<OperationRepresentation> operation = memoizedOperation(context);
         try {
             // Auto-acknowledge operation before sending
             autoAckOperation(context, operation, tenant, mapping, OperationStatus.EXECUTING);
@@ -136,9 +138,9 @@ public class SendOutboundProcessor extends BaseProcessor {
     /**
      * Update the operation status (EXECUTING, FAILED, or SUCCESSFUL) around sending the outbound message.
      */
-    private static java.util.function.Supplier<OperationRepresentation> memoizedOperation(
+    private static Supplier<OperationRepresentation> memoizedOperation(
             ProcessingContext<Object> context) {
-        return new java.util.function.Supplier<>() {
+        return new Supplier<>() {
             private OperationRepresentation parsed;
 
             @Override
@@ -153,7 +155,7 @@ public class SendOutboundProcessor extends BaseProcessor {
     }
 
     private void autoAckOperation(ProcessingContext<Object> context,
-            java.util.function.Supplier<OperationRepresentation> operation, String tenant, Mapping mapping,
+            Supplier<OperationRepresentation> operation, String tenant, Mapping mapping,
             OperationStatus operationStatus) {
         if (!API.OPERATION.equals(context.getApi()) || !Boolean.TRUE.equals(mapping.getAutoAckOperation())
                 || Boolean.TRUE.equals(context.isTesting())) {
@@ -195,7 +197,8 @@ public class SendOutboundProcessor extends BaseProcessor {
         }
 
         if (!context.isSendPayload()) {
-            log.warn("{} - Not sending messages: sendPayload is false", tenant);
+            log.warn("{} - Not sending messages: sendPayload is false{}", tenant,
+                    customRouteNotCalled(requests));
             return true;
         }
 
@@ -231,32 +234,7 @@ public class SendOutboundProcessor extends BaseProcessor {
                 return false;
             }
 
-            // Route API.CUSTOM requests via C8YAgent (HTTP POST to Cumulocity microservice endpoint).
-            // Broker connectors cannot publish to REST endpoints — CUSTOM requests carry a
-            // pathCumulocity (/service/…) but no broker topic.
-            for (int i = 0; i < requests.size(); i++) {
-                var req = requests.get(i);
-                if (req != null && API.CUSTOM.equals(req.getApi())) {
-                    try {
-                        c8yAgent.createMEAO(context, i);
-                        log.info("{} - Routed CUSTOM request ({}/{}) to microservice: {}",
-                                tenant, i + 1, requests.size(), req.getPathCumulocity());
-                    } catch (Exception e) {
-                        log.error("{} - Failed to execute CUSTOM request ({}/{}): {}",
-                                tenant, i + 1, requests.size(), e.getMessage(), e);
-                        req.setError(e);
-                        // Also record on the shared context — process()'s hasError() check
-                        // (which drives the FAILED/SUCCESSFUL operation auto-ack) only looks at
-                        // context.getErrors(), not per-request errors, so without this a failed
-                        // CUSTOM request would be silently acked as SUCCESSFUL.
-                        context.addError(e instanceof ProcessingException ? (ProcessingException) e
-                                : new ProcessingException(
-                                        String.format("%s - Error executing CUSTOM request: %s", tenant,
-                                                e.getMessage()),
-                                        e));
-                    }
-                }
-            }
+            routeCustomRequests(context, tenant);
 
             // Publish all remaining (broker-type) requests via the connector.
             // Connector implementations skip API.CUSTOM via supportsRequestAPI().
@@ -285,11 +263,57 @@ public class SendOutboundProcessor extends BaseProcessor {
     }
 
     /**
+     * Calls every API.CUSTOM request of the context: an HTTP call to a microservice of the tenant. Broker connectors
+     * cannot publish to REST endpoints, so they skip these requests (supportsRequestAPI). A failed call is recorded on
+     * the request and on the shared context: process()'s hasError() check, which drives the FAILED/SUCCESSFUL
+     * operation auto-ack, looks only at context.getErrors(), so without it a failed call would be acked SUCCESSFUL.
+     *
+     * @return the number of custom routes that were called successfully
+     */
+    private int routeCustomRequests(ProcessingContext<Object> context, String tenant) {
+        var requests = context.getRequests();
+        int called = 0;
+        for (int i = 0; i < requests.size(); i++) {
+            var req = requests.get(i);
+            if (req == null || !API.CUSTOM.equals(req.getApi())) {
+                continue;
+            }
+            try {
+                c8yAgent.createMEAO(context, i);
+                called++;
+                log.info("{} - Custom route called ({}/{}): {}",
+                        tenant, i + 1, requests.size(), CustomRoute.describe(req));
+            } catch (Exception e) {
+                log.error("{} - Failed to call custom route ({}/{}): {}: {}",
+                        tenant, i + 1, requests.size(), CustomRoute.describe(req), e.getMessage(), e);
+                req.setError(e);
+                context.addError(e instanceof ProcessingException ? (ProcessingException) e
+                        : new ProcessingException(String.format("%s - Error calling custom route %s: %s", tenant,
+                                CustomRoute.describe(req), e.getMessage()), e));
+            }
+        }
+        return called;
+    }
+
+    /** What a custom route would have called, for the "not sending" line; empty when there is none. */
+    private static String customRouteNotCalled(java.util.List<dynamic.mapper.model.DynamicMapperRequest> requests) {
+        var calls = CustomRoute.describeAll(requests);
+        return calls.isEmpty() ? "" : " (custom route not called: " + String.join(", ", calls) + ")";
+    }
+
+    /**
      * Publish to all real (non-TEST) connectors that have the mapping deployed and are connected.
      * Used for an outbound live test so the payload reaches the actual broker.
      */
     private void publishToRealConnectors(ProcessingContext<Object> context, String tenant) {
         Mapping mapping = context.getMapping();
+        // A custom route is a call to a microservice of this tenant, not a publish: it is called here too, so a
+        // Live Test shows what the microservice answers. It needs no connector.
+        routeCustomRequests(context, tenant);
+        if (context.getRequests().stream().allMatch(r -> r != null && API.CUSTOM.equals(r.getApi()))) {
+            return;
+        }
+
         Map<String, AConnectorClient> allClients;
         try {
             allClients = connectorRegistry.getClientsForTenant(tenant);

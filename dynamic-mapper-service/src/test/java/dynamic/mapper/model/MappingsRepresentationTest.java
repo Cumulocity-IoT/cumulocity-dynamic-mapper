@@ -37,6 +37,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.function.BiFunction;
 import java.util.regex.Pattern;
 
@@ -68,7 +69,7 @@ public class MappingsRepresentationTest {
         // Setup subscription service to execute synchronously
         lenient().when(subscriptionsService.callForTenant(eq(TEST_TENANT), any()))
                 .thenAnswer(invocation -> {
-                    java.util.concurrent.Callable<?> callable = invocation.getArgument(1);
+                    Callable<?> callable = invocation.getArgument(1);
                     return callable.call();
                 });
 
@@ -302,7 +303,7 @@ public class MappingsRepresentationTest {
         Mapping validMapping = Mapping.builder()
                 .sourceTemplate("{\"temperature\": 25.5}")
                 .targetTemplate("{\"type\": \"measurement\"}")
-                .mappingType(dynamic.mapper.model.MappingType.JSON)
+                .mappingType(MappingType.JSON)
                 .build();
 
         List<ValidationError> errors1 = mappingValidator.validateJSONTemplates(validMapping);
@@ -311,7 +312,7 @@ public class MappingsRepresentationTest {
         Mapping invalidSourceMapping = Mapping.builder()
                 .sourceTemplate("{invalid json")
                 .targetTemplate("{\"type\": \"measurement\"}")
-                .mappingType(dynamic.mapper.model.MappingType.JSON)
+                .mappingType(MappingType.JSON)
                 .build();
 
         List<ValidationError> errors2 = mappingValidator.validateJSONTemplates(invalidSourceMapping);
@@ -322,7 +323,7 @@ public class MappingsRepresentationTest {
         Mapping invalidTargetMapping = Mapping.builder()
                 .sourceTemplate("{\"temperature\": 25.5}")
                 .targetTemplate("{this is not json at all!@#$") // Completely malformed
-                .mappingType(dynamic.mapper.model.MappingType.JSON)
+                .mappingType(MappingType.JSON)
                 .build();
 
         List<ValidationError> errors3 = mappingValidator.validateJSONTemplates(invalidTargetMapping);
@@ -353,8 +354,8 @@ void testValidateSubstitutions() {
             .targetAPI(API.EVENT)
             .useExternalId(false)
             .externalIdType("")
-            .mappingType(dynamic.mapper.model.MappingType.JSON)
-            .transformationType(dynamic.mapper.model.TransformationType.DEFAULT)
+            .mappingType(MappingType.JSON)
+            .transformationType(TransformationType.DEFAULT)
             .active(false)
             .debug(false)
             .qos(Qos.AT_MOST_ONCE)
@@ -378,8 +379,8 @@ void testValidateSubstitutions() {
             .targetAPI(API.EVENT)
             .useExternalId(false)
             .externalIdType("")
-            .mappingType(dynamic.mapper.model.MappingType.JSON)
-            .transformationType(dynamic.mapper.model.TransformationType.DEFAULT)
+            .mappingType(MappingType.JSON)
+            .transformationType(TransformationType.DEFAULT)
             .active(false)
             .debug(false)
             .qos(Qos.AT_MOST_ONCE)
@@ -408,8 +409,8 @@ void testValidateSubstitutions() {
             .targetAPI(API.EVENT)
             .useExternalId(false)
             .externalIdType("")
-            .mappingType(dynamic.mapper.model.MappingType.JSON)
-            .transformationType(dynamic.mapper.model.TransformationType.DEFAULT)
+            .mappingType(MappingType.JSON)
+            .transformationType(TransformationType.DEFAULT)
             .active(false)
             .debug(false)
             .qos(Qos.AT_MOST_ONCE)
@@ -441,8 +442,8 @@ void testValidateSubstitutionsOutbound() {
             .targetAPI(API.EVENT)
             .useExternalId(true)
             .externalIdType("c8y_Serial")
-            .mappingType(dynamic.mapper.model.MappingType.JSON)
-            .transformationType(dynamic.mapper.model.TransformationType.DEFAULT)
+            .mappingType(MappingType.JSON)
+            .transformationType(TransformationType.DEFAULT)
             .active(false)
             .debug(false)
             .qos(Qos.AT_MOST_ONCE)
@@ -471,8 +472,8 @@ void testValidateSubstitutionsOutbound() {
             .targetAPI(API.EVENT)
             .useExternalId(true)
             .externalIdType("c8y_Serial")
-            .mappingType(dynamic.mapper.model.MappingType.JSON)
-            .transformationType(dynamic.mapper.model.TransformationType.DEFAULT)
+            .mappingType(MappingType.JSON)
+            .transformationType(TransformationType.DEFAULT)
             .active(false)
             .debug(false)
             .qos(Qos.AT_MOST_ONCE)
@@ -501,8 +502,8 @@ void testValidateSubstitutionsOutbound() {
             .targetAPI(API.EVENT)
             .useExternalId(true)
             .externalIdType("c8y_Serial")
-            .mappingType(dynamic.mapper.model.MappingType.JSON)
-            .transformationType(dynamic.mapper.model.TransformationType.DEFAULT)
+            .mappingType(MappingType.JSON)
+            .transformationType(TransformationType.DEFAULT)
             .active(false)
             .debug(false)
             .qos(Qos.AT_MOST_ONCE)

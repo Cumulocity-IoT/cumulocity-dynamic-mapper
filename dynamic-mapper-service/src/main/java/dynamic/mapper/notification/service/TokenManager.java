@@ -35,6 +35,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import dynamic.mapper.core.TenantCredentials;
 /**
  * Manages notification tokens (creation, refresh, cleanup).
  */
@@ -139,7 +143,7 @@ public class TokenManager {
 
         // L1 fix: device subscriber tokens live in deviceTokens (per-connector map), not managementTokens
         Map<String, String> tenantTokens = deviceTokens.remove(tenant);
-        if (tenantTokens != null && dynamic.mapper.core.TenantCredentials.isRevoked(tenant)) {
+        if (tenantTokens != null && TenantCredentials.isRevoked(tenant)) {
             log.debug("{} - Tenant unsubscribed, dropped {} device tokens without platform calls", tenant,
                     tenantTokens.size());
             return;
@@ -165,7 +169,7 @@ public class TokenManager {
 
         // L1 fix: device group (management) token lives in managementTokens, not deviceTokens
         String token = managementTokens.remove(tenant);
-        if (token != null && dynamic.mapper.core.TenantCredentials.isRevoked(tenant)) {
+        if (token != null && TenantCredentials.isRevoked(tenant)) {
             return;
         }
         if (token != null) {
@@ -249,8 +253,8 @@ public class TokenManager {
 
     /** Pause before the retry cycle that follows a cycle with failed refreshes. */
     private static final long REFRESH_RETRY_MINUTES = 15;
-    private final java.util.concurrent.atomic.AtomicBoolean refreshRetryScheduled =
-            new java.util.concurrent.atomic.AtomicBoolean();
+    private final AtomicBoolean refreshRetryScheduled =
+            new AtomicBoolean();
 
     /**
      * The scheduled entry point. A task given to scheduleAtFixedRate that throws is never run
@@ -282,7 +286,7 @@ public class TokenManager {
 
     /** @return the number of tokens that could not be refreshed, over all tenants */
     private int doRefreshTokens() {
-        java.util.concurrent.atomic.AtomicInteger totalFailed = new java.util.concurrent.atomic.AtomicInteger();
+        AtomicInteger totalFailed = new AtomicInteger();
 
         subscriptionsService.runForEachTenant(() -> {
             String tenant = subscriptionsService.getTenant();

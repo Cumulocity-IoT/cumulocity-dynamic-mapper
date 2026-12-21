@@ -35,6 +35,7 @@ import dynamic.mapper.processor.inbound.InboundMessageDispatcher;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.Collections;
+import java.util.List;
 
 /**
  * WebHookInternal Connector Client.
@@ -147,7 +148,7 @@ public class WebHookInternal extends WebHook {
     }
 
     @Override
-    public java.util.List<Direction> supportedDirections() {
+    public List<Direction> supportedDirections() {
         return Collections.singletonList(Direction.OUTBOUND);
     }
 }

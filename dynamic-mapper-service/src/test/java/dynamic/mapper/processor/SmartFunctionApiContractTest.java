@@ -47,6 +47,8 @@ import org.junit.jupiter.api.Test;
 
 import org.graalvm.polyglot.Context;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import dynamic.mapper.model.API;
 import dynamic.mapper.processor.model.DeviceMessage;
 import dynamic.mapper.processor.inbound.processor.FlowInboundProcessor;
@@ -230,7 +232,7 @@ class SmartFunctionApiContractTest {
      * already drifted, so a change to the prompt that is made in the mirror alone never reaches the agent.
      */
     private static String agentSystemPrompt() throws IOException {
-        return new com.fasterxml.jackson.databind.ObjectMapper()
+        return new ObjectMapper()
                 .readTree(read("agents/smartfunction_agent.json")).path("agent").path("system").asText();
     }
 

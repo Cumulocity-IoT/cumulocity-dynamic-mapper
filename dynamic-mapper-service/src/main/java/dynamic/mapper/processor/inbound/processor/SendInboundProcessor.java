@@ -23,6 +23,7 @@ package dynamic.mapper.processor.inbound.processor;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -47,7 +48,9 @@ import dynamic.mapper.processor.ProcessingException;
 import dynamic.mapper.model.DynamicMapperRequest;
 import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.processor.runtime.ProcessingResultWrapper;
+import dynamic.mapper.processor.util.CustomRoute;
 import dynamic.mapper.mapping.MappingService;
+import dynamic.mapper.model.MappingType;
 import dynamic.mapper.processor.inbound.deserializer.SparkPlugBDeserializer;
 import dynamic.mapper.util.Utils;
 import lombok.extern.slf4j.Slf4j;
@@ -407,6 +410,8 @@ public class SendInboundProcessor extends BaseProcessor {
                 if (meaoResult != null) {
                     request.setResponse(objectMapper.writeValueAsString(meaoResult));
                 }
+            } else if (API.CUSTOM.equals(request.getApi())) {
+                log.warn("{} - Custom route not called: sendPayload is false ({})", tenant, CustomRoute.describe(request));
             }
 
         } catch (Exception e) {
@@ -457,7 +462,7 @@ public class SendInboundProcessor extends BaseProcessor {
      */
     @SuppressWarnings("unchecked")
     private void storeSparkPlugBBirthMessage(ProcessingContext<Object> context) {
-        if (!dynamic.mapper.model.MappingType.SPARKPLUGB
+        if (!MappingType.SPARKPLUGB
                 .equals(context.getMapping().getMappingType())) {
             return;
         }
@@ -492,8 +497,8 @@ public class SendInboundProcessor extends BaseProcessor {
             String resolvedId = context.getSourceId();
             if (resolvedId == null) {
                 String externalIdValue = context.liveTestId(parts[1] + "_" + parts[3]); // [Group ID]_[Edge Node ID]
-                com.cumulocity.model.ID identity = new com.cumulocity.model.ID(externalIdType, externalIdValue);
-                com.cumulocity.rest.representation.identity.ExternalIDRepresentation resolved =
+                ID identity = new ID(externalIdType, externalIdValue);
+                ExternalIDRepresentation resolved =
                         c8yAgent.resolveExternalId2GlobalId(tenant, identity, context.isTesting());
                 if (resolved != null) {
                     resolvedId = resolved.getManagedObject().getId().getValue();
@@ -510,6 +515,9 @@ public class SendInboundProcessor extends BaseProcessor {
                                     tenant, externalIdType, externalIdValue);
                             return;
                         }
+                        // Make the new NODE the context's device: the follow-up sparkPlugB_isActive update
+                        // reuses context.getSourceId() and would otherwise look the external id up again.
+                        context.setSourceId(resolvedId);
                     } catch (Exception e) {
                         log.error("{} - storeSparkPlugBBirthMessage: Exception while auto-creating NODE device for {}/{}: {}",
                                 tenant, externalIdType, externalIdValue, e.getMessage());
@@ -525,7 +533,7 @@ public class SendInboundProcessor extends BaseProcessor {
                 }
             }
             targetDeviceId = resolvedId;
-            fragmentKey = dynamic.mapper.processor.inbound.deserializer.SparkPlugBDeserializer.SPARKPLUGB_NBIRTH_FRAGMENT;
+            fragmentKey = SparkPlugBDeserializer.SPARKPLUGB_NBIRTH_FRAGMENT;
 
         } else {
             // DBIRTH: store sparkPlugB_DBIRTH_<sparkplugDeviceId> on the NODE MO.
@@ -538,8 +546,8 @@ public class SendInboundProcessor extends BaseProcessor {
             String sparkplugDeviceId = parts[4];
             // Always resolve the NODE's external ID: [Group ID]_[Edge Node ID]
             String nodeExternalIdValue = context.liveTestId(parts[1] + "_" + parts[3]);
-            com.cumulocity.model.ID nodeIdentity = new com.cumulocity.model.ID(externalIdType, nodeExternalIdValue);
-            com.cumulocity.rest.representation.identity.ExternalIDRepresentation resolved =
+            ID nodeIdentity = new ID(externalIdType, nodeExternalIdValue);
+            ExternalIDRepresentation resolved =
                     c8yAgent.resolveExternalId2GlobalId(tenant, nodeIdentity, context.isTesting());
             if (resolved == null) {
                 log.error("{} - storeSparkPlugBBirthMessage: NODE MO for {} '{}' not found. "
@@ -548,7 +556,7 @@ public class SendInboundProcessor extends BaseProcessor {
                 return;
             }
             targetDeviceId = resolved.getManagedObject().getId().getValue();
-            fragmentKey = dynamic.mapper.processor.inbound.deserializer.SparkPlugBDeserializer
+            fragmentKey = SparkPlugBDeserializer
                     .getDbBirthFragmentKey(sparkplugDeviceId);
             log.debug("{} - storeSparkPlugBBirthMessage: DBIRTH for sparkplugDeviceId='{}' → "
                     + "fragment '{}' on NODE MO {}", tenant, sparkplugDeviceId, fragmentKey, targetDeviceId);
@@ -558,27 +566,27 @@ public class SendInboundProcessor extends BaseProcessor {
 
         // ── Build the alias→metricDefinition map from the decoded payload ──────────────
         Object payload = context.getPayload();
-        if (!(payload instanceof java.util.Map)) {
+        if (!(payload instanceof Map)) {
             return;
         }
-        java.util.Map<String, Object> payloadMap = (java.util.Map<String, Object>) payload;
+        Map<String, Object> payloadMap = (Map<String, Object>) payload;
         Object metricsObj = payloadMap.get("metrics");
-        if (!(metricsObj instanceof java.util.List)) {
+        if (!(metricsObj instanceof List)) {
             return;
         }
 
         // Build alias → {name, dataType} map for efficient alias resolution in NDATA/DDATA
-        java.util.Map<Long, java.util.Map<String, Object>> aliasMap = new java.util.LinkedHashMap<>();
-        for (Object metricObj : (java.util.List<?>) metricsObj) {
-            if (!(metricObj instanceof java.util.Map)) {
+        Map<Long, Map<String, Object>> aliasMap = new LinkedHashMap<>();
+        for (Object metricObj : (List<?>) metricsObj) {
+            if (!(metricObj instanceof Map)) {
                 continue;
             }
-            java.util.Map<String, Object> metric = (java.util.Map<String, Object>) metricObj;
+            Map<String, Object> metric = (Map<String, Object>) metricObj;
             Object aliasObj = metric.get("alias");
             Object nameObj = metric.get("name");
             Object dataTypeObj = metric.get("dataType");
             if (aliasObj instanceof Long) {
-                java.util.Map<String, Object> def = new java.util.LinkedHashMap<>();
+                Map<String, Object> def = new LinkedHashMap<>();
                 if (nameObj != null) def.put("name", nameObj);
                 if (dataTypeObj != null) def.put("dataType", dataTypeObj);
                 aliasMap.put((Long) aliasObj, def);
@@ -604,7 +612,7 @@ public class SendInboundProcessor extends BaseProcessor {
      * holds the DBIRTH alias maps), not on a separate device MO.
      */
     private void updateSparkPlugBActiveStatus(ProcessingContext<Object> context) {
-        if (!dynamic.mapper.model.MappingType.SPARKPLUGB
+        if (!MappingType.SPARKPLUGB
                 .equals(context.getMapping().getMappingType())) {
             return;
         }

@@ -7,10 +7,12 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.HostAccess;
+import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Value;
 import org.junit.jupiter.api.Test;
 
@@ -52,7 +54,7 @@ class LazyJsProxiesTest {
     private static Object outcome(String body, Function<Object, Object> conversion, Map<String, Object> source) {
         try {
             return run(body, conversion, source);
-        } catch (org.graalvm.polyglot.PolyglotException e) {
+        } catch (PolyglotException e) {
             return "FAILED";
         }
     }
@@ -119,12 +121,12 @@ class LazyJsProxiesTest {
         source.put("id", "x");
         source.put("big", new LinkedHashMap<String, Object>() {
             @Override
-            public java.util.Set<Map.Entry<String, Object>> entrySet() {
+            public Set<Map.Entry<String, Object>> entrySet() {
                 throw new AssertionError("converted although the script never read it");
             }
 
             @Override
-            public java.util.Set<String> keySet() {
+            public Set<String> keySet() {
                 throw new AssertionError("converted although the script never read it");
             }
         });

@@ -35,21 +35,31 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executors;
+
+import org.junit.jupiter.api.Assertions;
+
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.rabbitmq.client.AMQP;
 
 import dynamic.mapper.configuration.ConnectorConfiguration;
 import dynamic.mapper.configuration.ServiceConfiguration;
@@ -69,14 +79,15 @@ import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.configuration.ConnectorConfigurationService;
 import dynamic.mapper.mapping.MappingService;
 import dynamic.mapper.configuration.ServiceConfigurationService;
+import dynamic.mapper.core.ConnectorClientServices;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class AMQPClientTest {
-    private final dynamic.mapper.core.ConnectorClientServices clientServices =
-            org.mockito.Mockito.mock(dynamic.mapper.core.ConnectorClientServices.class);
+    private final ConnectorClientServices clientServices =
+            Mockito.mock(ConnectorClientServices.class);
 
 
     @Mock
@@ -123,7 +134,7 @@ class AMQPClientTest {
                 .thenReturn(connectorConfigurationService);
         when(serviceRegistry.getC8yAgent()).thenReturn(c8yAgent);
         when(serviceRegistry.getVirtualThreadPool())
-                .thenReturn(java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor());
+                .thenReturn(Executors.newVirtualThreadPerTaskExecutor());
         when(serviceRegistry.getObjectMapper()).thenReturn(objectMapper);
         when(serviceRegistry.getServiceConfiguration(anyString())).thenReturn(serviceConfiguration);
         when(serviceRegistry.getConnectorRegistry()).thenReturn(connectorRegistry);
@@ -511,7 +522,7 @@ class AMQPClientTest {
 
     private ProcessingContext<?> contextFor(DynamicMapperRequest request) {
         ProcessingContext<?> context = createTestProcessingContext();
-        when(context.getRequests()).thenReturn(java.util.Arrays.asList(request));
+        when(context.getRequests()).thenReturn(Arrays.asList(request));
         return context;
     }
 
@@ -524,11 +535,11 @@ class AMQPClientTest {
 
         amqpClient.publishMEAO(contextFor(request));
 
-        org.mockito.ArgumentCaptor<com.rabbitmq.client.AMQP.BasicProperties> props =
-                org.mockito.ArgumentCaptor.forClass(com.rabbitmq.client.AMQP.BasicProperties.class);
-        org.mockito.ArgumentCaptor<byte[]> body = org.mockito.ArgumentCaptor.forClass(byte[].class);
+        ArgumentCaptor<AMQP.BasicProperties> props =
+                ArgumentCaptor.forClass(AMQP.BasicProperties.class);
+        ArgumentCaptor<byte[]> body = ArgumentCaptor.forClass(byte[].class);
         verify(channel).basicPublish(anyString(), anyString(), props.capture(), body.capture());
-        org.junit.jupiter.api.Assertions.assertArrayEquals(bytes, body.getValue());
+        Assertions.assertArrayEquals(bytes, body.getValue());
         assertEquals("application/x-protobuf", props.getValue().getContentType());
     }
 
@@ -540,12 +551,12 @@ class AMQPClientTest {
 
         amqpClient.publishMEAO(contextFor(request));
 
-        org.mockito.ArgumentCaptor<com.rabbitmq.client.AMQP.BasicProperties> props =
-                org.mockito.ArgumentCaptor.forClass(com.rabbitmq.client.AMQP.BasicProperties.class);
-        org.mockito.ArgumentCaptor<byte[]> body = org.mockito.ArgumentCaptor.forClass(byte[].class);
+        ArgumentCaptor<AMQP.BasicProperties> props =
+                ArgumentCaptor.forClass(AMQP.BasicProperties.class);
+        ArgumentCaptor<byte[]> body = ArgumentCaptor.forClass(byte[].class);
         verify(channel).basicPublish(anyString(), anyString(), props.capture(), body.capture());
         assertEquals("application/json", props.getValue().getContentType());
-        assertEquals("{\"a\":1}", new String(body.getValue(), java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals("{\"a\":1}", new String(body.getValue(), StandardCharsets.UTF_8));
     }
 
     @Test
@@ -556,12 +567,12 @@ class AMQPClientTest {
 
         amqpClient.publishMEAO(contextFor(request));
 
-        org.mockito.ArgumentCaptor<com.rabbitmq.client.AMQP.BasicProperties> props =
-                org.mockito.ArgumentCaptor.forClass(com.rabbitmq.client.AMQP.BasicProperties.class);
-        org.mockito.ArgumentCaptor<byte[]> body = org.mockito.ArgumentCaptor.forClass(byte[].class);
+        ArgumentCaptor<AMQP.BasicProperties> props =
+                ArgumentCaptor.forClass(AMQP.BasicProperties.class);
+        ArgumentCaptor<byte[]> body = ArgumentCaptor.forClass(byte[].class);
         verify(channel).basicPublish(anyString(), anyString(), props.capture(), body.capture());
         assertEquals("text/plain", props.getValue().getContentType());
-        assertEquals("AT+GTUPD=gv300$", new String(body.getValue(), java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals("AT+GTUPD=gv300$", new String(body.getValue(), StandardCharsets.UTF_8));
     }
 
     @Test
@@ -704,7 +715,7 @@ class AMQPClientTest {
         mapping.setIdentifier("test-mapping");
         mapping.setDebug(false);
 
-        when(context.getRequests()).thenReturn(java.util.Arrays.asList(request));
+        when(context.getRequests()).thenReturn(Arrays.asList(request));
         when(context.getCurrentRequest()).thenReturn(request);
         when(context.getResolvedPublishTopic()).thenReturn("test/topic");
         when(context.getQos()).thenReturn(Qos.AT_LEAST_ONCE);
@@ -740,7 +751,7 @@ class AMQPClientTest {
         Object connectionStateManager = managerField.get(client);
 
         if (connectionStateManager != null) {
-            java.lang.reflect.Method setConnectedMethod = connectionStateManager.getClass()
+            Method setConnectedMethod = connectionStateManager.getClass()
                     .getDeclaredMethod("setConnected", boolean.class);
             setConnectedMethod.setAccessible(true);
             setConnectedMethod.invoke(connectionStateManager, connected);

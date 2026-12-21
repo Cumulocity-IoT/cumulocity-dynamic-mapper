@@ -28,6 +28,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
+import java.nio.charset.StandardCharsets;
+
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -98,7 +100,7 @@ class MQTT5ClientPublishTest {
         Mqtt5Publish message = publish(DynamicMapperRequest.builder().request("{\"a\":1}").build());
 
         assertEquals("{\"a\":1}",
-                new String(message.getPayloadAsBytes(), java.nio.charset.StandardCharsets.UTF_8));
+                new String(message.getPayloadAsBytes(), StandardCharsets.UTF_8));
         assertFalse(message.getContentType().isPresent());
     }
 }

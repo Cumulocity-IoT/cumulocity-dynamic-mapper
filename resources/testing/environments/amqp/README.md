@@ -82,18 +82,18 @@ export AMQP_PROTOCOL=amqp://
 ```bash
 cd ../../../dynamic-mapper-service
 
-# Compile
-mvn clean compile
+# Compile (main and test sources; the client is compiled with the tests)
+mvn clean test-compile
 
 # Run publisher
-mvn exec:java -Dexec.mainClass="dynamic.mapper.AMQPTestClient"
+mvn exec:java -Dexec.mainClass="dynamic.mapper.client.AMQPTestClient" -Dexec.classpathScope=test
 ```
 
 ### Run Subscriber Test
 
 ```bash
 # Run subscriber (keeps running until CTRL+C)
-mvn exec:java -Dexec.mainClass="dynamic.mapper.AMQPTestClient" -Dexec.args="subscribe"
+mvn exec:java -Dexec.mainClass="dynamic.mapper.client.AMQPTestClient" -Dexec.classpathScope=test -Dexec.args="subscribe"
 ```
 
 ## Common Operations

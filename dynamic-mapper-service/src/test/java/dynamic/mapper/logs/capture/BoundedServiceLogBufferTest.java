@@ -155,28 +155,28 @@ class BoundedServiceLogBufferTest {
         BoundedServiceLogBuffer buffer = new BoundedServiceLogBuffer();
         String big = "x".repeat(60_000); // ~120 KB each by the buffer's estimate
         for (int i = 0; i < 1000; i++) {
-            buffer.offer(new ServiceLogRecord(java.time.Instant.EPOCH.plusMillis(i), "INFO", "t", "tenantA", "l", big),
+            buffer.offer(new ServiceLogRecord(Instant.EPOCH.plusMillis(i), "INFO", "t", "tenantA", "l", big),
                     10_000);
         }
 
-        int kept = buffer.drain(java.util.List.of("tenantA")).get("tenantA").size();
+        int kept = buffer.drain(List.of("tenantA")).get("tenantA").size();
 
         assertTrue(kept < 200, "kept " + kept);
         assertTrue(kept > 0);
-        assertTrue(buffer.takeDropped(java.util.List.of("tenantA")).get("tenantA") > 0);
+        assertTrue(buffer.takeDropped(List.of("tenantA")).get("tenantA") > 0);
     }
 
     @Test
     void oneTenantCannotUseUpTheMemoryOfAnother() {
         BoundedServiceLogBuffer buffer = new BoundedServiceLogBuffer();
         String big = "x".repeat(60_000);
-        buffer.offer(new ServiceLogRecord(java.time.Instant.EPOCH, "INFO", "t", "tenantB", "l", "small"), 10_000);
+        buffer.offer(new ServiceLogRecord(Instant.EPOCH, "INFO", "t", "tenantB", "l", "small"), 10_000);
         for (int i = 0; i < 5000; i++) {
-            buffer.offer(new ServiceLogRecord(java.time.Instant.EPOCH.plusMillis(i), "INFO", "t", "tenantA", "l", big),
+            buffer.offer(new ServiceLogRecord(Instant.EPOCH.plusMillis(i), "INFO", "t", "tenantA", "l", big),
                     10_000);
         }
 
-        assertEquals(1, buffer.drain(java.util.List.of("tenantB")).get("tenantB").size());
+        assertEquals(1, buffer.drain(List.of("tenantB")).get("tenantB").size());
     }
 
     @Test
@@ -186,12 +186,12 @@ class BoundedServiceLogBufferTest {
         // Ten tenants at their own limit together exceed the shared one.
         for (int t = 0; t < 10; t++) {
             for (int i = 0; i < 140; i++) {
-                buffer.offer(new ServiceLogRecord(java.time.Instant.EPOCH.plusMillis(i), "INFO", "t", "big" + t, "l", big),
+                buffer.offer(new ServiceLogRecord(Instant.EPOCH.plusMillis(i), "INFO", "t", "big" + t, "l", big),
                         10_000);
             }
         }
-        buffer.offer(new ServiceLogRecord(java.time.Instant.EPOCH, "INFO", "t", "small", "l", "small"), 10_000);
+        buffer.offer(new ServiceLogRecord(Instant.EPOCH, "INFO", "t", "small", "l", "small"), 10_000);
 
-        assertEquals(1, buffer.drain(java.util.List.of("small")).get("small").size());
+        assertEquals(1, buffer.drain(List.of("small")).get("small").size());
     }
 }

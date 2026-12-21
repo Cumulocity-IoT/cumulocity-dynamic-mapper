@@ -33,6 +33,7 @@ import static org.mockito.Mockito.when;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import com.cumulocity.microservice.subscription.model.MicroserviceSubscriptionRemovedEvent;
 import com.cumulocity.model.ID;
@@ -99,7 +100,7 @@ class ServiceLogSourceLocatorTest {
         assertEquals(first, second);
         verify(inventoryApi, times(1)).create(any());
         verify(identityApi, times(1)).create(any(ExternalIDRepresentation.class));
-        assertEquals(1, org.mockito.Mockito.mockingDetails(identityApi).getInvocations().stream()
+        assertEquals(1, Mockito.mockingDetails(identityApi).getInvocations().stream()
                 .filter(i -> i.getMethod().getName().equals("getExternalId")).count(),
                 "the second call is served from the cache");
     }
@@ -150,7 +151,7 @@ class ServiceLogSourceLocatorTest {
         ManagedObjectRepresentation ours = new ManagedObjectRepresentation();
         ours.setId(new GId("OURS"));
         when(inventoryApi.create(any())).thenReturn(ours);
-        org.mockito.Mockito.doThrow(new SDKException(409, "already exists")).when(identityApi)
+        Mockito.doThrow(new SDKException(409, "already exists")).when(identityApi)
                 .create(any(ExternalIDRepresentation.class));
 
         GId id = locator.getOrCreate("tenantA");
@@ -165,7 +166,7 @@ class ServiceLogSourceLocatorTest {
         ManagedObjectRepresentation ours = new ManagedObjectRepresentation();
         ours.setId(new GId("OURS"));
         when(inventoryApi.create(any())).thenReturn(ours);
-        org.mockito.Mockito.doThrow(new SDKException(500, "boom")).when(identityApi).create(any(ExternalIDRepresentation.class));
+        Mockito.doThrow(new SDKException(500, "boom")).when(identityApi).create(any(ExternalIDRepresentation.class));
 
         assertThrows(SDKException.class, () -> locator.getOrCreate("tenantA"));
         verify(inventoryApi).delete(new GId("OURS"));
@@ -179,7 +180,7 @@ class ServiceLogSourceLocatorTest {
         ManagedObjectRepresentation ours = new ManagedObjectRepresentation();
         ours.setId(new GId("OURS"));
         when(inventoryApi.create(any())).thenReturn(ours);
-        org.mockito.Mockito.doThrow(new SDKException(502, "Bad Gateway")).when(identityApi)
+        Mockito.doThrow(new SDKException(502, "Bad Gateway")).when(identityApi)
                 .create(any(ExternalIDRepresentation.class));
 
         SDKException failure = assertThrows(SDKException.class, () -> locator.getOrCreate("tenantA"));
@@ -196,9 +197,9 @@ class ServiceLogSourceLocatorTest {
         ManagedObjectRepresentation ours = new ManagedObjectRepresentation();
         ours.setId(new GId("OURS"));
         when(inventoryApi.create(any())).thenReturn(ours);
-        org.mockito.Mockito.doThrow(new SDKException(502, "Bad Gateway")).when(identityApi)
+        Mockito.doThrow(new SDKException(502, "Bad Gateway")).when(identityApi)
                 .create(any(ExternalIDRepresentation.class));
-        org.mockito.Mockito.doThrow(new SDKException(502, "Bad Gateway")).when(inventoryApi).delete(any(GId.class));
+        Mockito.doThrow(new SDKException(502, "Bad Gateway")).when(inventoryApi).delete(any(GId.class));
 
         SDKException failure = assertThrows(SDKException.class, () -> locator.getOrCreate("tenantA"));
 
@@ -213,7 +214,7 @@ class ServiceLogSourceLocatorTest {
         ManagedObjectRepresentation ours = new ManagedObjectRepresentation();
         ours.setId(new GId("OURS"));
         when(inventoryApi.create(any())).thenReturn(ours);
-        org.mockito.Mockito.doThrow(new SDKException(502, "Bad Gateway")).when(identityApi)
+        Mockito.doThrow(new SDKException(502, "Bad Gateway")).when(identityApi)
                 .create(any(ExternalIDRepresentation.class));
 
         assertEquals("OURS", locator.getOrCreate("tenantA").getValue());

@@ -186,7 +186,7 @@ class UnsGroupingConcurrencyTest {
             assertEquals("[]", flush(js, source, "z", "2026-01-01T10:01:00Z", 7));
         }
         // the newest group, and the late value's own group, are still buffered
-        assertEquals(java.util.List.of("press7|2026-01-01T10:01:00Z", "press7|2026-01-01T10:02:00Z"),
+        assertEquals(List.of("press7|2026-01-01T10:01:00Z", "press7|2026-01-01T10:02:00Z"),
                 store.openGroups(TENANT, MAPPING, "press7|").stream().sorted().toList());
     }
 }

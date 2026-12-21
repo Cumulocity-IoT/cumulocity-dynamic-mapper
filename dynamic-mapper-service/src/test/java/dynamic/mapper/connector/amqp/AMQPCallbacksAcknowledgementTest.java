@@ -51,6 +51,10 @@ import dynamic.mapper.processor.runtime.ProcessingContext;
 import dynamic.mapper.processor.runtime.ProcessingResultWrapper;
 import dynamic.mapper.processor.util.ProcessingResultHelper;
 import jakarta.jms.BytesMessage;
+import jakarta.jms.Session;
+
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 
 /**
  * AMQP messages are acknowledged only after the pipeline succeeded, and a failure leaves them
@@ -159,7 +163,7 @@ class AMQPCallbacksAcknowledgementTest {
 
     // ---- AMQP 1.0 ----
 
-    private final jakarta.jms.Session session = mock(jakarta.jms.Session.class);
+    private final Session session = mock(Session.class);
 
     private BytesMessage jmsMessage() throws Exception {
         BytesMessage message = mock(BytesMessage.class);
@@ -198,12 +202,12 @@ class AMQPCallbacksAcknowledgementTest {
         AMQP10Callback callback = new AMQP10Callback("t1", serviceRegistry, dispatcher, "id", "name", "addr",
                 Qos.AT_LEAST_ONCE, session);
 
-        for (int i = 0; i < dynamic.mapper.configuration.ServiceConfiguration.DEFAULT_MAX_PROCESSING_ATTEMPTS; i++) {
+        for (int i = 0; i < ServiceConfiguration.DEFAULT_MAX_PROCESSING_ATTEMPTS; i++) {
             callback.onMessage(message);
         }
 
-        verify(session, org.mockito.Mockito.times(
-                dynamic.mapper.configuration.ServiceConfiguration.DEFAULT_MAX_PROCESSING_ATTEMPTS - 1)).recover();
+        verify(session, Mockito.times(
+                ServiceConfiguration.DEFAULT_MAX_PROCESSING_ATTEMPTS - 1)).recover();
         verify(message).acknowledge();
     }
 
@@ -220,7 +224,7 @@ class AMQPCallbacksAcknowledgementTest {
             callback.onMessage(message);
         }
 
-        verify(session, org.mockito.Mockito.times(2)).recover();
+        verify(session, Mockito.times(2)).recover();
         verify(message).acknowledge();   // dropped on the third failure
     }
 
@@ -239,7 +243,7 @@ class AMQPCallbacksAcknowledgementTest {
     // (the test run sets the delay step to 0, so a removed call would otherwise go unnoticed)
 
     private MessageFailureTracker spyTrackerOf(Object callback) {
-        MessageFailureTracker spy = org.mockito.Mockito.spy(new MessageFailureTracker(() -> 3));
+        MessageFailureTracker spy = Mockito.spy(new MessageFailureTracker(() -> 3));
         ReflectionTestUtils.setField(callback, "failureTracker", spy);
         return spy;
     }
@@ -253,8 +257,8 @@ class AMQPCallbacksAcknowledgementTest {
 
         deliver(callback, channel);
 
-        InOrder order = org.mockito.Mockito.inOrder(tracker, channel);
-        order.verify(tracker).awaitRetryDelay(org.mockito.ArgumentMatchers.anyString());
+        InOrder order = Mockito.inOrder(tracker, channel);
+        order.verify(tracker).awaitRetryDelay(ArgumentMatchers.anyString());
         order.verify(channel).basicNack(7L, false, true);
     }
 
@@ -267,8 +271,8 @@ class AMQPCallbacksAcknowledgementTest {
 
         deliver(callback, channel);
 
-        InOrder order = org.mockito.Mockito.inOrder(tracker, channel);
-        order.verify(tracker).awaitRetryDelay(org.mockito.ArgumentMatchers.anyString());
+        InOrder order = Mockito.inOrder(tracker, channel);
+        order.verify(tracker).awaitRetryDelay(ArgumentMatchers.anyString());
         order.verify(channel).basicNack(7L, false, true);
     }
 
@@ -280,7 +284,7 @@ class AMQPCallbacksAcknowledgementTest {
 
         when(dispatcher.onMessage(any())).thenAnswer(inv -> succeeded());
         deliver(callback, channel);
-        verify(tracker, never()).awaitRetryDelay(org.mockito.ArgumentMatchers.anyString());
+        verify(tracker, never()).awaitRetryDelay(ArgumentMatchers.anyString());
 
         // three failures of the same message: the first two wait, the third is dropped at once
         when(dispatcher.onMessage(any())).thenAnswer(inv -> failed());
@@ -288,7 +292,7 @@ class AMQPCallbacksAcknowledgementTest {
         for (long tag = 1; tag <= 3; tag++) {
             callback.handleDelivery("tag", new Envelope(tag, true, "exchange", "a.b"), properties, "x".getBytes());
         }
-        verify(tracker, org.mockito.Mockito.times(2)).awaitRetryDelay(org.mockito.ArgumentMatchers.anyString());
+        verify(tracker, Mockito.times(2)).awaitRetryDelay(ArgumentMatchers.anyString());
     }
 
     @Test
@@ -301,8 +305,8 @@ class AMQPCallbacksAcknowledgementTest {
 
         callback.onMessage(message);
 
-        InOrder order = org.mockito.Mockito.inOrder(tracker, session);
-        order.verify(tracker).awaitRetryDelay(org.mockito.ArgumentMatchers.anyString());
+        InOrder order = Mockito.inOrder(tracker, session);
+        order.verify(tracker).awaitRetryDelay(ArgumentMatchers.anyString());
         order.verify(session).recover();
     }
 
@@ -316,8 +320,8 @@ class AMQPCallbacksAcknowledgementTest {
 
         callback.onMessage(message);
 
-        InOrder order = org.mockito.Mockito.inOrder(tracker, session);
-        order.verify(tracker).awaitRetryDelay(org.mockito.ArgumentMatchers.anyString());
+        InOrder order = Mockito.inOrder(tracker, session);
+        order.verify(tracker).awaitRetryDelay(ArgumentMatchers.anyString());
         order.verify(session).recover();
     }
 
@@ -331,6 +335,6 @@ class AMQPCallbacksAcknowledgementTest {
 
         callback.onMessage(message);
 
-        verify(tracker, never()).awaitRetryDelay(org.mockito.ArgumentMatchers.anyString());
+        verify(tracker, never()).awaitRetryDelay(ArgumentMatchers.anyString());
     }
 }

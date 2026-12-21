@@ -100,7 +100,6 @@
           @if (aiCapabilitiesDisabled()) {
           <c8y-sv-alerts>
             <div class="alert alert-info m-8" data-cy="dm-ai-disabled-info">
-              <i c8yIcon="info"></i>
               {{ 'AI capabilities are disabled in this tenant.' | translate }}
             </div>
           </c8y-sv-alerts>
@@ -127,6 +126,12 @@
           <div class="d11r-sub-editor" [formGroup]="substitutionFormly" data-cy="dm-substitution-editor">
             <!-- The preview sits right under the field, where its validation message would be. -->
             <div class="d11r-flush-field" [class.d11r-linked]="sourceLinked" data-cy="dm-substitution-source-field">
+              <button type="button" class="btn btn-default btn-xs m-b-4" data-cy="dm-substitution-insert-source-path"
+                (click)="insertPickedPath('source')" translate
+                title="{{ 'Insert the last selected field at the cursor, for example as a function argument.' | translate }}"
+                [disabled]="!pickedSourcePath || !!stepperConfiguration().readOnly || !stepperConfiguration().allowDefiningSubstitutions">
+                <i c8yIcon="indent"></i>Insert path
+              </button>
               <formly-form [form]="substitutionFormly" [fields]="substitutionFormlyFieldsSource" [model]="substitutionModel">
               </formly-form>
               <!-- Plain bindings for the results, not Formly fields: a Formly label expression left the label
@@ -170,6 +175,12 @@
             </div>
 
             <div class="d11r-flush-field" [class.d11r-linked]="targetLinked" data-cy="dm-substitution-target-field">
+              <button type="button" class="btn btn-default btn-xs m-b-4" data-cy="dm-substitution-insert-target-path"
+                (click)="insertPickedPath('target')" translate
+                title="{{ 'Insert the last selected field at the cursor, for example as a function argument.' | translate }}"
+                [disabled]="!pickedTargetPath || !!stepperConfiguration().readOnly || !stepperConfiguration().allowDefiningSubstitutions">
+                <i c8yIcon="indent"></i>Insert path
+              </button>
               <formly-form [form]="substitutionFormly" [fields]="substitutionFormlyFieldsTarget" [model]="substitutionModel">
               </formly-form>
               <div class="d11r-preview" [class.d11r-preview--below-error]="hasFieldError('pathTarget')" data-cy="dm-substitution-target-preview">

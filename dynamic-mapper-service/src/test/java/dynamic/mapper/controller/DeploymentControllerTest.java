@@ -39,6 +39,7 @@ import com.cumulocity.microservice.context.credentials.UserCredentials;
 import dynamic.mapper.configuration.ConnectorConfiguration;
 import dynamic.mapper.configuration.ConnectorConfigurationService;
 import dynamic.mapper.connector.core.registry.ConnectorRegistry;
+import dynamic.mapper.mapping.MappingOrchestrationService;
 import dynamic.mapper.mapping.MappingService;
 import dynamic.mapper.model.DeploymentMapEntryExpanded;
 import dynamic.mapper.model.Direction;
@@ -60,7 +61,7 @@ class DeploymentControllerTest {
         mappingService = mock(MappingService.class);
         connectorConfigurationService = mock(ConnectorConfigurationService.class);
         controller = new DeploymentController(mock(ConnectorRegistry.class), mappingService,
-                mock(dynamic.mapper.mapping.MappingOrchestrationService.class),
+                mock(MappingOrchestrationService.class),
                 connectorConfigurationService, contextService);
     }
 

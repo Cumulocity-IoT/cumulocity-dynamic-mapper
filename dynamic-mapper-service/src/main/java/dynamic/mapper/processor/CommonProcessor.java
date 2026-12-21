@@ -149,13 +149,15 @@ public abstract class CommonProcessor {
     protected String resolveDeviceIdentifier(CumulocityObject cumulocityMessage, ProcessingContext<?> context,
             String tenant) throws ProcessingException {
 
-        // First try externalSource
         if (cumulocityMessage.getExternalSource() != null) {
             return resolveFromExternalSource(cumulocityMessage.getExternalSource(), context, tenant);
         }
 
-        // Fallback to mapping's generic device identifier
-        return context.getMapping().getGenericDeviceIdentifier();
+        // No externalSource: no device can be resolved. Callers answer null with their "no externalSource
+        // provided" warning and create no request. Do NOT fall back to the mapping's generic device
+        // identifier: that is the substitution path token ("_IDENTITY_.externalId"), meaningful to the
+        // JSONata pipeline only, and a flow result would be sent to a device literally named that.
+        return null;
     }
 
     protected String resolveFromExternalSource(Object externalSourceObj, ProcessingContext<?> context,

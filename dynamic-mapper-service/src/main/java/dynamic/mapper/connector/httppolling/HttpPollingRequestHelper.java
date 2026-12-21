@@ -24,10 +24,12 @@ package dynamic.mapper.connector.httppolling;
 import static com.dashjoin.jsonata.Jsonata.jsonata;
 
 import java.net.URI;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -220,7 +222,7 @@ final class HttpPollingRequestHelper {
                 }
                 String relTypes = rel.group(1) != null ? rel.group(1) : rel.group(2);
                 // rel may hold several space-separated types, e.g. rel="next last"
-                if (!java.util.Arrays.asList(relTypes.toLowerCase().split("\\s+")).contains("next")) {
+                if (!Arrays.asList(relTypes.toLowerCase().split("\\s+")).contains("next")) {
                     continue;
                 }
                 try {
@@ -250,8 +252,8 @@ final class HttpPollingRequestHelper {
         }
         URI base = URI.create(baseUrl.endsWith("/") ? baseUrl : baseUrl + "/");
         URI resolved = resolveReference(requestUri, next);
-        if (!java.util.Objects.equals(base.getScheme(), resolved.getScheme())
-                || !java.util.Objects.equals(base.getHost(), resolved.getHost())
+        if (!Objects.equals(base.getScheme(), resolved.getScheme())
+                || !Objects.equals(base.getHost(), resolved.getHost())
                 || effectivePort(base) != effectivePort(resolved)) {
             log.warn("{} - Ignoring next-page Link to a different origin: {}", tenant, resolved);
             return null;

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Set;
 
 import org.graalvm.polyglot.Context;
@@ -12,6 +13,8 @@ import org.graalvm.polyglot.Value;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
+import dynamic.mapper.core.GraalVMContextService;
 
 import dynamic.mapper.processor.flow.FlowStateStore;
 import dynamic.mapper.processor.inbound.MessageDeduplicationService;
@@ -100,7 +103,7 @@ class SmartFunctionContextIsDuplicateTest {
         assertFalse(store.isDuplicate("t", "m1",
                 MessageDeduplicationService.fingerprint(MessageDeduplicationService.keyText(5.0)), 60));
         assertTrue(invocation(false).isDuplicate(v(5), v(60)));
-        var member = new java.util.LinkedHashMap<String, Object>();
+        var member = new LinkedHashMap<String, Object>();
         member.put("b", 2);
         member.put("a", 1);
         assertFalse(store.isDuplicate("t", "m1",
@@ -122,7 +125,7 @@ class SmartFunctionContextIsDuplicateTest {
     @Test
     void scriptCanCallIsDuplicateUnderTheProductionHostAccessPolicy() {
         try (Context scripted = Context.newBuilder("js")
-                .allowHostAccess(new dynamic.mapper.core.GraalVMContextService().getHostAccess())
+                .allowHostAccess(new GraalVMContextService().getHostAccess())
                 .build()) {
             var ctx = new SmartFunctionContext(scripted, "t", null, false, new FlowStateStore(), "m1", null,
                     (fp, window) -> store.isDuplicate("t", "m1", fp, window));
