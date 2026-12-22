@@ -77,6 +77,22 @@ describe('Mapping — export and import', () => {
     cy.getByData(hook).filter(':visible').first().click();
   };
 
+  /**
+   * When any mapping on the tenant has an unpublished draft, the export first asks which version to
+   * export. The default (the active versions) is what this spec checks, so just confirm it.
+   */
+  const confirmDraftExportIfAsked = () => {
+    // The dialog opens only after the drafts are resolved, so there is no event to wait on when it
+    // does not appear at all; a short settle time is the cheapest way to tell the two cases apart.
+    cy.wait(1500);
+    cy.get('body').then(($body) => {
+      const dialog = $body.find('.modal-dialog:contains("have drafts"), .modal-dialog:contains("has a draft")');
+      if (dialog.length) {
+        cy.wrap(dialog).contains('button', 'Export').click();
+      }
+    });
+  };
+
   const openGrid = () => {
     openInboundMappings();
     cy.get('c8y-data-grid', { timeout: 60000 }).should('exist');
@@ -96,6 +112,7 @@ describe('Mapping — export and import', () => {
     cy.get('c8y-data-grid input[type="search"]').clear({ force: true });
 
     clickMoreAction('dm-mapping-export');
+    confirmDraftExportIfAsked();
 
     cy.readFile(`${Cypress.config('downloadsFolder')}/mappings-INBOUND.json`, { timeout: 30000 }).then(
       (exported: Array<Record<string, unknown>>) => {

@@ -43,6 +43,7 @@ import {
   removeCypressTypeSubscriptions,
 } from './dm-api';
 import { deleteAllCypressConnectors } from '../e2e/connector/connector.helpers';
+import packageJson from '../../package.json';
 
 registerCommands();
 
@@ -53,6 +54,28 @@ Cypress.on('uncaught:exception', (err) => !err.message.includes('ResizeObserver 
 
 before(() => {
   Cypress.session.clearAllSavedSessions();
+});
+
+// Monaco 0.57 types through the browser's EditContext API when it exists (current Chrome). Cypress'
+// synthetic key events never reach it, so the code editors could not be typed into. Hide the API
+// from the app: Monaco then falls back to its hidden textarea, which Cypress can drive. (A browser
+// launch flag cannot do this: current Chrome no longer lets the feature be switched off.)
+Cypress.on('window:before:load', (win) => {
+  Reflect.deleteProperty(win, 'EditContext');
+});
+
+// The app warns with a toast when the UI and the deployed microservice are on different versions
+// (see DynamicMapperModule.warnOnVersionMismatch). Against a shared tenant the two routinely
+// differ, and the toast covers the action bar and breaks clicks. Report the UI's own version as
+// the backend version so every spec runs the same regardless of what is deployed.
+beforeEach(() => {
+  cy.intercept('GET', '**/service/dynamic-mapper-service/configuration/feature', (req) => {
+    req.continue((res) => {
+      if (res.body && typeof res.body === 'object') {
+        res.body.backendVersion = packageJson.version;
+      }
+    });
+  });
 });
 
 // Guaranteed cleanup: after every spec file, sweep all "Cypress*" connectors, "cypress*"

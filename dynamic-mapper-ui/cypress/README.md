@@ -21,6 +21,14 @@ npm run e2e:run                        # headless, all specs
 npm run e2e:run -- --spec cypress/e2e/connector/add-connector.cy.ts
 ```
 
+`npm run e2e:run` runs in the installed Google Chrome, so Chrome must be installed. Electron, Cypress'
+bundled browser, is not the default: changing the "Execution filter" value of an outbound mapping crashes
+Cypress 14.5.4's Electron 33 with SIGSEGV (a null dereference in the browser process, reproducible; also
+in Electron 37 with Cypress 15; not a test bug). It hits `subscription-step`, `create-outbound-mapping-ui`
+and `mapping-template-properties-edit`. `npm run e2e:run:electron` still runs the Electron build.
+Cypress 16 is not an option yet: it removes `Cypress.env()`, which `cumulocity-cypress` and these
+specs use.
+
 The scripts unset `ELECTRON_RUN_AS_NODE`, which some IDE terminals set and which breaks Cypress.
 
 ## Local dev login loop

@@ -262,7 +262,7 @@ one CI can rely on.
 | Layer | Location | Run | Needs a tenant? |
 |---|---|---|---|
 | Angular unit tests (Karma + Jasmine) | `dynamic-mapper-ui/src/**/*.spec.ts` | `cd dynamic-mapper-ui && npm test` | No |
-| Cypress E2E | `dynamic-mapper-ui/cypress/e2e/**/*.cy.ts` | `cd dynamic-mapper-ui && npx cypress run` (or `npx cypress open`) | Yes — a deployed mapper and `C8Y_CYPRESS_URL` |
+| Cypress E2E | `dynamic-mapper-ui/cypress/e2e/**/*.cy.ts` | `cd dynamic-mapper-ui && npm run e2e:run` (Chrome; or `npm run e2e:open`) | Yes — a deployed mapper and `C8Y_CYPRESS_URL` |
 
 > `npm test` runs **`ng test`**, i.e. the Karma suite — not Cypress. There is no npm script for
 > Cypress; invoke it through `npx`.

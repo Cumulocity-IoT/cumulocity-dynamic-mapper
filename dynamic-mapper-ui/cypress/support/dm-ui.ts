@@ -198,11 +198,18 @@ export const jsonataFieldText = (key: string): Cypress.Chainable<string> =>
     .invoke('text')
     .then((text) => text.replace(/\u00a0/g, ' '));
 
-/** Replaces the expression of a JSONata field. Types through Monaco's hidden textarea. */
+/**
+ * Monaco's keyboard target: a hidden `textarea.inputarea`, or the `.native-edit-context` element in
+ * browsers that support the EditContext API (current Chrome), where there is no textarea.
+ */
+const MONACO_INPUT = 'textarea.inputarea, .native-edit-context';
+
+/** Replaces the expression of a JSONata field. Types through Monaco's keyboard target. */
 export const typeJsonataField = (key: string, expression: string): void => {
   cy.getByData(`dm-field-${key}`).find('.monaco-editor').click();
-  cy.getByData(`dm-field-${key}`).find('textarea.inputarea').type('{selectall}{backspace}', { force: true });
+  cy.getByData(`dm-field-${key}`).find(MONACO_INPUT).first().type('{selectall}{backspace}', { force: true });
   cy.getByData(`dm-field-${key}`)
-    .find('textarea.inputarea')
+    .find(MONACO_INPUT)
+    .first()
     .type(expression, { force: true, parseSpecialCharSequences: false });
 };
