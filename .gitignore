@@ -12,6 +12,7 @@
 
 # Package Files #
 *.jar
+!dynamic-mapper-ui/cypress/fixtures/*.jar
 *.war
 *.nar
 *.ear

@@ -68,7 +68,11 @@ export const createConnectorTestUser = (): IUser => {
  * Setup test user before running connector tests
  * Uses technical user (from env vars) to create a test user with appropriate roles
  */
-export const setupTestUser = (testUser: IUser): void => {
+export const setupTestUser = (
+  testUser: IUser,
+  /** The mapper role to assign; `null` creates a user with no mapper role (a read-only viewer). */
+  mapperRole: string | null = 'ROLE_DYNAMIC_MAPPER_ADMIN',
+): void => {
   cy.getAuth().login();
   // The dynamic-mapper UI is its own standalone app (name "Dynamic Mapper",
   // contextPath c8y-pkg-dynamic-mapper). The test opens it directly, so the user
@@ -78,7 +82,9 @@ export const setupTestUser = (testUser: IUser): void => {
   // not individual ROLE_* permissions. The Dynamic Mapper plugin only activates
   // (registers its navigation + routes, and its REST calls succeed) for users
   // holding ROLE_DYNAMIC_MAPPER_ADMIN, so assign that microservice role directly.
-  assignRoleToUser(testUser.userName as string, 'ROLE_DYNAMIC_MAPPER_ADMIN');
+  if (mapperRole) {
+    assignRoleToUser(testUser.userName as string, mapperRole);
+  }
 };
 
 /**

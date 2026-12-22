@@ -190,3 +190,95 @@ export const getDefinedDeploymentViaApi = (
     headers: { 'content-type': 'application/json' },
   });
 };
+
+/**
+ * Create a custom code template (POST /configuration/code) and yield its id. The code is sent
+ * Base64-encoded, as the service stores it.
+ */
+export const createCodeTemplateViaApi = (
+  name: string,
+  code: string,
+  templateType: 'INBOUND_SMART_FUNCTION' | 'OUTBOUND_SMART_FUNCTION' = 'INBOUND_SMART_FUNCTION',
+): Cypress.Chainable<string> => {
+  cy.clearCookies();
+  const id = `cypress${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  return cy
+    .request({
+      method: 'POST',
+      url: `${DM_SERVICE}/configuration/code`,
+      auth: adminAuth(),
+      body: {
+        id,
+        name,
+        description: 'Created by a Cypress spec',
+        templateType,
+        direction: templateType === 'INBOUND_SMART_FUNCTION' ? 'INBOUND' : 'OUTBOUND',
+        code: btoa(code),
+        internal: false,
+        readonly: false,
+        defaultTemplate: false,
+      },
+    })
+    .then((resp) => {
+      expect(resp.status, 'create code template status').to.be.within(200, 299);
+      return id;
+    });
+};
+
+/** Read all code templates (GET /configuration/code), as a map by id. */
+export const getCodeTemplatesViaApi = (): Cypress.Chainable<Record<string, { name?: string; code?: string }>> => {
+  cy.clearCookies();
+  return cy
+    .request({ url: `${DM_SERVICE}/configuration/code`, auth: adminAuth() })
+    .then((resp) => resp.body);
+};
+
+/** Delete one code template; a template that is already gone is fine. */
+export const deleteCodeTemplateViaApi = (id: string): void => {
+  cy.clearCookies();
+  cy.request({
+    method: 'DELETE',
+    url: `${DM_SERVICE}/configuration/code/${id}`,
+    auth: adminAuth(),
+    failOnStatusCode: false,
+  });
+};
+
+/**
+ * Guaranteed cleanup: delete every custom code template whose name starts with "cypress"
+ * (case-insensitive), including copies the UI made ("Cypress ... - Copy").
+ */
+export const deleteAllCypressCodeTemplates = (): void => {
+  cy.clearCookies();
+  cy.request({ url: `${DM_SERVICE}/configuration/code`, auth: adminAuth(), failOnStatusCode: false }).then(
+    (resp) => {
+      const all: Array<{ id: string; name?: string; internal?: boolean }> = Object.values(resp.body || {});
+      all
+        .filter((t) => !t.internal && /^cypress/i.test(t.name || ''))
+        .forEach((t) => deleteCodeTemplateViaApi(t.id));
+    },
+  );
+};
+
+/** Name of the extension the fixture JAR registers (the file name without ".jar"). */
+export const CYPRESS_EXTENSION_NAME = 'cypress-extension';
+
+/**
+ * Guaranteed cleanup: delete every external extension whose name starts with "cypress"
+ * (DELETE /extension/<name>). Never touches other extensions.
+ */
+export const deleteAllCypressExtensions = (): void => {
+  cy.clearCookies();
+  cy.request({ url: `${DM_SERVICE}/extension`, auth: adminAuth(), failOnStatusCode: false }).then((resp) => {
+    Object.keys(resp.body || {})
+      .filter((name) => /^cypress/i.test(name))
+      .forEach((name) =>
+        cy.request({
+          method: 'DELETE',
+          url: `${DM_SERVICE}/extension/${encodeURIComponent(name)}?force=true`,
+          auth: adminAuth(),
+          failOnStatusCode: false,
+        }),
+      );
+  });
+};

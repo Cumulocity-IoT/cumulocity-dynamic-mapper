@@ -18,7 +18,7 @@
 ~  @authors Christof Strack, Stefan Witschel
 ~
 -->
-<div class="card pointer card--d-col">
+<div class="card pointer card--d-col" [attr.data-cy]="'dm-extension-card-' + app()['name']">
   <div (click)="detail()" class="card-block text-center card-column-40">
     <div class="card-appicon">
       <i [c8yIcon]="'c8y-java'"></i>
@@ -88,6 +88,7 @@
             <li>
               <button
                 (click)="delete()"
+                [attr.data-cy]="'dm-extension-delete-' + app()['name']"
                 [title]="'Delete' | translate"
                 [disabled]="!external || !feature?.userHasMappingAdminRole"
                 >

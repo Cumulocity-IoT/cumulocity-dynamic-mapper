@@ -38,6 +38,8 @@ import 'cumulocity-cypress/commands';
 import { registerCommands } from './commands';
 import { leaveApp } from './dm-ui';
 import {
+  deleteAllCypressCodeTemplates,
+  deleteAllCypressExtensions,
   deleteAllCypressMappings,
   deleteAllCypressUsers,
   removeCypressTypeSubscriptions,
@@ -85,6 +87,8 @@ beforeEach(() => {
 after(() => {
   leaveApp();
   deleteAllCypressMappings();
+  deleteAllCypressCodeTemplates();
+  deleteAllCypressExtensions();
   removeCypressTypeSubscriptions();
   deleteAllCypressConnectors();
   deleteAllCypressUsers();

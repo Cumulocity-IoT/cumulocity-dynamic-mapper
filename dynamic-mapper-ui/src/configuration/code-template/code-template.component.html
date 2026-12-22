@@ -24,7 +24,7 @@
 <c8y-action-bar-item [placement]="'left'">
   <div class="d-flex">
     <div class="c8y-select-wrapper" style="max-width: 500px">
-      <select class="form-control" (change)="onSelectCodeTemplate()" [(ngModel)]="template" name="templateSelect"
+      <select class="form-control" (change)="onSelectCodeTemplate()" [(ngModel)]="template" name="templateSelect" data-cy="dm-code-template-select"
         [attr.aria-label]="'Code template' | translate" required>
         @if (!template) {
         <option [ngValue]="null" disabled translate>Select template...</option>
@@ -51,12 +51,12 @@
     <span>{{ 'AI Assistant' | translate }}</span>
   </button>
   }
-  <button class="btn btn-link" title="{{ (codeTemplateDecoded?.internal ? readonlyHint : !feature?.userHasMappingAdminRole ? noAdminHint : 'Rename the template and edit its description') | translate }}" (click)="onRenameCodeTemplate()"
+  <button class="btn btn-link" data-cy="dm-code-template-rename" title="{{ (codeTemplateDecoded?.internal ? readonlyHint : !feature?.userHasMappingAdminRole ? noAdminHint : 'Rename the template and edit its description') | translate }}" (click)="onRenameCodeTemplate()"
     [disabled]="codeTemplateDecoded?.internal || !feature?.userHasMappingAdminRole">
     <i c8yIcon="edit"></i>
     {{ 'Rename' | translate }}
   </button>
-  <button class="btn btn-link" title="{{ (!feature?.userHasMappingAdminRole ? noAdminHint : codeTemplateDecoded?.templateType === TemplateType.SHARED || codeTemplateDecoded?.templateType === TemplateType.SYSTEM ? 'Shared and system code cannot be duplicated.' : 'Duplicate') | translate }}" (click)="onDuplicateCodeTemplate()"
+  <button class="btn btn-link" data-cy="dm-code-template-duplicate" title="{{ (!feature?.userHasMappingAdminRole ? noAdminHint : codeTemplateDecoded?.templateType === TemplateType.SHARED || codeTemplateDecoded?.templateType === TemplateType.SYSTEM ? 'Shared and system code cannot be duplicated.' : 'Duplicate') | translate }}" (click)="onDuplicateCodeTemplate()"
     [disabled]="codeTemplateDecoded?.templateType === TemplateType.SHARED || codeTemplateDecoded?.templateType === TemplateType.SYSTEM || !feature?.userHasMappingAdminRole">
     <i c8yIcon="duplicate"></i>
     {{ 'Duplicate' | translate }}
@@ -67,7 +67,7 @@
   </button>
 </c8y-action-bar-item>
 <c8y-action-bar-item [placement]="'more'" [priority]="-100">
-  <button
+  <button data-cy="dm-code-template-restore"
     title="{{ 'Restores all read-only system templates (SHARED, SYSTEM, and built-in transformation types) to their factory defaults. Custom templates you created are not affected.' | translate }}"
     (click)="onInitSystemCodeTemplate()" [disabled]="!feature?.userHasMappingAdminRole">
     <i c8yIcon="reset"></i>
@@ -75,7 +75,7 @@
   </button>
 </c8y-action-bar-item>
 <c8y-action-bar-item [placement]="'more'" [priority]="-200">
-  <button
+  <button data-cy="dm-code-template-delete"
     title="{{ (codeTemplateDecoded?.internal ? 'System templates cannot be deleted. Use Restore factory templates to reset them.' : 'Delete this custom template permanently.') | translate }}"
     (click)="onDeleteCodeTemplate()" [disabled]="codeTemplateDecoded?.internal || !feature?.userHasMappingAdminRole">
     <i c8yIcon="delete"></i>
@@ -105,7 +105,7 @@
       Discard changes
     </button>
     }
-    <button type="button" name="save" class="btn btn-primary" (click)="onSaveCodeTemplate()"
+    <button type="button" name="save" class="btn btn-primary" data-cy="dm-code-template-save" (click)="onSaveCodeTemplate()"
       [disabled]="codeTemplateDecoded?.readonly || !feature?.userHasMappingAdminRole || !isDirty"
       [title]="(codeTemplateDecoded?.readonly ? readonlyHint : !feature?.userHasMappingAdminRole ? noAdminHint : '') | translate" translate>
       Save

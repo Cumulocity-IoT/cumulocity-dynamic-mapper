@@ -36,7 +36,7 @@
 </c8y-action-bar-item>
 
 <c8y-action-bar-item [placement]="'right'">
-  <button (click)="addExtension()" class="btn btn-link" title="{{ 'Add Java Extension' | translate }}"
+  <button (click)="addExtension()" class="btn btn-link" data-cy="dm-extension-add" title="{{ 'Add Java Extension' | translate }}"
     [disabled]="!externalExtensionEnabled || !feature?.userHasMappingAdminRole">
     <i c8yIcon="plus-circle"></i>
     {{ 'Add Java Extension' | translate }}
@@ -45,7 +45,7 @@
 
 <c8y-action-bar-item [placement]="'right'">
   @if (feature?.userHasMappingAdminRole) {
-    <button (click)="reloadExtensions()" class="btn btn-link" title="{{ 'Reload' | translate }}">
+    <button (click)="reloadExtensions()" class="btn btn-link" data-cy="dm-extension-reload" title="{{ 'Reload' | translate }}">
       <i [ngClass]="{ 'icon-spin': reloading }" c8yIcon="refresh"></i>
       {{ 'Reload' | translate }}
     </button>
